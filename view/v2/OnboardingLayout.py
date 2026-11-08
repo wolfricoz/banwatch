@@ -46,18 +46,34 @@ Please select one of the setup methods below to begin.
 	actions = discord.ui.ActionRow()
 
 	# ============================================================
+	@staticmethod
+	async def can_run_setup(interaction: discord.Interaction) -> bool :
+		"""Setup configures a server, so it needs a server and Manage Server there.
+
+		The welcome is DMed to the owner when the bot can't post in any channel; a button clicked
+		in that DM has no guild and interaction.user is a User without guild_permissions (BANWATCH-JE).
+		"""
+		if interaction.guild is None :
+			await send_response(interaction,
+			                    "Setup has to be run inside your server. Once I can see a channel there, run `/config setup` in it.",
+			                    ephemeral=True)
+			return False
+		if not interaction.user.guild_permissions.manage_guild :
+			await send_response(interaction, "You need the **Manage Server** permission to run setup.", ephemeral=True)
+			return False
+		return True
+
+	# ============================================================
 	@actions.button(label="Automatic Setup", style=discord.ButtonStyle.primary, custom_id="onboarding_automatic_setup")
 	async def onboarding_automatic_setup(self, interaction: discord.Interaction, button: discord.ui.Button) :
-		if not interaction.user.guild_permissions.manage_guild:
-			await send_response(interaction, "You need the **Manage Server** permission to run setup.", ephemeral=True)
+		if not await self.can_run_setup(interaction) :
 			return
 		await ConfigSetup().automated_setup(interaction)
 
 	# ============================================================
 	@actions.button(label="Manual Setup", style=discord.ButtonStyle.primary, custom_id="onboarding_manual_setup")
 	async def onboarding_manual_setup(self, interaction: discord.Interaction, button: discord.ui.Button) :
-		if not interaction.user.guild_permissions.manage_guild:
-			await send_response(interaction, "You need the **Manage Server** permission to run setup.", ephemeral=True)
+		if not await self.can_run_setup(interaction) :
 			return
 
 		await ConfigSetup().manual_setup(interaction)

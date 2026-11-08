@@ -137,6 +137,10 @@ class EvidenceController() :
 			return attachments, result
 		try:
 			await evidence.delete()
+		except discord.NotFound:
+			# Already deleted (by the poster or a moderator) while this waited in the queue. Raising here
+			# aborted add_evidence after the proof was saved, so staff never got the evidence (BANWATCH-29).
+			pass
 		except discord.Forbidden:
 			await send_message(interaction.channel, "Failed to clean up evidence in channel, please grant me the ability to manage messages.")
 		return attachments, result
