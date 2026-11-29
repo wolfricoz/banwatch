@@ -34,10 +34,13 @@ class ReasonSelect(discord.ui.Select) :
 
 
 class SelectReason(SecureView) :
-	def __init__(self, reason_type = "ban", guild_id: int | None = None) :
+	def __init__(self, reason_type = "ban", guild_id: int | None = None, include_custom: bool = True,
+	             timeout: float | None = None) :
 		"""guild_id: the server whose own active reasons (the ⚙️ entries) are listed. Without it, only the built-in
-		reasons are. It used to load every server's reasons, inactive ones included, for everyone."""
-		super().__init__(timeout=None)
+		reasons are. It used to load every server's reasons, inactive ones included, for everyone.
+		include_custom: False drops the "write your own" option (the review prompt's standard-reason list)."""
+		super().__init__(timeout=timeout)
+		self.include_custom = include_custom
 		self.reason = None
 		self.interaction = None
 		self.current_page = 0
@@ -296,7 +299,8 @@ class SelectReason(SecureView) :
 		} for reason in banreasons]
 
 		self._remove_duplicates()
-
+		if not self.include_custom :
+			self.reasons = [reason for reason in self.reasons if reason.get("ban_reason") != "custom"]
 
 		self.all_reasons = self.custom_reasons + self.reasons
 
@@ -383,8 +387,18 @@ class SelectReason(SecureView) :
 		for reason in self.all_reasons :
 			if reason.get('reason', "custom").lower() == self.reason.lower() :
 				return reason.get('ban_reason')
-			
+
 		return "custom"
+
+	# ============================================================
+	def requires_evidence(self) -> bool :
+		"""True when the picked reason is marked "[Evidence required]" in its description."""
+		if not self.reason :
+			return False
+		for reason in self.all_reasons :
+			if reason.get('reason', "").lower() == self.reason.lower() :
+				return reason.get('description', "").startswith("[Evidence required]")
+		return False
 
 
 

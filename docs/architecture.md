@@ -224,7 +224,7 @@ the server a question it did not expect.
 
 ## 6. The moderator's choice
 
-When a ban is not auto-hidden, the server's staff get four buttons. Pressing one runs the
+When a ban is not auto-hidden, the server's staff get six buttons. Pressing one runs the
 **full** rule set (not the cheap pre-check) before anything is stored or shared.
 
 ```mermaid
@@ -233,6 +233,7 @@ flowchart TD
     CH -->|Hide Ban| HD(["Stored hidden<br/>nobody else sees it"])
     CH -->|Broadcast| FULL
     CH -->|Broadcast with proof| EV1["Collect evidence message"] --> FULL
+    CH -->|Broadcast with standard reason| CAT["Pick a catalogue reason<br/>(evidence first if marked)"] --> FULL
     CH -->|Log only| FULL
     CH -->|Log with proof| EV2["Collect evidence message"] --> FULL
 
@@ -248,6 +249,10 @@ flowchart TD
 
 `view/buttons/banoptionbuttons.py`. "Log only" still means other servers see the ban when
 the user joins them or is looked up — it only suppresses the push notification.
+"Broadcast with standard reason" shares the ban with a reason from the catalogue (built-in
+and the server's own active reasons, no free text) instead of the moderator's wording; the
+server's own Discord ban keeps its original reason. Reasons marked "[Evidence required]" ask
+for evidence first.
 
 ---
 

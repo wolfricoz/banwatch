@@ -23,6 +23,7 @@ from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from view.base.secureview import SecureView
 from view.buttons.banapproval import BanApproval
+from view.multiselect.selectreason import SelectReason
 
 
 class BanOptionButtons(SecureView) :
@@ -88,6 +89,38 @@ class BanOptionButtons(SecureView) :
 		queue().add(self.process(interaction, evidence), priority=2)
 
 	# ============================================================
+	@button(label="Broadcast with standard reason", custom_id="share_standard", style=discord.ButtonStyle.success)
+	async def share_standard(self, interaction: discord.Interaction, button: button) :
+		"""Shares the ban with a reason from the catalogue instead of the moderator's own wording (DPIA action 11).
+		The server's own Discord ban keeps its original reason; only the shared Banwatch record uses the catalogue
+		text, and it still goes through the full ban check. "[Evidence required]" reasons ask for evidence first."""
+		data = await self.get_data(interaction)
+		if data is None :
+			return
+		guild, user, ban = data
+		view = SelectReason(guild_id=guild.id, include_custom=False, timeout=600)
+		await send_response(interaction, "Pick the reason to share with other servers. Your server's own ban keeps its "
+		                                 "original wording.", view=view, ephemeral=True)
+		if await view.wait() or view.interaction is None :
+			return
+		reason = view.get_reason()
+		if not reason or reason == "custom" :
+			await send_response(view.interaction, "No reason was picked, nothing was shared.", ephemeral=True)
+			return
+		evidence = None
+		if view.requires_evidence() :
+			evidence = await ask_for_message(view.interaction,
+			                                 evidence_message_template.format(user=user.name, ban_id=self.wait_id))
+			if evidence is False :
+				return
+		else :
+			await view.interaction.response.defer()
+		await self.disable_buttons(interaction)
+		await send_response(interaction, f"Your ban has been queued for broadcasting with the standard reason, please "
+		                                 f"wait...", ephemeral=True)
+		queue().add(self.process(interaction, evidence, reason_override=reason), priority=2)
+
+	# ============================================================
 	@button(label="Log only", custom_id="silent", style=discord.ButtonStyle.primary)
 	async def silent(self, interaction: discord.Interaction, button: button) :
 		await self.disable_buttons(interaction)
@@ -131,11 +164,15 @@ class BanOptionButtons(SecureView) :
 		await interaction.message.edit(view=self)
 
 	# ============================================================
-	async def process(self, interaction, evidence=None, hidden=False, silent=False) :
+	async def process(self, interaction, evidence=None, hidden=False, silent=False, reason_override: str | None = None) :
+		"""reason_override: a catalogue reason to share instead of the Discord ban's own (share_standard). Everything
+		below - the ban check, the stored record, the broadcast - then uses it."""
 		data = await self.get_data(interaction)
 		if data is None :
 			return
 		guild, user, ban = data
+		if reason_override :
+			ban = ban._replace(reason=reason_override)
 		guild_db = ServerTransactions().get(guild.id)
 
 		staff_member: discord.User = await self.get_staff_member(guild, user)
