@@ -78,6 +78,10 @@ class Bans(Timestamps, Base) :
 	renewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 	renewed_by: Mapped[str | None] = mapped_column(String(1024, ), nullable=True)
 	renewal_reason: Mapped[str | None] = mapped_column(String(1024, ), nullable=True)
+	# Minors policy (compliance/04-dpia.md, risk 5.6): "age" for an age ban (banned for being underage, or a minor's
+	# lesser conduct converted to one), "serious" for a minor's serious-harm conduct record. Both live 2 years and
+	# their evidence is shown to Banwatch staff only. None for everything else.
+	minor_status: Mapped[str | None] = mapped_column(String(32, ), nullable=True)
 	proof: Mapped[List["Proof"]] = relationship("Proof", back_populates="ban",
 	                                            cascade="all, save-update, merge, delete, delete-orphan")
 	appeals: Mapped[List["Appeals"]] = relationship("Appeals", back_populates="ban",

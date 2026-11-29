@@ -722,17 +722,21 @@ class DevTools(commands.GroupCog, name="dev") :
 	@AccessControl().check_access("dev")
 	async def erase_ban(self, interaction: discord.Interaction, ban_id: str, reason: Choice[str]) :
 		"""
-		[DEV] Permanently removes a ban from Banwatch: delivered copies, staff copies, the record, its evidence and appeals. The origin server is told why, and the ban is suppressed so the sweep does not re-import it while it stands on Discord. Irreversible; asks for confirmation.
+		[DEV] Permanently removes a ban from Banwatch: delivered copies, staff copies, the record, its evidence and appeals. The origin server is told why (for a minor, only that it was removed), and the ban is suppressed so the sweep does not re-import it while it stands on Discord. Irreversible; asks for confirmation.
 
 		**Permissions:**
 		- `Developer`
 		"""
-		if not ban_id.isdigit() or BanTransactions().get(int(ban_id), override=True) is None :
+		ban = BanTransactions().get(int(ban_id), override=True) if ban_id.isdigit() else None
+		if ban is None :
 			return await send_response(interaction, f"Ban `{ban_id}` was not found.", ephemeral=True)
-		notice = retention.reason_text(reason.value)
+		if ban.minor_status or reason.value in retention.MINOR_CODES :
+			told = "that the ban was removed, without a reason (minors policy)"
+		else :
+			told = f"*removed from Banwatch: {retention.reason_text(reason.value)}*"
 		if not await Confirm(timeout=120).send_confirm(
 				interaction, f"Erase ban `{ban_id}` from Banwatch? This cannot be undone. The origin server will be "
-				             f"told: *removed from Banwatch: {notice}*.") :
+				             f"told {told}.") :
 			return
 		await retention.remove_ban(self.bot, int(ban_id), reason.value)
 		logging.info(f"[retention] {interaction.user.id} erased ban {ban_id} ({reason.value})")

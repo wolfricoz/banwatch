@@ -34,14 +34,21 @@ As you can see there are four buttons, each button has its own unique function w
 paedophilia, a conviction, ...), use Change Reason to describe the behaviour that was observed, or replace it with the
 neutral ToS statement. The daily redaction does the latter automatically for the redact terms (`/checklist`).
 
-**Minors:** if there is a credible indication that the banned user is under 18, their Banwatch record is erased, even
-when the ban itself is justified. There is no balancing against the community interest. Hide the ban with
-`/staff banvisibility` and pass the ban ID to the operator, who erases it with `/dev erase_ban`.
+**Minors:** when there is a credible indication that the banned user is under 18, run `/staff mark_minor`:
+* **Age ban** for lesser conduct, or when the user was banned for their age: the reason becomes the standard age
+  reason, in every server that received the ban, and the origin server is told the sharing changed (not why).
+* **Serious harm** (threats, doxxing, targeted harassment, scams) keeps the reason, but only for a verified ban: review
+  the evidence first. Never keep a minor's serious-harm record without reviewed evidence.
 
-**Retention:** a ban record is kept for at most 3 years after Banwatch recorded it, a verified ban for 5 years, and a
-hidden one for 90 days; then it is removed automatically and the origin server is told. A verified ban about harm to
-people can be renewed once, by 5 years, with `/staff renew_ban` and a reason. The weekly stats report lists the verified
-bans that expire within 30 days.
+Either way the record is kept for 2 years and its evidence is shown to Banwatch staff only. Bans with the standard age
+reason are marked as age bans automatically. A record that should not be kept at all goes to the operator, who erases it
+with `/dev erase_ban` (reason "The user is under 18"); the origin server is then told it was removed, without a reason.
+
+**Retention:** a ban record is kept for at most 3 years after Banwatch recorded it, a verified ban for 5 years, a record
+about a minor for 2 years, and a hidden one for 90 days; then it is removed automatically and the origin server is told. A
+verified ban about harm to people can be renewed once with `/staff renew_ban` and a reason: by 5 years, or by 2 for a
+minor's serious-harm record. Age bans cannot be renewed. The weekly stats report lists the renewable bans that expire
+within 30 days.
 
 ## Commands
 <h6>For all commands in this section, you must be registered as a staff member.</h6>
@@ -63,6 +70,9 @@ This information may not be shared outside of banwatch's staff channels and shou
 With this command you can toggle a commands verification status, is a ban verified but it shouldn't be? then you run this command with the ban id, status on false and provide proof also on false.
 
 When you run it with provide_proof on true, you will be prompted to provide proof. After proof has been provided it will set the ban to verified. All verified bans should have a minimum of one evidence.
+
+### `/staff mark_minor ban_id:(ban id) handling:(age ban/serious harm)`
+Applies the minors policy (see **Minors** above) to a ban whose user is credibly under 18. Serious harm requires a verified ban. The reply tells you when the record now expires.
 
 ### `/staff banvisibility ban_id:(ban_id) status:(True/False)`
 With this command you can toggle the visibility of a ban; meaning if it is hidden or not. We can hide bans that are false and/or irrelevant to regular users. This may be done upon request of the server or upon request of the user (if there is enough evidence that the ban is false).

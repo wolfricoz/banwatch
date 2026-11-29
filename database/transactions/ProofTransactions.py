@@ -28,14 +28,19 @@ class ProofTransactions(DatabaseTransactions) :
 			return proof
 
 	# ============================================================
-	def get(self, ban_id: str | int = None, user_id: int = None) -> list | None :
+	def get(self, ban_id: str | int = None, user_id: int = None, staff: bool = False) -> list | None :
+		"""Evidence for a ban or a user. Evidence of a ban about a minor (Bans.minor_status set) is shown to
+		Banwatch staff only (minors policy, compliance/04-dpia.md risk 5.6): pass staff=True only for Banwatch
+		staff, never for server moderators."""
 		with self.createsession() as session :
 
 			if isinstance(ban_id, str) :
 				ban_id = int(ban_id)
-			if user_id :
-				return to_list(session.scalars(Select(Proof).join(Bans).options(joinedload(Proof.ban)).where(Proof.uid == user_id)).all())
-			return to_list(session.scalars(Select(Proof).join(Bans).options(joinedload(Proof.ban)).where(Proof.ban_id == ban_id)).all())
+			query = Select(Proof).join(Bans).options(joinedload(Proof.ban))
+			query = query.where(Proof.uid == user_id) if user_id else query.where(Proof.ban_id == ban_id)
+			if not staff :
+				query = query.where(Bans.minor_status.is_(None))
+			return to_list(session.scalars(query).all())
 
 	# ============================================================
 	def count(self, ban_id: str | int = None, user_id: int = None):

@@ -10,6 +10,7 @@ from classes.singleton import Singleton
 from database.current import Bans, Proof, Servers
 from database.transactions.DatabaseController import DatabaseTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE
 
 
 class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
@@ -69,6 +70,9 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			if approved :
 				ban.approved_by = self._approved_by_or_unknown(approved_by, uid + gid)
 				ban.approved_at = datetime.now(tz=timezone.utc)
+			if reason == AGE_REASON :
+				# The catalogue's age reason makes this an age ban under the minors policy (DPIA risk 5.6).
+				ban.minor_status = MINOR_AGE
 			session.add(ban)
 			self.commit(session)
 			return ban
@@ -310,11 +314,13 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	           edited_by: str = None,
 	           date_override: str = None,
 	           override: bool = True,
-	           approved_by: str = None
+	           approved_by: str = None,
+	           minor_status: str = None
 	           ) -> bool | Bans | type[Bans] :
 		"""approved_by is recorded, with the time, only when this call moves the ban out of the queue
 		(approved False -> True). Approving an already-approved ban (a verification, a re-add) keeps the
-		first decision; returning a ban to the queue (approved True -> False) clears both."""
+		first decision; returning a ban to the queue (approved True -> False) clears both.
+		minor_status: MINOR_AGE or MINOR_SERIOUS (minors policy). A reason changed to AGE_REASON marks an age ban."""
 		with self.createsession() as session :
 
 			# Callers hand us either a ban id or a Bans object that an earlier - by now closed -
@@ -340,6 +346,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				'date_override' : date_override,
 				'gid'           : gid,
 				'uid'           : uid,
+				'minor_status'  : minor_status,
 			}
 
 			was_approved = bool(ban.approved)
@@ -354,6 +361,9 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			elif approved is False and was_approved :
 				ban.approved_by = None
 				ban.approved_at = None
+			if reason == AGE_REASON and ban.reason == AGE_REASON and ban.minor_status is None :
+				# Staff picked the catalogue's age reason: an age ban under the minors policy (DPIA risk 5.6).
+				ban.minor_status = MINOR_AGE
 			# Field names only: values include a new ban reason, which must not reach the logs (DPIA 5.8).
 			changed = [field for field, value in updates.items() if value is not None and field != 'updated_at']
 			logging.info(f"Updated {ban.ban_id}: {', '.join(changed)}")
@@ -382,19 +392,22 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	# ============================================================
 	def get_retention_rows(self) -> list :
 		"""Every live (not soft-deleted) ban, as plain rows with what the retention rules need (classes/ban/
-		retention.py): ban_id, uid, gid, created_at, verified, hidden, approved, renewed_at, message."""
+		retention.py): ban_id, uid, gid, created_at, verified, hidden, approved, renewed_at, message, minor_status."""
 		with self.createsession() as session :
 			return session.execute(select(Bans.ban_id, Bans.uid, Bans.gid, Bans.created_at, Bans.verified, Bans.hidden,
-			                              Bans.approved, Bans.renewed_at, Bans.message)
+			                              Bans.approved, Bans.renewed_at, Bans.message, Bans.minor_status)
 			                       .where(Bans.deleted_at.is_(None))).all()
 
 	# ============================================================
 	def renew(self, ban_id: int, renewed_by: str, reason: str) -> str | None :
-		"""Renews a verified ban's retention period, once. Returns None on success, or why it was refused."""
+		"""Renews a ban's retention period, once: a verified adult ban (+5 years) or a minor's serious-harm record
+		(+2 years). Age bans are never renewed. Returns None on success, or why it was refused."""
 		with self.createsession() as session :
 			ban = self.get(ban_id, session, override=True)
 			if ban is None or ban.deleted_at is not None :
 				return "ban not found"
+			if ban.minor_status == MINOR_AGE :
+				return "age bans cannot be renewed"
 			if not ban.verified :
 				return "only verified bans can be renewed"
 			if ban.renewed_at is not None :

@@ -196,7 +196,7 @@ class BanApproval(SecureView) :
 			return
 		guild, user, reason = await self.get_ban_data(ban_entry)
 		user_id = user.id
-		entries = ProofTransactions().get(ban_id=self.wait_id)
+		entries = ProofTransactions().get(ban_id=self.wait_id, staff=True)
 		await EvidenceController().send_proof(interaction, entries, self.wait_id)
 
 	# ============================================================

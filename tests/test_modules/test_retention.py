@@ -106,12 +106,12 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 		self.assertFalse(rows.clear(11))
 		self.assertEqual(rows.count(), 1)
 
-	async def _remove(self, failing=False) :
+	async def _remove(self, failing=False, reason_code="erasure") :
 		revoke = AsyncMock(side_effect=RuntimeError("discord down") if failing else None)
 		with patch("classes.bans.Bans.revoke_bans", new=revoke), \
 				patch.object(retention.staffcopies, "delete_copies", new=AsyncMock()) as copies, \
 				patch.object(retention, "_notify_origin", new=AsyncMock()) as notify :
-			removed = await retention.remove_ban(MagicMock(), 2 + GUILD, "minor")
+			removed = await retention.remove_ban(MagicMock(), 2 + GUILD, reason_code)
 		return removed, revoke, copies, notify
 
 	async def test_remove_ban_is_complete_and_suppresses(self) :
@@ -119,8 +119,14 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 		self.assertTrue(removed)
 		revoke.assert_awaited_once()
 		copies.assert_awaited_once()
-		self.assertEqual(notify.await_args.args[-1], "the user is under 18")
+		self.assertEqual(notify.await_args.args[-1], "the user's erasure request was upheld")
 		self.assertIsNone(self.bans.get(2 + GUILD, override=True))
+		self.assertTrue(SuppressionTransactions().exists(2 + GUILD))
+
+	async def test_a_minor_removal_gives_the_origin_no_reason(self) :
+		removed, revoke, _, notify = await self._remove(reason_code="minor")
+		self.assertTrue(removed)
+		self.assertIsNone(notify.await_args.args[-1])
 		self.assertTrue(SuppressionTransactions().exists(2 + GUILD))
 
 	async def test_a_discord_failure_does_not_stop_the_removal(self) :

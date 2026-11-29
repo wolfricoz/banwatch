@@ -260,7 +260,7 @@ class Bans(metaclass=Singleton) :
 				text_bans = '\n'.join([f"{ban.jump_url}" for ban in prev_bans])
 				await send_message(thread, f"Previous bans for {user.name}:"
 				                           f"\n{text_bans}")
-			entries = ProofTransactions().get(ban_id=wait_id)
+			entries = ProofTransactions().get(ban_id=wait_id, staff=True)
 			if not entries :
 				return
 			await send_message(thread, f"## __Proof for {wait_id}__")

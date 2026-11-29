@@ -40,3 +40,13 @@ CONVICTION_TERMS = (
 # What clean_convict_bans writes in place of a reason that matches a "redact" term.
 REDACTED_REASON = ("This account was removed due to a significant breach of Discord’s Terms of Service. Details "
                    "are not retained or disclosed, please reach out to the server for more information.")
+
+# The catalogue's age reason (view/multiselect/selectreason.py). A ban with exactly this reason is an "age ban"
+# under the minors policy (compliance/04-dpia.md, risk 5.6): marked minor_status="age", kept 2 years, evidence
+# staff-only. Staff converting a minor's lesser-conduct ban use the same text, so other servers see one wording
+# that says the user misrepresented their age without stating it.
+AGE_REASON = ("Member provided inaccurate or false information regarding their age, violating server or platform "
+              "policies.")
+# Bans.minor_status values.
+MINOR_AGE = "age"
+MINOR_SERIOUS = "serious"

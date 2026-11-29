@@ -163,7 +163,7 @@ class SelectReason(SecureView) :
 				},
 				{
 					"reason"      : "Lying About Age",
-					"description" : "Member provided false information about their age, violating server policies",
+					"description" : "[Evidence required] Member lied about their age (e.g. their own statement; never IDs)",
 					"ban_reason"  : "Member provided inaccurate or false information regarding their age, violating server or platform policies.",
 					"emote"       : "🎂"
 				},

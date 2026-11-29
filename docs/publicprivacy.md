@@ -64,7 +64,7 @@ You can object to any of this at any time; see "Your rights".
 - **Ban reasons describe behaviour, not crimes.** Banwatch does not carry criminal allegations. Reasons that accuse someone of a crime are held for staff review and, if shared, replaced with a neutral statement. If a reason is replaced later, the copies already sent to servers are updated too.
 - **Serious claims need evidence.** Banwatch staff review flagged bans before they are shared, and can hide a ban until evidence is provided.
 - **Personal details are kept out.** Reasons that look like they contain contact details or dates of birth are held for review; servers are asked to blur personal information in evidence.
-- **Minors.** Banwatch does not keep records of minors. If there is a credible indication that you are under 18, your record is erased.
+- **Minors.** If there is a credible indication that you are under 18, Banwatch shares as little as it can: most bans are reduced to a standard age reason, only serious harm (threats, doxxing, targeted harassment, scams) with evidence reviewed by staff keeps its reason, the record is kept for 2 years instead of 3 or 5, and its evidence is seen by Banwatch staff only. The server that banned you is never told your age.
 - **Inaccurate or abusive bans** can be reported and are investigated; servers that misuse Banwatch can be removed from it.
 
 ## Who receives your data
@@ -91,6 +91,7 @@ A ban record is deleted automatically when one of these comes first:
 |--------|------------------|
 | Shared or pending ban | 3 years after Banwatch recorded it |
 | Verified ban (evidence reviewed by staff) | 5 years after Banwatch recorded it; staff can renew it once, for 5 more years, for cases of harm to people |
+| Ban about a minor | 2 years after Banwatch recorded it; a serious-harm record can be renewed once, for 2 more years |
 | Hidden ban | 90 days |
 | Ban that the server lifted (unban) | 30 days after the unban |
 
@@ -125,7 +126,7 @@ You can, at any time:
 
 Email **rico@strykerdevelopment.com**. You do not need to appeal first, and being blacklisted from the bot does not affect these rights. We may ask you to confirm you control the Discord account concerned. We reply within one month.
 
-We look at objections and erasure requests individually. We erase records that are inaccurate, concern a minor, have passed their retention period, or carry criminal allegations. Where a ban is substantiated and still relevant to the safety of other communities, we may keep it, and we will tell you why. Often hiding a record or rewording its reason is enough.
+We look at objections and erasure requests individually. We erase records that are inaccurate, have passed their retention period, or carry criminal allegations; a record about a minor that does not concern serious harm is reduced to the standard age reason, and erased when keeping even that is not justified. Where a ban is substantiated and still relevant to the safety of other communities, we may keep it, and we will tell you why. Often hiding a record or rewording its reason is enough.
 
 **Appeals and reports are different.** If you think a ban is unfair, you can appeal it with `/appeal create` (if the server accepts appeals) and report it to Banwatch staff with `/appeal report`. Reports are for inaccurate bans; deliberately false reports can lead to a blacklist, which never affects your data rights.
 

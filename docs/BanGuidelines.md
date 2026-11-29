@@ -4,7 +4,7 @@ title: Ban Guidelines
 nav_order: 3
 ---
 
-Version: 3.3
+Version: 3.4
 
 # Ban Guidelines
 
@@ -29,7 +29,7 @@ We reserve the right to request proof for a ban if we suspect the reason is fals
     The ban reason should clearly outline the infraction and the rules that were broken (server rules or Discord's ToS). This provides others with enough information to make their own informed decision.
 
 2.  **Claims must be supported by evidence.**
-    All bans should be supported with evidence (screenshots, links, etc.). The only exception is for age-related bans to protect privacy.
+    All bans should be supported with evidence (screenshots, links, etc.). Age-related bans too, but keep it minimal: the user stating their age is enough. Never upload IDs, dates of birth or other documents. Evidence for a ban about a minor is seen by Banwatch staff only.
 
 3.  **Language must be professional.**
     Ban reasons should be clear, concise, and unbiased. Profanity, insults, and slurs are not permitted and will be removed.
@@ -41,5 +41,12 @@ The Banwatch team reserves the right to revoke a server's broadcasting ability i
 
 ## Minors
 
-Banwatch does not keep records of minors. If there is a credible indication that a banned user is under 18 (their own statement, the evidence, or the ban reason), their Banwatch record is erased. Your server's own ban is not affected.
+Being under 18 does not erase someone's conduct, but Banwatch shares as little about minors as it can. When there is a credible indication that a banned user is under 18 (their own statement, the evidence, or the ban reason), Banwatch staff apply the minors policy:
+
+-   **Most bans become age bans.** Other servers only see the standard age reason, not the original conduct.
+-   **Serious harm keeps its record.** Threats, doxxing, targeted harassment and scams stay on record as written, but only with evidence reviewed by Banwatch staff.
+-   **Records about minors are kept for 2 years**, instead of 3 or 5. Staff can renew a serious-harm record once, for 2 more years.
+-   **Evidence is seen by Banwatch staff only**, not by other servers' moderators.
+
+Your server's own ban is not affected. When a record about a minor is removed, your server is told that it was removed, but not why.
 

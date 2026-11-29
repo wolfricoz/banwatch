@@ -2,9 +2,11 @@ import asyncio
 import io
 import logging
 import os
+from datetime import datetime, timezone
 
 import discord
 from discord import app_commands
+from discord.app_commands import Choice
 from discord.ext import commands
 from discord_py_utilities.messages import send_message, send_response
 
@@ -22,6 +24,7 @@ from data.variables.messages import evidence_message_template
 from database.current import Bans as BanTable
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE, MINOR_SERIOUS
 from view.buttons.confirm import Confirm
 
 GUILD = int(os.getenv("GUILD"))
@@ -337,12 +340,12 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 
 	# ============================================================
 	@app_commands.command(name="renew_ban",
-	                      description="[Staff] Renew a verified ban's retention period once, by 5 years")
+	                      description="[Staff] Renew a verified ban's retention period once")
 	@app_commands.describe(ban_id="The ban to renew", reason="Why it is still needed (harm to people only)")
 	@AccessControl().check_access()
 	async def renew_ban(self, interaction: discord.Interaction, ban_id: str, reason: app_commands.Range[str, 10, 1000]) :
 		"""
-		Renews a verified ban's retention period once, by 5 years, for cases of harm to people. Verified bans otherwise expire 5 years after Banwatch recorded them; the weekly report lists those expiring within 30 days. The reason is recorded with your name.
+		Renews a verified ban's retention period once, for cases of harm to people: by 5 years for an adult's ban, by 2 years for a minor's serious-harm record. Verified bans otherwise expire 5 years (minors: 2 years) after Banwatch recorded them; the weekly report lists those expiring within 30 days. Age bans cannot be renewed. The reason is recorded with your name.
 
 		**Permissions:**
 		- Requires BanWatch Staff access.
@@ -356,6 +359,43 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		expires = retention.expiry_of(ban).expires_at
 		logging.info(f"[retention] {interaction.user.id} renewed ban {ban_id}")
 		await send_response(interaction, f"Ban `{ban_id}` renewed. It now expires on {expires:%Y-%m-%d}.",
+		                    ephemeral=True)
+
+	# ============================================================
+	@app_commands.command(name="mark_minor", description="[Staff] Apply the minors policy to a ban about a minor")
+	@app_commands.choices(handling=[
+		Choice(name="Age ban: share only the age reason (lesser conduct, or banned for age)", value=MINOR_AGE),
+		Choice(name="Serious harm: keep the conduct record (evidence must be reviewed)", value=MINOR_SERIOUS),
+	])
+	@app_commands.guilds(GUILD)
+	@AccessControl().check_access()
+	async def mark_minor(self, interaction: discord.Interaction, ban_id: str, handling: Choice[str]) :
+		"""
+		Applies the minors policy to a ban whose user is credibly under 18. "Age ban" replaces the shared reason with the catalogue's age reason, everywhere it was delivered; "serious harm" keeps the conduct record (threats, doxxing, targeted harassment, scams) and requires reviewed evidence. Either way the record is kept for 2 years and its evidence is shown to Banwatch staff only.
+
+		**Permissions:**
+		- Requires BanWatch Staff access.
+		"""
+		ban = BanTransactions().get(int(ban_id), override=True) if ban_id.isdigit() else None
+		if ban is None or ban.deleted_at is not None :
+			return await send_response(interaction, f"Ban `{ban_id}` was not found.", ephemeral=True)
+		if handling.value == MINOR_SERIOUS and not ban.verified :
+			return await send_response(interaction, "A minor's conduct record is only kept with evidence reviewed by staff. "
+			                                        "Review the evidence first (Approve with Proof), or mark it as an age ban.",
+			                           ephemeral=True)
+		staffer = BanTransactions.approver(interaction.user)
+		if handling.value == MINOR_AGE :
+			BanTransactions().update(ban.ban_id, minor_status=MINOR_AGE)
+			await Bans().change_ban_reason(ban.ban_id, AGE_REASON, staff=staffer, bot=self.bot)
+			await retention.notify_origin(self.bot, ban.gid, f"Banwatch staff changed how ban `{ban.ban_id}` (user "
+			                                                 f"`{ban.uid}`) is shared with other servers. Your own server "
+			                                                 f"ban is not affected.")
+		else :
+			BanTransactions().update(ban.ban_id, minor_status=MINOR_SERIOUS)
+		logging.info(f"[minors] {interaction.user.id} marked ban {ban.ban_id} as {handling.value}")
+		expires = retention.expiry_of(BanTransactions().get(ban.ban_id, override=True)).expires_at
+		await send_response(interaction, f"Ban `{ban.ban_id}` marked ({handling.name.split(':')[0].lower()}). It expires on "
+		                                 f"{expires:%Y-%m-%d}; its evidence is now shown to Banwatch staff only.",
 		                    ephemeral=True)
 
 	# ============================================================

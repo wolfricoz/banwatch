@@ -3,6 +3,7 @@
 Maximum lifetime, counted from created_at (when Banwatch first recorded the ban; Discord gives no ban date):
 
   hidden (never shared)                 90 days
+  about a minor (minor_status set)      2 years; a serious-harm record renewable once for 2 more
   verified                              5 years, renewable once by staff for 5 more (/staff renew_ban)
   everything else, pending included     3 years
 
@@ -10,7 +11,8 @@ Soft-deleted bans (the user was unbanned) are not handled here: modules.database
 
 remove_ban() is the one full removal, used by expiry and by /dev erase_ban: the copies delivered to servers,
 Banwatch's staff copies, the record with its evidence and appeals, a notice to the origin server stating the
-reason, and a suppression row so the sweep does not re-import the ban while it still stands on Discord.
+reason, and a suppression row so the sweep does not re-import the ban while it still stands on Discord. For a
+record about a minor the notice gives no reason or period, so it cannot reveal the user's age.
 
 The daily job deletes nothing until the operator has confirmed the first batch once (/dev retention_confirm);
 CONFIRM_MARKER records that. Before then it only counts.
@@ -24,11 +26,14 @@ from classes import staffcopies
 from classes.configdata import ConfigData
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.SuppressionTransactions import SuppressionTransactions
+from resources.bans.BanCheckVariables import MINOR_SERIOUS
 
 HIDDEN_DAYS = 90
 VERIFIED_YEARS = 5
 RENEWAL_YEARS = 5
 REGULAR_YEARS = 3
+MINOR_YEARS = 2
+MINOR_RENEWAL_YEARS = 2
 HEADS_UP_DAYS = 30
 # Removals per daily run. Each one queues Discord deletions, so a large backlog is worked off over several days.
 MAX_PER_RUN = 200
@@ -42,12 +47,14 @@ REASONS = {
 	"minor"      : "the user is under 18",
 	"inaccurate" : "the record was found to be inaccurate",
 }
+# Reason codes whose reason is never told to the origin server.
+MINOR_CODES = {"minor"}
 
 
 @dataclass
 class Expiry :
 	ban_id: int
-	category: str  # "hidden", "verified", "verified (renewed)", "regular"
+	category: str  # "hidden", "minor (age ban)", "minor (serious harm)", "verified", "regular", + " (renewed)"
 	period: str
 	expires_at: datetime
 
@@ -71,6 +78,13 @@ def expiry_of(row) -> Expiry :
 	created = _aware(row.created_at)
 	if row.hidden :
 		return Expiry(row.ban_id, "hidden", f"{HIDDEN_DAYS} days", created + timedelta(days=HIDDEN_DAYS))
+	minor_status = getattr(row, "minor_status", None)
+	if minor_status :
+		category = "minor (serious harm)" if minor_status == MINOR_SERIOUS else "minor (age ban)"
+		if minor_status == MINOR_SERIOUS and row.renewed_at is not None :
+			total = MINOR_YEARS + MINOR_RENEWAL_YEARS
+			return Expiry(row.ban_id, f"{category} (renewed)", f"{total} years", _years(created, total))
+		return Expiry(row.ban_id, category, f"{MINOR_YEARS} years", _years(created, MINOR_YEARS))
 	if row.verified :
 		if row.renewed_at is not None :
 			total = VERIFIED_YEARS + RENEWAL_YEARS
@@ -88,11 +102,19 @@ def find_expired(rows, now: datetime | None = None) -> list[Expiry] :
 
 # ============================================================
 def expiring_soon(rows, now: datetime | None = None, days: int = HEADS_UP_DAYS) -> list[Expiry] :
-	"""Verified bans that expire within `days` and can still be renewed: the weekly heads-up for staff."""
+	"""Bans that expire within `days` and can still be renewed (verified adult bans, minors' serious-harm records):
+	the weekly heads-up for staff."""
 	now = now or datetime.now(tz=timezone.utc)
-	soon = [expiry_of(row) for row in rows
-	        if row.created_at is not None and row.verified and not row.hidden and row.renewed_at is None]
+	soon = [expiry_of(row) for row in rows if row.created_at is not None and _renewable(row)]
 	return sorted((e for e in soon if now < e.expires_at <= now + timedelta(days=days)), key=lambda e : e.expires_at)
+
+
+# ============================================================
+def _renewable(row) -> bool :
+	if row.hidden or row.renewed_at is not None or not row.verified :
+		return False
+	minor_status = getattr(row, "minor_status", None)
+	return minor_status is None or minor_status == MINOR_SERIOUS
 
 
 # ============================================================
@@ -114,18 +136,28 @@ def reason_text(reason_code: str, period: str | None = None) -> str :
 
 
 # ============================================================
-async def _notify_origin(bot, guild_id: int, ban_id: int, user_id: int, text: str) -> None :
+async def notify_origin(bot, guild_id: int, message: str) -> bool :
+	"""Posts `message` in the origin server's Banwatch channel. Returns False when it could not be sent."""
 	guild = bot.get_guild(guild_id)
 	if guild is None :
-		return
+		return False
 	try :
 		channel = await ConfigData().get_channel(guild)
 		if channel is None :
-			return
-		await channel.send(f"Ban `{ban_id}` (user `{user_id}`) was removed from Banwatch: {text}. Other servers no "
-		                   f"longer see it. Your own server ban is not affected.")
+			return False
+		await channel.send(message)
+		return True
 	except Exception as e :
-		logging.warning(f"Could not tell {guild_id} that ban {ban_id} was removed: {e}")
+		logging.warning(f"Could not send a notice to {guild_id}: {e}")
+		return False
+
+
+# ============================================================
+async def _notify_origin(bot, guild_id: int, ban_id: int, user_id: int, text: str | None) -> None :
+	"""text None: a generic notice without a reason (records about a minor)."""
+	why = f": {text}" if text else ""
+	await notify_origin(bot, guild_id, f"Ban `{ban_id}` (user `{user_id}`) was removed from Banwatch{why}. Other "
+	                                   f"servers no longer see it. Your own server ban is not affected.")
 
 
 # ============================================================
@@ -137,9 +169,11 @@ async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = No
 	if ban is None :
 		return False
 	text = reason_text(reason_code, period)
+	# Never tell the origin server anything that reveals a user's age (minors policy, DPIA risk 5.6).
+	notice = None if (ban.minor_status or reason_code in MINOR_CODES) else text
 	for step, action in (("delivered copies", lambda : Bans().revoke_bans(bot, ban_id, f"Removed from Banwatch: {text}")),
 	                     ("staff copies", lambda : staffcopies.delete_copies(bot, ban_id, ban.message)),
-	                     ("origin notice", lambda : _notify_origin(bot, ban.gid, ban_id, ban.uid, text))) :
+	                     ("origin notice", lambda : _notify_origin(bot, ban.gid, ban_id, ban.uid, notice))) :
 		try :
 			await action()
 		except Exception as e :
