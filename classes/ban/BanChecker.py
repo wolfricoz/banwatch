@@ -276,7 +276,7 @@ class BanChecker() :
 	@staticmethod
 	def load_terms() -> dict[str, list] :
 		"""Every flagged term, by action, for callers that check many reasons (see check_flagged_terms)."""
-		return {action : FlaggedTermsTransactions().get_all(action) for action in TERM_ACTIONS}
+		return {action : FlaggedTermsTransactions().get_active(action) for action in TERM_ACTIONS}
 
 	# ============================================================
 	async def check_flagged_terms(self, target, terms: dict[str, list] | None = None) :

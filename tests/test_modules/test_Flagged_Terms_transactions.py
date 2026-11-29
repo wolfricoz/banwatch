@@ -122,3 +122,38 @@ class TestTermsDatabaseOperations(unittest.TestCase) :
 
 
 
+
+
+class TestInactiveTerms(unittest.TestCase) :
+	"""A deactivated term is listed by get_all() but skipped by ban vetting (get_active / TermsChecker)."""
+
+	def setUp(self) :
+		create_bot_database()
+		self.terms = FlaggedTermsTransactions()
+		self.terms.add("scammer", "review")
+		self.terms.add("retired", "review")
+		self._set_active("retired", False)
+
+	# ============================================================
+	def tearDown(self) :
+		drop_bot_database()
+
+	# ============================================================
+	def _set_active(self, term, value) :
+		with self.terms.createsession() as session :
+			row = self.terms.exists(term, session)
+			row.active = value
+			self.terms.commit(session)
+
+	# ============================================================
+	def test_get_active_skips_deactivated_terms(self) :
+		self.assertEqual([t.term for t in self.terms.get_active("review")], ["scammer"])
+
+	# ============================================================
+	def test_get_all_still_lists_them(self) :
+		self.assertEqual(sorted(t.term for t in self.terms.get_all("review")), ["retired", "scammer"])
+
+	# ============================================================
+	def test_vetting_ignores_a_deactivated_term(self) :
+		self.assertEqual(TermsChecker("review", "this user retired from modding").result, "")
+		self.assertEqual(TermsChecker("review", "known scammer").result, "review")

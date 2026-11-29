@@ -77,9 +77,18 @@ class FlaggedTermsTransactions(DatabaseTransactions) :
 	
 	# ============================================================
 	def get_all(self, action: str | None = None) :
-		"""Gets all term from the database"""
+		"""Gets every term, active or not, for listing them. Vetting uses get_active()."""
 		with self.createsession() as session :
 
 			if action is None :
 				return session.query(db.FlaggedTerms).all()
 			return session.query(db.FlaggedTerms).where(db.FlaggedTerms.action == action.lower()).all()
+
+	# ============================================================
+	def get_active(self, action: str) :
+		"""The terms ban vetting applies for `action`: a deactivated term is skipped. The model makes `active`
+		NOT NULL; `isnot(False)` still treats a NULL as active in case an older database allows one, so such a
+		term keeps working rather than silently switching off."""
+		with self.createsession() as session :
+			return session.query(db.FlaggedTerms).where(db.FlaggedTerms.action == action.lower(),
+			                                            db.FlaggedTerms.active.isnot(False)).all()

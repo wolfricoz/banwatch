@@ -22,7 +22,7 @@ class TermsChecker:
 		action = getattr(self, action.lower(), None)
 		if action is None:
 			raise ValueError("Action not found")
-		self.terms = terms if terms is not None else FlaggedTermsTransactions().get_all(self.action)
+		self.terms = terms if terms is not None else FlaggedTermsTransactions().get_active(self.action)
 		if not self.terms or len(self.terms) == 0:
 			# Only worth a warning on the live path: a bulk caller would log it once per ban.
 			if terms is None :

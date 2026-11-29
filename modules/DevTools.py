@@ -245,7 +245,8 @@ class DevTools(commands.GroupCog, name="dev") :
 			flaggedWords = FlaggedTermsTransactions().get_all()
 			result = ""
 			for word in flaggedWords :
-				result += f"Term: {word.term} Action: {word.action} Regex: {word.regex}\n"
+				# Inactive terms are listed too but skipped by ban vetting, so say which is which.
+				result += f"Term: {word.term} Action: {word.action} Regex: {word.regex} Active: {word.active is not False}\n"
 
 			with open('flaggedwords.txt', 'w') as file :
 				file.write("All flagged words:\n")
