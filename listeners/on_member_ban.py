@@ -13,6 +13,7 @@ from classes.queue import queue
 from database.current import Servers
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from database.transactions.SuppressionTransactions import SuppressionTransactions
 from view.buttons.baninform import BanInform
 from view.buttons.banoptionbuttons import BanOptionButtons
 
@@ -37,6 +38,10 @@ class BanEvents(commands.Cog) :
 		if user.bot:
 			logging.warning(f"{user} is a bot, not storing.")
 			return
+
+		# A live ban event is a new ban, so it gets a fresh record even if an earlier one was suppressed after
+		# expiry or erasure (the unban that must have come in between may have happened while we were offline).
+		SuppressionTransactions().clear(user.id + guild.id)
 
 		# Check if old ban entry exists, and delete it to prevent data from mixing - this only gets triggered if the user is banned again!
 		ban_entry = BanTransactions().get(user.id + guild.id, override=True)

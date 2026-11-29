@@ -24,6 +24,7 @@ from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from database.transactions.SuppressionTransactions import SuppressionTransactions
 from view.buttons.baninform import BanInform
 
 # The sweep imports a server's whole existing ban list. Only users banned this recently get the notice DM;
@@ -337,11 +338,11 @@ class Bans(metaclass=Singleton) :
 		ban_message: BanMessages
 
 		for ban_message in ban_messages :
+			# An uncached guild is one the bot has left: there is no channel to delete from. (This used to call
+			# bot.fetch_guild without await, which handed a coroutine on and raised.)
 			guild = bot.get_guild(ban_message.server_id)
 			if guild is None :
-				guild = bot.fetch_guild(ban_message.server_id)
-			if guild is None :
-				logging.error(f"Guild {ban_message.server_id} not found for ban message {ban_message.message_id}")
+				logging.info(f"Guild {ban_message.server_id} not found for ban message {ban_message.message_id}")
 				continue
 			channel = await ConfigData().get_channel(guild, "modchannel")
 			if channel is None :
@@ -436,6 +437,9 @@ class Bans(metaclass=Singleton) :
 		scan_start = time.perf_counter()
 		# Read from the audit log on the first new ban only, so a sweep that finds nothing costs nothing extra.
 		recent_ids: set[int] | None = None
+		# Bans removed by expiry or erasure must not come back while they stand on Discord (DPIA action 12).
+		suppressed = SuppressionTransactions().get_ids_for_guild(guild.id)
+		seen: set[int] = set()
 
 		async for banentry in guild.bans(limit=None) :
 			scanned += 1
@@ -445,6 +449,10 @@ class Bans(metaclass=Singleton) :
 					f"({time.perf_counter() - scan_start:.1f}s, {count} new)")
 				await asyncio.sleep(0)
 
+			ban_id = banentry.user.id + guild.id
+			seen.add(ban_id)
+			if ban_id in suppressed :
+				continue
 			if banentry.user.bot :
 				continue
 			if server.check_ban(banentry.user.id) :
@@ -460,6 +468,11 @@ class Bans(metaclass=Singleton) :
 			if count % 25 == 0 :
 				logging.info(f"Found {count} new bans so far in {guild.name}({guild.id})")
 				await asyncio.sleep(0)
+
+		# A suppressed ban that is gone from Discord was lifted while we were not watching: clear it, so a later
+		# re-ban creates a fresh record. Only after a complete scan, or a partial list would clear too much.
+		if suppressed :
+			SuppressionTransactions().clear_missing(guild.id, seen)
 
 		missed_targets = server.check_missed_ids()
 		removed = server.remove_missing_ids(missed_targets)

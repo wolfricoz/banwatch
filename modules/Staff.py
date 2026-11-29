@@ -11,7 +11,7 @@ from discord_py_utilities.messages import send_message, send_response
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
 from classes import evidenceaudit
-from classes.ban import recheck
+from classes.ban import recheck, retention
 from classes.ban.BanChecker import BanChecker
 from classes.bans import Bans
 from classes.config.utils import ConfigUtils
@@ -334,6 +334,29 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		             f"{len(picked)} sampled")
 		await interaction.followup.send(message, ephemeral=True,
 		                                file=discord.File(io.BytesIO(content.encode("utf-8")), "evidence-audit.txt"))
+
+	# ============================================================
+	@app_commands.command(name="renew_ban",
+	                      description="[Staff] Renew a verified ban's retention period once, by 5 years")
+	@app_commands.describe(ban_id="The ban to renew", reason="Why it is still needed (harm to people only)")
+	@AccessControl().check_access()
+	async def renew_ban(self, interaction: discord.Interaction, ban_id: str, reason: app_commands.Range[str, 10, 1000]) :
+		"""
+		Renews a verified ban's retention period once, by 5 years, for cases of harm to people. Verified bans otherwise expire 5 years after Banwatch recorded them; the weekly report lists those expiring within 30 days. The reason is recorded with your name.
+
+		**Permissions:**
+		- Requires BanWatch Staff access.
+		"""
+		if not ban_id.isdigit() :
+			return await send_response(interaction, "Please give a numeric ban ID.", ephemeral=True)
+		refused = BanTransactions().renew(int(ban_id), BanTransactions.approver(interaction.user), reason)
+		if refused :
+			return await send_response(interaction, f"Ban `{ban_id}` was not renewed: {refused}.", ephemeral=True)
+		ban = BanTransactions().get(int(ban_id), override=True)
+		expires = retention.expiry_of(ban).expires_at
+		logging.info(f"[retention] {interaction.user.id} renewed ban {ban_id}")
+		await send_response(interaction, f"Ban `{ban_id}` renewed. It now expires on {expires:%Y-%m-%d}.",
+		                    ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="approve_pending",

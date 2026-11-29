@@ -380,6 +380,32 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			return session.query(Bans).filter(Bans.deleted_at.isnot(None)).all()
 
 	# ============================================================
+	def get_retention_rows(self) -> list :
+		"""Every live (not soft-deleted) ban, as plain rows with what the retention rules need (classes/ban/
+		retention.py): ban_id, uid, gid, created_at, verified, hidden, approved, renewed_at, message."""
+		with self.createsession() as session :
+			return session.execute(select(Bans.ban_id, Bans.uid, Bans.gid, Bans.created_at, Bans.verified, Bans.hidden,
+			                              Bans.approved, Bans.renewed_at, Bans.message)
+			                       .where(Bans.deleted_at.is_(None))).all()
+
+	# ============================================================
+	def renew(self, ban_id: int, renewed_by: str, reason: str) -> str | None :
+		"""Renews a verified ban's retention period, once. Returns None on success, or why it was refused."""
+		with self.createsession() as session :
+			ban = self.get(ban_id, session, override=True)
+			if ban is None or ban.deleted_at is not None :
+				return "ban not found"
+			if not ban.verified :
+				return "only verified bans can be renewed"
+			if ban.renewed_at is not None :
+				return "this ban has already been renewed once"
+			ban.renewed_at = datetime.now(tz=timezone.utc)
+			ban.renewed_by = renewed_by
+			ban.renewal_reason = reason
+			self.commit(session)
+			return None
+
+	# ============================================================
 	def get_reasons(self) -> list[tuple[int, str]] :
 		"""(ban_id, reason) for every stored ban, hidden and soft-deleted included, for the daily redaction
 		(classes/ban/redaction.py). Two columns only: it runs over the whole table."""

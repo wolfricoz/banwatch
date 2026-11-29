@@ -7,7 +7,7 @@ from discord.ext import commands, tasks
 
 from classes.access import AccessControl
 from classes import staffcopies
-from classes.ban import recheck, redaction
+from classes.ban import recheck, redaction, retention
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
 from classes.dashboard.Servers import Servers
@@ -28,6 +28,7 @@ class Tasks(commands.Cog) :
 		self.weekly_report.start()
 		self.recheck_bans.start()
 		self.purge_staff_channels.start()
+		self.apply_retention.start()
 
 	# ============================================================
 	def cog_unload(self) :
@@ -39,6 +40,7 @@ class Tasks(commands.Cog) :
 		self.weekly_report.cancel()
 		self.recheck_bans.cancel()
 		self.purge_staff_channels.cancel()
+		self.apply_retention.cancel()
 
 
 	# ============================================================
@@ -179,6 +181,22 @@ class Tasks(commands.Cog) :
 		except Exception as e :
 			# A failing run must not stop the loop; tomorrow's run tries again.
 			logging.error(f"Staff channel purge failed: {e}", exc_info=True)
+
+	# ============================================================
+	@tasks.loop(time=time(hour=15, tzinfo=timezone.utc))
+	async def apply_retention(self) :
+		"""Daily: removes bans past their retention period (classes/ban/retention.py, DPIA action 12). Deletes
+		nothing until the operator has confirmed the first batch with /dev retention_confirm."""
+		try :
+			await retention.apply(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Retention run failed: {e}", exc_info=True)
+
+	# ============================================================
+	@apply_retention.before_loop
+	async def before_apply_retention(self) :
+		await self.bot.wait_until_ready()
 
 	# ============================================================
 	@purge_staff_channels.before_loop

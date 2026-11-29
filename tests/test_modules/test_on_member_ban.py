@@ -44,6 +44,8 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		self.stack = ExitStack()
 		p = lambda target : self.stack.enter_context(patch(f"listeners.on_member_ban.{target}"))
 		self.BanTransactions = p("BanTransactions")
+		# A live ban clears any suppression for that ban (DPIA action 12); no database in these tests.
+		self.SuppressionTransactions = p("SuppressionTransactions")
 		self.ConfigData = p("ConfigData")
 		self.ServerTransactions = p("ServerTransactions")
 		self.Bans = p("Bans")

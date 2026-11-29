@@ -35,8 +35,13 @@ paedophilia, a conviction, ...), use Change Reason to describe the behaviour tha
 neutral ToS statement. The daily redaction does the latter automatically for the redact terms (`/checklist`).
 
 **Minors:** if there is a credible indication that the banned user is under 18, their Banwatch record is erased, even
-when the ban itself is justified. There is no balancing against the community interest. Until an erase command exists,
-hide the ban with `/staff banvisibility` and pass the ban ID to the operator, who erases it.
+when the ban itself is justified. There is no balancing against the community interest. Hide the ban with
+`/staff banvisibility` and pass the ban ID to the operator, who erases it with `/dev erase_ban`.
+
+**Retention:** a ban record is kept for at most 3 years after Banwatch recorded it, a verified ban for 5 years, and a
+hidden one for 90 days; then it is removed automatically and the origin server is told. A verified ban about harm to
+people can be renewed once, by 5 years, with `/staff renew_ban` and a reason. The weekly stats report lists the verified
+bans that expire within 30 days.
 
 ## Commands
 <h6>For all commands in this section, you must be registered as a staff member.</h6>

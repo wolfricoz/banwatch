@@ -14,8 +14,10 @@ from datetime import datetime, timedelta, timezone
 import discord
 
 from classes.queue import queue
+from classes.ban import retention
 from classes.support import quickleaves
 from classes.support.logreader import read_records
+from database.transactions.BanTransactions import BanTransactions
 from database.transactions.StatsTransactions import StatsTransactions
 
 TOP_SERVERS = 5
@@ -54,6 +56,8 @@ class WeeklyReport :
 	online_since: datetime
 	logs: LogSummary
 	quick_leaves: list[quickleaves.SavedQuickLeave] = field(default_factory=list)
+	# Verified bans expiring soon (renewable) and, until retention is confirmed, the expired count waiting for it.
+	retention: dict = field(default_factory=dict)
 
 
 # ============================================================
@@ -93,6 +97,16 @@ def _collect_database(start: datetime, end: datetime) -> dict :
 
 
 # ============================================================
+def _collect_retention(now: datetime) -> dict :
+	"""The retention heads-up (compliance/04-dpia.md, action 12): verified bans that expire within 30 days and can
+	still be renewed, and the expired bans waiting for the one-time confirmation while it is outstanding."""
+	rows = BanTransactions().get_retention_rows()
+	soon = retention.expiring_soon(rows, now)
+	awaiting = None if retention.is_confirmed() else len(retention.find_expired(rows, now))
+	return {"expiring_soon" : [(e.ban_id, e.expires_at) for e in soon], "awaiting_confirmation" : awaiting}
+
+
+# ============================================================
 async def collect(bot, now: datetime = None, days: int = 7) -> WeeklyReport :
 	end = now or datetime.now(tz=timezone.utc)
 	start = end - timedelta(days=days)
@@ -101,6 +115,7 @@ async def collect(bot, now: datetime = None, days: int = 7) -> WeeklyReport :
 	local_start = start.astimezone().replace(tzinfo=None)
 	logs = await asyncio.to_thread(summarise_logs, local_start)
 	quick_leaves = await asyncio.to_thread(quickleaves.saved_since, start)
+	retention_info = await asyncio.to_thread(_collect_retention, end)
 	latency = bot.latency
 	return WeeklyReport(
 		start=start, end=end, **data,
@@ -110,6 +125,7 @@ async def collect(bot, now: datetime = None, days: int = 7) -> WeeklyReport :
 		online_since=_loaded,
 		logs=logs,
 		quick_leaves=quick_leaves,
+		retention=retention_info,
 	)
 
 
@@ -176,6 +192,16 @@ def build_embeds(report: WeeklyReport) -> list[discord.Embed] :
 		_row("Waiting for review now", review["waiting"]),
 		f"Oldest waiting: **{duration(review['oldest_age'])}**",
 	])
+	soon, awaiting = report.retention.get("expiring_soon", []), report.retention.get("awaiting_confirmation")
+	retention_lines = [f"Verified bans expiring within {retention.HEADS_UP_DAYS} days: **{len(soon):,}** "
+	                   f"(renew once with `/staff renew_ban`, harm to people only)"]
+	retention_lines += [f"`{ban_id}` on {expires:%Y-%m-%d}" for ban_id, expires in soon[:10]]
+	if len(soon) > 10 :
+		retention_lines.append(f"…and {len(soon) - 10} more")
+	if awaiting is not None :
+		retention_lines.append(f"⚠️ **{awaiting:,}** expired bans await the one-time confirmation "
+		                       f"(`/dev retention_confirm`); nothing is deleted until then")
+	_field(network, "Retention", retention_lines)
 	_field(network, f"Top {len(report.top_servers)} servers by bans recorded" if report.top_servers else "Top servers",
 	       [f"{i}. {discord.utils.escape_markdown(name or 'unknown')[:60]}: **{total:,}**"
 	        for i, (name, total) in enumerate(report.top_servers, start=1)])
