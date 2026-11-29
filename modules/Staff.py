@@ -369,12 +369,14 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		if not await Confirm(timeout=120).send_confirm(interaction, "\n".join(preview)[:1900]) :
 			return await send_message(interaction.channel, f"Bulk approval of `{safe_word}` cancelled.")
 
+		# Recorded on every ban this approves, so a bulk decision is traceable to the staff member who made it.
+		approver = BanTransactions.approver(interaction.user, via="/staff approve_pending")
 		count = 0
 		for ban in targets :
 			if count % 50 == 0 :
 				await asyncio.sleep(0)
 				logging.info(f"Queueing bulk approval, current count: {count}/{len(targets)}")
-			queue().add(Bans().approve_ban(self.bot, ban), priority=0)
+			queue().add(Bans().approve_ban(self.bot, ban, approved_by=approver), priority=0)
 			count += 1
 		await send_message(interaction.channel,
 		                   f"Queued {count}/{len(bans)} (limit: {maximum}) pending bans matching "
@@ -411,4 +413,4 @@ async def audit_ban(bot: commands.AutoShardedBot | commands.Bot, ban: BanTable):
 		return
 	ban_checker = BanChecker(bot, ban_entry)
 	await ban_checker.run()
-	await ban_checker.evaluate_ban(guild, server_only=True)
+	await ban_checker.evaluate_ban(guild, server_only=True, approved_by="system: /staff audit_bans")

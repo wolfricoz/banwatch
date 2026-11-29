@@ -58,9 +58,16 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 		await BanApproval.request_evidence(self.view, self.interaction, MagicMock())
 
 	# ============================================================
+	def _assert_hidden_with_approver(self) :
+		"""Informing takes the ban out of the queue as hidden, recording the staff member who pressed it."""
+		self.BanTransactions.approver.assert_called_once_with(self.interaction.user)
+		self.BanTransactions.return_value.update.assert_called_once_with(
+			1234, approved=True, hidden=True, approved_by=self.BanTransactions.approver.return_value)
+
+	# ============================================================
 	async def test_preset_hides_ban_and_sends_review_request(self) :
 		await self._press()
-		self.BanTransactions.return_value.update.assert_called_once_with(1234, approved=True, hidden=True)
+		self._assert_hidden_with_approver()
 		self.view.update_embed.assert_awaited_once_with(self.interaction, "inform")
 		self.select.interaction.response.defer.assert_awaited_once()
 		self.send_modal.assert_not_called()
@@ -104,7 +111,7 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 	async def test_missing_mod_channel_still_hides_and_warns(self) :
 		self.resolve_ban_channel.return_value = None
 		await self._press()
-		self.BanTransactions.return_value.update.assert_called_once_with(1234, approved=True, hidden=True)
+		self._assert_hidden_with_approver()
 		self.warn_missing_ban_channel.assert_awaited_once()
 		self.EvidenceUI.assert_not_called()
 

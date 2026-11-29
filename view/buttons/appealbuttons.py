@@ -82,7 +82,8 @@ class AppealButtons(SecureView) :
 		if ban_entry is None :
 			await send_response(interaction, "Ban not found", ephemeral=True)
 			return
-		BanTransactions().update(self.ban_id, approved=True, hidden=True)
+		BanTransactions().update(self.ban_id, approved=True, hidden=True,
+		                         approved_by=BanTransactions.approver(interaction.user, via="appeal"))
 		await send_response(interaction,
 			f"`{self.ban_id}` was hidden by {interaction.user.mention}!")
 		await self.disable_buttons(interaction)

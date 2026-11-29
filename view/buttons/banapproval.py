@@ -62,12 +62,17 @@ class BanApproval(SecureView) :
 		                          ephemeral=False), priority=2)
 		await self.update_embed(interaction)
 		queue().add(self.send_feedback(), priority=0)
+		approver = BanTransactions.approver(interaction.user)
 
 		if self.silent :
+			# Silent = approved and stored, not broadcast (as the share prompt's silent option does). This
+			# used to return without approving, which left the ban pending and the decision unrecorded.
+			await Bans().change_ban_approval_status(self.wait_id, True, verified=True, approved_by=approver)
 			queue().add(inform_user(guild, user), 0)
 
 			return
-		await Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, self.create_thread, verified=True)
+		await Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, self.create_thread, verified=True,
+		                          approved_by=approver)
 
 	# ============================================================
 	@discord.ui.button(label="Approve without Proof", style=discord.ButtonStyle.success, custom_id="approve_ban")
@@ -117,7 +122,8 @@ class BanApproval(SecureView) :
 
 		guild, user, reason = await self.get_ban_data(ban_entry)
 		owner = guild.owner
-		BanTransactions().update(self.wait_id, approved=True, hidden=True)
+		BanTransactions().update(self.wait_id, approved=True, hidden=True,
+		                         approved_by=BanTransactions.approver(interaction.user))
 		await self.update_embed(interaction, "inform")
 		await send_response(interaction,
 		                    f"Hidden `{interaction.message.embeds[0].title}` until evidence is provided, informed by {interaction.user.mention} with:\n{message}",
@@ -205,7 +211,8 @@ class BanApproval(SecureView) :
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
 		banembed.set_footer(text=f"Ban Hidden: {deny_reason}")
-		BanTransactions().update(self.wait_id, approved=True, hidden=True)
+		BanTransactions().update(self.wait_id, approved=True, hidden=True,
+		                         approved_by=BanTransactions.approver(interaction.user))
 		await self.update_embed(interaction, "hide")
 		await send_response(interaction,
 		                    f"Hidden `{interaction.message.embeds[0].title}`  with reason `{deny_reason}` by {interaction.user.mention}!",
@@ -233,7 +240,8 @@ class BanApproval(SecureView) :
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
 		banembed.set_footer(text=f"Ban Hidden")
-		BanTransactions().update(self.wait_id, approved=True, hidden=True)
+		BanTransactions().update(self.wait_id, approved=True, hidden=True,
+		                         approved_by=BanTransactions.approver(interaction.user))
 		await self.update_embed(interaction, "hidesilent")
 		await send_response(interaction,
 		                    f"Silently Hidden `{interaction.message.embeds[0].title}`  by {interaction.user.mention}!")
@@ -306,11 +314,15 @@ class BanApproval(SecureView) :
 		logging.info(
 			f"Sent feedback for ban approval without proof. Time since button press: {time.time() - start} seconds")
 
+		approver = BanTransactions.approver(interaction.user)
 		if self.silent :
+			# Silent = approved and stored, not broadcast; see verify().
+			await Bans().change_ban_approval_status(self.wait_id, True, approved_by=approver)
 			queue().add(inform_user(guild, user), 0)
 
 			return
-		queue().add(Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, False), priority=0)
+		queue().add(Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, False, approved_by=approver),
+		            priority=0)
 
 	# ============================================================
 	def update_buttons(self, selected) :

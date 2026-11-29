@@ -17,6 +17,7 @@ from classes.evidence import EvidenceController
 from classes.prompts import ask_for_message
 from classes.queue import queue
 from data.variables.messages import evidence_message_template
+from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from view.base.secureview import SecureView
@@ -189,7 +190,10 @@ class BanOptionButtons(SecureView) :
 				             view=BanApproval(interaction.client, wait_id, True, silent=silent)), priority=1)
 			return
 
-		queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, approved=True,  status=checkListResult), priority=2)
+		# The origin server's moderator approves sharing their own ban; record who pressed the button.
+		queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, approved=True, status=checkListResult,
+		                           approved_by=BanTransactions.approver(interaction.user, via=f"share prompt in {guild.id}")),
+		            priority=2)
 
 		if evidence :
 			queue().add(self.provide_proof(interaction, evidence), priority=2)

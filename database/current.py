@@ -70,6 +70,10 @@ class Bans(Timestamps, Base) :
 	edited: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 	edited_by: Mapped[str] = mapped_column(String(1024, ), nullable=True)
 	date_override: Mapped[str] = mapped_column(String(128, ), nullable=True)
+	# Who took the ban out of the review queue (approved=True) and when, whatever the decision: `hidden`
+	# says whether it was shared. Set and cleared by BanTransactions; see compliance/04-dpia.md action 2.
+	approved_by: Mapped[str | None] = mapped_column(String(1024, ), nullable=True)
+	approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 	proof: Mapped[List["Proof"]] = relationship("Proof", back_populates="ban",
 	                                            cascade="all, save-update, merge, delete, delete-orphan")
 	appeals: Mapped[List["Appeals"]] = relationship("Appeals", back_populates="ban",

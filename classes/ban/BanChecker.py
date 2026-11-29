@@ -358,8 +358,9 @@ class BanChecker() :
 			await warn_missing_ban_channel(guild, problem=UNREACHABLE, source="ban", exclude=mod_channel)
 
 	# ============================================================
-	async def evaluate_ban(self, guild, server_only=False) :
-		"""this function decides the verdict"""
+	async def evaluate_ban(self, guild, server_only=False, approved_by: str = "system: ban sweep") :
+		"""this function decides the verdict. approved_by labels the automatic approvals below (the APPROVE
+		verdict, and PROMPT when server_only); callers other than the sweep say who they are."""
 		# The ban reason is deliberately not logged: logs reach join-leaver files, and WARNING+ lines reach Sentry.
 		logging.info(f"Evaluating ban for {self.ban.user.id} in {guild.name}({guild.id}), current status: {self.status}")
 		bot = self.bot
@@ -403,7 +404,7 @@ class BanChecker() :
 			case BanCheckerStatus.APPROVE :
 				self.reason = "Ban approved without prompting: " + self.reason
 				ban = await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=True,
-				                           status=self.status)
+				                           status=self.status, approved_by=approved_by)
 				if not ban :
 					return
 				embed = discord.Embed(title=f"{self.ban.user} ({self.ban.user.id}) was banned in {guild}({guild.owner})",
@@ -413,14 +414,15 @@ class BanChecker() :
 				embed.set_footer(
 					text=f"Server Invite: {guild_db.invite} Staff member: {guild_db.owner} ban ID: {guild.id + self.ban.user.id}. ")
 				queue().add(
-					Bans().check_guilds(None, bot, guild, self.ban.user, embed, guild.id + self.ban.user.id, silent=True),
+					Bans().check_guilds(None, bot, guild, self.ban.user, embed, guild.id + self.ban.user.id, silent=True,
+					                    approved_by=approved_by),
 					priority=0)
 				return
 
 			case BanCheckerStatus.PROMPT :
 				if server_only :
 					ban = await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=True,
-					                           status=self.status)
+					                           status=self.status, approved_by=approved_by)
 					if not ban:
 						return
 
@@ -432,7 +434,8 @@ class BanChecker() :
 						text=f"Server Invite: {guild_db.invite} Staff member: {guild_db.owner} ban ID: {guild.id + self.ban.user.id}. ")
 					queue().add(
 
-						Bans().check_guilds(None, bot, guild, self.ban.user, embed, guild.id + self.ban.user.id, silent=True),
+						Bans().check_guilds(None, bot, guild, self.ban.user, embed, guild.id + self.ban.user.id, silent=True,
+					                    approved_by=approved_by),
 						priority=0)
 					return
 				await self.send_review_prompt(guild)

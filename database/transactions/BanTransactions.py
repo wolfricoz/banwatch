@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Type
 
 from sqlalchemy import Select, and_, or_, select, text, update
@@ -48,7 +48,8 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 	# ============================================================
 	def add(self, uid: int, gid: int, reason: str, staff: str, approved: bool = False, verified: bool = False,
-	        hidden: bool = False, remove_deleted: bool = False) -> Bans | bool :
+	        hidden: bool = False, remove_deleted: bool = False, approved_by: str | None = None) -> Bans | bool :
+		"""approved_by: who approved the ban when approved=True (see approver()); ignored otherwise."""
 		with self.createsession() as session :
 
 			# No reason in the log line: log files are copied into join-leaver files (DPIA 5.8, 5.12).
@@ -60,14 +61,36 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				# a hidden one: hidden=False is passed down as None so the stored flag survives.
 				# Only an explicit hidden=True hides here; un-hiding goes through /staff banvisibility.
 				self.update(ban=uid + gid, gid=gid, uid=uid, approved=approved, verified=verified,
-				            hidden=True if hidden else None)
+				            hidden=True if hidden else None, approved_by=approved_by)
 				return self.get(uid + gid)
 
 			ban = Bans(ban_id=uid + gid, uid=uid, gid=gid, reason=reason, approved=approved, verified=verified, hidden=hidden,
 			           staff=staff, deleted_at=None)
+			if approved :
+				ban.approved_by = self._approved_by_or_unknown(approved_by, uid + gid)
+				ban.approved_at = datetime.now(tz=timezone.utc)
 			session.add(ban)
 			self.commit(session)
 			return ban
+
+	# ============================================================
+	@staticmethod
+	def approver(user, via: str | None = None) -> str :
+		"""The approved_by label for a person: 'name (id)', optionally with the route, e.g. 'via /staff
+		approve_pending'. The id keeps the trail usable after a rename. Automatic approvals pass a
+		'system: ...' string to the approval call instead."""
+		label = f"{getattr(user, 'name', user)} ({getattr(user, 'id', 'unknown id')})"
+		return f"{label} via {via}" if via else label
+
+	# ============================================================
+	@staticmethod
+	def _approved_by_or_unknown(approved_by: str | None, ban_id: int) -> str :
+		"""Every approval should say who made it; a missing label is a bug in the caller, not a reason
+		to leave the trail empty."""
+		if approved_by :
+			return approved_by
+		logging.warning(f"Ban {ban_id} was approved without an approver; recording 'unknown'.")
+		return "unknown"
 
 	# ============================================================
 	def get(self, ban_id: int = None, current_session=None, override: bool = False) -> Type[Bans] | None :
@@ -286,8 +309,12 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	           edited: datetime = None,
 	           edited_by: str = None,
 	           date_override: str = None,
-	           override: bool = True
+	           override: bool = True,
+	           approved_by: str = None
 	           ) -> bool | Bans | type[Bans] :
+		"""approved_by is recorded, with the time, only when this call moves the ban out of the queue
+		(approved False -> True). Approving an already-approved ban (a verification, a re-add) keeps the
+		first decision; returning a ban to the queue (approved True -> False) clears both."""
 		with self.createsession() as session :
 
 			# Callers hand us either a ban id or a Bans object that an earlier - by now closed -
@@ -315,13 +342,21 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				'uid'           : uid,
 			}
 
+			was_approved = bool(ban.approved)
 			for field, value in updates.items() :
 				if field == 'reason' and ban.edited and not override :
 					continue
 				if value is not None :
 					setattr(ban, field, value)
-			logging.info(f"Updated {ban.ban_id} with:")
-			logging.info(updates)
+			if approved is True and not was_approved :
+				ban.approved_by = self._approved_by_or_unknown(approved_by, ban.ban_id)
+				ban.approved_at = datetime.now(tz=timezone.utc)
+			elif approved is False and was_approved :
+				ban.approved_by = None
+				ban.approved_at = None
+			# Field names only: values include a new ban reason, which must not reach the logs (DPIA 5.8).
+			changed = [field for field, value in updates.items() if value is not None and field != 'updated_at']
+			logging.info(f"Updated {ban.ban_id}: {', '.join(changed)}")
 			self.commit(session)
 			if hidden is True :
 				# /user checkall reads the cache, not the database, and it is only rebuilt on the

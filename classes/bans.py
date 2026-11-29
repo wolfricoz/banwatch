@@ -104,7 +104,11 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	async def check_guilds(self, interaction, bot, guild, user, banembed, wait_id, open_thread=False, verified=False,
-	                       silent=False) :
+	                       silent=False, approved_by: str | None = None) :
+		"""Broadcasts the ban and marks it approved. approved_by defaults to whoever pressed the button
+		behind `interaction`; callers without an interaction (staff buttons, bulk approval, the sweep) pass it."""
+		if approved_by is None and interaction is not None :
+			approved_by = BanTransactions.approver(interaction.user)
 		# approved_channel = bot.get_channel(bot.APPROVALCHANNEL)
 		# await Bans().change_ban_approval_status(wait_id, True, verified=verified)
 		# await self.send_to_ban_channel(approved_channel, banembed, guild, user, bot, wait_id)
@@ -123,7 +127,7 @@ class Bans(metaclass=Singleton) :
 				queue().add(self.inform_server(bot, guilds, banembed, wait_id, ), priority=0)
 			if user in guilds.members and not silent :
 				queue().add(self.inform_server(bot, guilds, banembed, wait_id), priority=0)
-		await Bans().change_ban_approval_status(wait_id, True, verified=verified)
+		await Bans().change_ban_approval_status(wait_id, True, verified=verified, approved_by=approved_by)
 		if interaction is not None :
 			try :
 				await interaction.message.delete()
@@ -162,8 +166,9 @@ class Bans(metaclass=Singleton) :
 		await send_message(channel, f"Your ban {ban_id} has been {action} by the banwatch team{suffix}")
 
 	# ============================================================
-	async def approve_ban(self, bot, ban) -> bool :
+	async def approve_ban(self, bot, ban, approved_by: str | None = None) -> bool :
 		"""Approves and broadcasts a single pending ban without a review message to click.
+		approved_by: the staff member behind the bulk approval (see BanTransactions.approver).
 
 		The approval buttons build their embed from interaction.message, which a bulk caller does
 		not have, so this rebuilds the same embed from the ban record and hands it to
@@ -202,7 +207,7 @@ class Bans(metaclass=Singleton) :
 		# "ban ID: {id}" is parsed back out of this footer by get_ban_id(), so keep the format.
 		banembed.set_footer(text=f"Server Invite: {ban.guild.invite} Server Owner: {owner} ban ID: {ban.ban_id} ")
 		queue().add(self.notify_origin_server(bot, ban.ban_id), priority=0)
-		await self.check_guilds(None, bot, guild, user, banembed, ban.ban_id, False)
+		await self.check_guilds(None, bot, guild, user, banembed, ban.ban_id, False, approved_by=approved_by)
 		return True
 
 	# ============================================================
@@ -501,8 +506,8 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	async def add_ban(self, user_id, guild_id, reason, staff, hidden=False, approved=False, remove_deleted=True,
-	                  status="Not set") :
-		"""Adds a ban to the database"""
+	                  status="Not set", approved_by: str | None = None) :
+		"""Adds a ban to the database. approved_by: who approved it, when approved=True."""
 		if reason is None or reason == "" or reason.lower() == "none" :
 			hidden = True
 			reason = "No reason given"
@@ -510,10 +515,10 @@ class Bans(metaclass=Singleton) :
 		if reason.lower().startswith('[hidden]') :
 			hidden = True
 			reason = reason[8 :]
-		logging.info(
-			f"Adding ban for {user_id} in {guild_id} with reason: {reason} and approval status: {approved} (status: {status})")
+		# No reason in the log line (DPIA 5.8).
+		logging.info(f"Adding ban for {user_id} in {guild_id}, approved: {approved} (status: {status})")
 		return BanTransactions().add(user_id, guild_id, reason, staff, hidden=hidden, approved=approved,
-		                             remove_deleted=remove_deleted)
+		                             remove_deleted=remove_deleted, approved_by=approved_by)
 
 	# ============================================================
 	async def delete_ban(self, user_id, guild_id, permanent=False) :
@@ -524,11 +529,13 @@ class Bans(metaclass=Singleton) :
 		BanTransactions().delete_soft(user_id + guild_id)
 
 	# ============================================================
-	async def change_ban_approval_status(self, ban_id: int, status: bool, verified=False, hidden=None) :
+	async def change_ban_approval_status(self, ban_id: int, status: bool, verified=False, hidden=None,
+	                                     approved_by: str | None = None) :
 		"""Approving or verifying a ban must never touch its visibility: hidden defaults to None so
 		update() leaves the flag alone. It used to default to False, which meant every approval and
-		every verification silently un-hid a ban staff had hidden. Pass hidden explicitly to change it."""
-		BanTransactions().update(ban_id, approved=status, verified=verified, hidden=hidden)
+		every verification silently un-hid a ban staff had hidden. Pass hidden explicitly to change it.
+		approved_by is recorded when this moves the ban out of the review queue."""
+		BanTransactions().update(ban_id, approved=status, verified=verified, hidden=hidden, approved_by=approved_by)
 
 	# ============================================================
 	async def get_user_bans(self, user_id) :
