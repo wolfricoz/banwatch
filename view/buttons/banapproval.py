@@ -200,7 +200,7 @@ class BanApproval(SecureView) :
 			return
 		guild, user, reason = await self.get_ban_data(ban_entry)
 		owner = guild.owner
-		mod_channel = guild.get_channel(int(ConfigData().get_key(guild.id, "modchannel")))
+		mod_channel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		denial_channel = self.bot.get_channel(self.bot.DENIALCHANNEL)
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")

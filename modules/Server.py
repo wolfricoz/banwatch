@@ -47,7 +47,7 @@ class Server(commands.GroupCog, name="server", description="Commands for server 
 		conf_mod_channel = ConfigData().get_key_or_none(guild.id, "modchannel")
 		if conf_mod_channel is None:
 			await send_response(interaction, "This guild does not have banwatch configured", ephemeral=True)
-		mod_channel = guild.get_channel(conf_mod_channel)
+		mod_channel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		embed = discord.Embed(title=f"Message from the staff of {guild.name} regarding ban of {user.name}", description=content, color=discord.Color.green())
 		embed.set_footer(text=f"{interaction.guild.id}-{ban_id}")
 

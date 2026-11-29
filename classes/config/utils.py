@@ -54,7 +54,7 @@ class ConfigUtils(ABC) :
 	@staticmethod
 	@abstractmethod
 	async def log_change(guild: discord.Guild, changes: dict, user_name: str = None,
-	                     channel: discord.TextChannel = None) :
+	                     channel: discord.TextChannel | discord.Thread = None) :
 		guild_id = guild.id
 		logging.info(f"Configuration changed in guild {guild_id}: {changes} by user {user_name}")
 		if not ConfigData().get_toggle(guild_id, LOG_CHANGES_KEY, default="ENABLED") :
@@ -62,8 +62,8 @@ class ConfigUtils(ABC) :
 			return
 		logging.info("Logging of configuration changes is enabled.")
 		if not channel :
-			modchannel = ConfigData().get_key_int_or_zero(guild_id, Channels.MOD_CHANNEL)
-			channel = guild.get_channel(modchannel)
+			# Not guild.get_channel: the mod channel may be a thread, and an archived one has to be fetched.
+			channel = await ConfigData().get_channel(guild, Channels.MOD_CHANNEL, optional=True)
 		if channel is None :
 			logging.info("No mod channel found for logging configuration changes.")
 			return

@@ -1,7 +1,7 @@
 import discord
 
 from classes.config.utils import ConfigUtils
-from classes.permissions import PermissionsCheck, channel_problems
+from classes.permissions import PermissionsCheck, channel_problems, permission_home
 from classes.permissions_notice import bot_role_name, format_permissions
 from classes.queue import queue
 from database.transactions.ConfigTransactions import ConfigTransactions
@@ -14,19 +14,22 @@ class ChannelSelect(discord.ui.ChannelSelect):
             placeholder=placeholder,
             min_values=min_values,
             max_values=max_values,
-            channel_types=[discord.ChannelType.text],
+            # The mod channel can be a thread as well.
+            channel_types=[discord.ChannelType.text, discord.ChannelType.public_thread,
+                           discord.ChannelType.private_thread],
         )
 
     # ============================================================
     async def callback(self, interaction: discord.Interaction):
-        channel = interaction.guild.get_channel(self.values[0].id)
+        # get_channel never returns threads, and archived threads aren't cached at all, so fetch those.
+        channel = interaction.guild.get_channel_or_thread(self.values[0].id) or await self.values[0].fetch()
         # Same check as /config change: don't save a channel the bot can't post in.
         missing_required, _ = channel_problems(channel)
         if missing_required:
             return await interaction.response.send_message(
                 f"❌ I can't use {channel.mention} as the mod channel yet: I'm missing "
                 f"{format_permissions(missing_required)} there.\n"
-                f"Open {channel.mention} → **Edit Channel → Permissions**, add **{bot_role_name(interaction.guild)}**, "
+                f"Open {permission_home(channel).mention} → **Edit Channel → Permissions**, add **{bot_role_name(interaction.guild)}**, "
                 "enable those, then pick the channel again.",
                 ephemeral=True)
 

@@ -127,7 +127,7 @@ class SetupSelectTests(Quiet) :
 	async def test_manual_setup_refuses_unusable_channel(self) :
 		guild = make_guild()
 		channel = make_channel(guild, perms=dict(ALL_CHANNEL, view_channel=False, send_messages=False))
-		guild.get_channel = MagicMock(return_value=channel)
+		guild.get_channel_or_thread = MagicMock(return_value=channel)
 		interaction = make_interaction(guild=guild)
 		with patch("view.multiselect.ChannelSelect.ConfigTransactions") as config, \
 			patch.object(ChannelSelect, "values", new_callable=PropertyMock, return_value=[channel]) :

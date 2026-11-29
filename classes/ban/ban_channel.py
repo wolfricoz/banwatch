@@ -23,6 +23,12 @@ from data.config.mappings import Channels
 
 # The bare minimum needed to deliver a message. Embeds are nice-to-have; see _can_embed.
 SEND_PERMISSIONS = ["view_channel", "send_messages"]
+# The mod channel may be a thread, where Discord checks Send Messages in Threads instead.
+THREAD_SEND_PERMISSIONS = ["view_channel", "send_messages_in_threads"]
+
+
+def send_permissions(channel) -> list[str] :
+	return THREAD_SEND_PERMISSIONS if isinstance(channel, discord.Thread) else SEND_PERMISSIONS
 
 CONFIGURATION_DOCS = "https://wolfricoz.github.io/banwatch/configuration.html"
 
@@ -48,7 +54,7 @@ def can_send(channel) -> bool :
 	if not isinstance(channel, (discord.TextChannel, discord.Thread)) :
 		return False
 	try :
-		return not check_missing_channel_permissions(channel, SEND_PERMISSIONS)
+		return not check_missing_channel_permissions(channel, send_permissions(channel))
 	except Exception as e :
 		# permissions_for needs guild.me; if the member cache is cold, treat it as unusable
 		# rather than letting a permission lookup break the ban flow.
@@ -71,7 +77,7 @@ def pick_fallback_channel(guild: discord.Guild, exclude=None) -> discord.TextCha
 
 
 # ============================================================
-async def resolve_ban_channel(guild: discord.Guild) -> discord.TextChannel | None :
+async def resolve_ban_channel(guild: discord.Guild) -> discord.TextChannel | discord.Thread | None :
 	"""The guild's configured mod channel, but only if we can post in it.
 
 	Returns None when the channel is unset, deleted, or unusable - callers should treat that
@@ -83,7 +89,7 @@ async def resolve_ban_channel(guild: discord.Guild) -> discord.TextChannel | Non
 	if channel is None :
 		return None
 	if not can_send(channel) :
-		missing = check_missing_channel_permissions(channel, SEND_PERMISSIONS)
+		missing = check_missing_channel_permissions(channel, send_permissions(channel))
 		logging.info(
 			f"Cannot post in the configured mod channel #{channel.name} of {guild.name}({guild.id}): "
 			f"missing {', '.join(missing)}")

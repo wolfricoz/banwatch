@@ -14,9 +14,23 @@ REQUIRED_CHANNEL_PERMS = ["view_channel", "send_messages", "embed_links"]
 OPTIONAL_CHANNEL_PERMS = ["attach_files", "read_message_history"]
 
 
+def required_channel_perms(channel) -> list[str] :
+	"""The required permissions for ``channel``: in a thread Discord checks Send Messages in Threads instead."""
+	if isinstance(channel, discord.Thread) :
+		return [("send_messages_in_threads" if p == "send_messages" else p) for p in REQUIRED_CHANNEL_PERMS]
+	return REQUIRED_CHANNEL_PERMS
+
+
+def permission_home(channel) :
+	"""Where an admin edits the permissions for ``channel``: threads have none of their own, so their parent."""
+	if isinstance(channel, discord.Thread) and channel.parent is not None :
+		return channel.parent
+	return channel
+
+
 def channel_problems(channel) -> tuple[list[str], list[str]] :
 	"""Returns (missing required, missing optional) permissions for the bot in ``channel``."""
-	return (check_missing_channel_permissions(channel, REQUIRED_CHANNEL_PERMS),
+	return (check_missing_channel_permissions(channel, required_channel_perms(channel)),
 	        check_missing_channel_permissions(channel, OPTIONAL_CHANNEL_PERMS))
 
 
@@ -81,8 +95,8 @@ class PermissionsCheck() :
 			role = bot_role_name(guild)
 			steps = [f"Server-wide: **Server Settings → Roles → {role}**, enable the ❌ permissions."]
 			if any(req or opt for _, _, req, opt in channel_results) :
-				steps.append(f"Channel: open the channel → **Edit Channel → Permissions**, add **{role}**, "
-				             "enable the ❌ permissions.")
+				steps.append(f"Channel: open the channel (for a thread, its parent channel) → **Edit Channel → "
+				             f"Permissions**, add **{role}**, enable the ❌ permissions.")
 			steps.append("Run `/config permissioncheck` again to confirm.")
 			embed.add_field(name="How to fix", value="\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1)),
 			                inline=False)
@@ -102,6 +116,7 @@ class PermissionsCheck() :
 			mod_channel_id = ConfigData().get_key_or_none(interaction.guild.id, Channels.MOD_CHANNEL)
 			# get_key coerces unset values to False, and bool is a subclass of int.
 			if isinstance(mod_channel_id, int) and not isinstance(mod_channel_id, bool) :
-				mod_channel = interaction.guild.get_channel(mod_channel_id)
+				# get_channel_or_thread: the mod channel may be a thread, which get_channel never returns.
+				mod_channel = interaction.guild.get_channel_or_thread(mod_channel_id)
 		embed = self.build_report(interaction.guild, mod_channel, interaction.channel)
 		await reply(interaction, embed=embed)

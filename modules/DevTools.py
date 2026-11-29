@@ -45,8 +45,7 @@ class DevTools(commands.GroupCog, name="dev") :
 
 	# ============================================================
 	async def inform_server(self, guild, banembed) :
-		config = ConfigData().get_key(guild.id, "modchannel")
-		modchannel = self.bot.get_channel(int(config))
+		modchannel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		await modchannel.send(embed=banembed)
 
 	# ============================================================

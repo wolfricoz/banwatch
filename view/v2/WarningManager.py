@@ -168,7 +168,7 @@ class WarningManager(discord.ui.LayoutView) :
 	async def add_evidence_callback(self, interaction: discord.Interaction) -> Any :
 		current_warning: Warnings = self.warnings[self.current_page] if self.warnings else None
 		evidence_channel: discord.TextChannel = await ConfigData().get_channel(interaction.guild, Channels.WARNING_EVIDENCE_ARCHIVE, True)
-		if not isinstance(evidence_channel, discord.TextChannel) :
+		if not isinstance(evidence_channel, (discord.TextChannel, discord.Thread)) :
 			return await send_response(interaction, f"[Config Missing] No evidence archive is set, please set it with /config change")
 		evidence: discord.Message | bool = await ask_for_message(interaction, evidence_warning_message_template.format(user=self.user.name, warning_id=current_warning.id))
 		if not isinstance(evidence, discord.Message) :
@@ -185,7 +185,7 @@ class WarningManager(discord.ui.LayoutView) :
 		evidence_channel: discord.TextChannel = await ConfigData().get_channel(interaction.guild, Channels.WARNING_EVIDENCE_ARCHIVE, True)
 		await send_response(interaction, f"Fetching evidence...", ephemeral=True)
 
-		if not isinstance(evidence_channel, discord.TextChannel) :
+		if not isinstance(evidence_channel, (discord.TextChannel, discord.Thread)) :
 			return await send_response(interaction, f"[Config Missing] No evidence archive is set, please set it with /config change")
 		await manager.fetch_evidence(evidence_channel, interaction.channel)
 

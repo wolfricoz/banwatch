@@ -237,8 +237,7 @@ class BanOptionButtons(SecureView) :
 	# ============================================================
 	async def verification_notification(self, banreason, bot, guild, user, word, message: discord.Message = None,
 	                                    silent=False) :
-		modchannel_id = ConfigData().get_key(guild.id, "modchannel")
-		modchannel = bot.get_channel(int(modchannel_id))
+		modchannel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		supportguild = bot.get_guild(bot.SUPPORTGUILD)
 		support_invite = await Bans().create_invite(bot, supportguild)
 		if word in ["Short ban reason", "Banwatch Staff Member"]:
@@ -265,8 +264,7 @@ class BanOptionButtons(SecureView) :
 	async def status(self, bot, guild, user: discord.User, status="queued", banreason=None, word=None, message=None,
 	                 silent=False) :
 		"""informs user is the ban has been approved or is in queue"""
-		modchannel = ConfigData().get_key(guild.id, "modchannel")
-		channel = bot.get_channel(int(modchannel))
+		channel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		if status == "waiting_approval" :
 			await self.verification_notification(banreason, bot, guild, user, word=word, message=message, silent=silent)
 			return
