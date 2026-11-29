@@ -171,7 +171,8 @@ class BanApproval(SecureView) :
 			await self.reply(interaction, "No reason was provided, the ban reason was not changed.")
 			return
 
-		await Bans().change_ban_reason(self.wait_id, reason, interaction.user.global_name)
+		# With the bot, copies already delivered to servers get the new wording too (DPIA action 7).
+		await Bans().change_ban_reason(self.wait_id, reason, interaction.user.global_name, bot=interaction.client)
 		await self.reply(interaction,
 		                 f"You have changed the reason for `{interaction.message.embeds[0].description}` to `{reason}`")
 		# update the embed of the message

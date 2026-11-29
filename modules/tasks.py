@@ -134,7 +134,7 @@ class Tasks(commands.Cog) :
 		"""Daily backstop: rewrites stored reasons that match a "redact" flagged term (classes/ban/redaction.py).
 		New bans with those terms are held for staff review before they are shared."""
 		try :
-			await redaction.redact_stored_reasons()
+			await redaction.redact_stored_reasons(self.bot)
 		except Exception as e :
 			# A failing run must not stop the loop; tomorrow's run tries again.
 			logging.error(f"Redacting conviction language failed: {e}", exc_info=True)

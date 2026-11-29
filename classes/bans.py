@@ -566,8 +566,63 @@ class Bans(metaclass=Singleton) :
 		return BanTransactions().get_all_user(user_id)
 
 	# ============================================================
-	async def change_ban_reason(self, ban_id: int, reason: str, staff: str | None = "unknown") :
+	async def change_ban_reason(self, ban_id: int, reason: str, staff: str | None = "unknown", bot=None) :
 		"""
 		Alters the ban reason for a ban, this is done to ensure that the ban follows the banwatch guidelines; only by banwatch staff!
+		With `bot`, the copies already delivered to servers are updated to the new reason too.
 		"""
 		BanTransactions().update(ban_id, reason=reason, edited=datetime.now(tz=timezone.utc), edited_by=staff)
+		if bot is not None :
+			await self.update_delivered_reason(bot, ban_id, reason)
+
+	# ============================================================
+	async def update_delivered_reason(self, bot, ban_id: int, reason: str) -> int :
+		"""Puts `reason` into every delivered copy of a ban: the embeds in other servers' mod channels (tracked in
+		ban_messages) and Banwatch's own copy in the approval channel (bans.message). Used when a reason is
+		redacted or edited by staff (compliance/04-dpia.md, action 7). The message stays: servers keep the
+		warning, only its text changes. Returns how many edits were queued.
+
+		ban_messages has no channel id, so, like revoke_bans, this looks in each server's current mod channel;
+		a copy in a channel the server has since replaced is skipped and logged."""
+		queued = 0
+		for ban_message in BanMessageTransactions().get_by_ban_id(ban_id=ban_id) :
+			guild = bot.get_guild(ban_message.server_id)
+			if guild is None :
+				logging.info(f"Cannot update ban {ban_id} in server {ban_message.server_id}: server not cached")
+				continue
+			channel = await ConfigData().get_channel(guild, "modchannel")
+			if channel is None :
+				logging.info(f"Cannot update ban {ban_id} in {guild.name}({guild.id}): no mod channel")
+				continue
+			queue().add(self._edit_reason(channel, ban_message.message_id, reason), priority=0)
+			queued += 1
+		ban = BanTransactions().get(ban_id, override=True)
+		approval_channel = bot.get_channel(bot.APPROVALCHANNEL)
+		if ban is not None and ban.message and approval_channel is not None :
+			queue().add(self._edit_reason(approval_channel, ban.message, reason), priority=0)
+			queued += 1
+		return queued
+
+	# ============================================================
+	async def _edit_reason(self, channel, message_id, reason: str) -> bool :
+		"""Replaces the reason (the first embed's description) in one delivered ban message."""
+		try :
+			message = await channel.fetch_message(int(message_id))
+		except discord.NotFound :
+			logging.info(f"Ban message {message_id} in #{channel.name} no longer exists; nothing to update")
+			return False
+		except (discord.Forbidden, discord.HTTPException) as e :
+			logging.warning(f"Could not read ban message {message_id} in #{channel.name}: {e}")
+			return False
+		if not message.embeds :
+			return False
+		embed = message.embeds[0]
+		if embed.description == reason :
+			return True
+		embed.description = reason
+		try :
+			await message.edit(embed=embed)
+		except (discord.Forbidden, discord.HTTPException) as e :
+			logging.warning(f"Could not update ban message {message_id} in #{channel.name}: {e}")
+			return False
+		return True
