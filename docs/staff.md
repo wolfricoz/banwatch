@@ -25,7 +25,7 @@ We expect:
 ![staff_approval.png](images/staff_approval.png)
 
 As you can see there are four buttons, each button has its own unique function which affects how bans are stored and/or broadcasted. By pressing one of the buttons you disable the rest.
-* Approve with Proof (Verify): By verifying a ban, it means that the proof was sufficient and that banwatch endorses its validity.
+* Approve with Proof (Verify): By verifying a ban, you confirm that the evidence supports the reason as written. Servers see it as "evidence reviewed by Banwatch staff". It does not mean Banwatch endorses the ban or has established what happened; the ban remains the reporting server's decision.
 * Approve without proof: This is for bans which do not need proof, but are accidentally flagged by the filter.
 * Request Evidence: This button sends a message to the server where the ban originates from and requests them to provide evidence. This button does not disable the other buttons.
 * Hide Ban: If no proof is provided or the proof is insufficient, we will hide the ban; this means the ban wont be broadcasted and can not be viewed by regular users.

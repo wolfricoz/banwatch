@@ -15,7 +15,7 @@ Banwatch is a ban management tool that informs you about troublesome users in th
 * warnings when a user gets banned in another server (if they are in your server)
 * Serious allegations are investigated by staff, ensuring accuracy.
 * (3.0) An evidence management system
-* (3.0) Verified bans, which are verified by the banwatch team.
+* (3.0) Evidence review: Banwatch staff check that a ban's evidence supports its reason.
 
 The goal of banwatch is to inform servers about troublesome users, this means that  **Banwatch will never automatically ban users!** By using banwatch you can avoid troublesome and even dangerous users from harming your community, 
 

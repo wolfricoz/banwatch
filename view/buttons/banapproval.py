@@ -56,7 +56,10 @@ class BanApproval(SecureView) :
 		owner = guild.owner
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
-		banembed.add_field(name="Banwatch Verified", value="This ban was verified by banwatch staff")
+		# Worded so it cannot be read as Banwatch vouching for the allegation (compliance/04-dpia.md, action 15).
+		banembed.add_field(name="Evidence reviewed by Banwatch staff",
+		                   value="Staff checked that the evidence supports this reason. Banwatch does not establish what "
+		                         "happened; the ban is the reporting server's decision.")
 		banembed.set_footer(text=f"Server Invite: {ban_entry.guild.invite} Server Owner: {owner} ban ID: {self.wait_id}. ")
 		queue().add(send_response(interaction,
 		                          f"Approved `{interaction.message.embeds[0].title}`   with proof by {interaction.user.mention}! {'Silent option was true, ban not broadcast' if self.silent else ''}",

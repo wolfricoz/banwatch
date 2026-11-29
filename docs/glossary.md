@@ -29,9 +29,10 @@ ban database with `/checkall`.
 fast. It refreshes about every 10 minutes, which is why a newly hidden ban can
 briefly still appear.
 
-**Verified ban** — A ban that Banwatch staff have reviewed and confirmed as
-legitimate, backed by evidence. Verification helps other servers trust the
-record.
+**Verified ban (evidence reviewed)** — A ban whose evidence Banwatch staff have
+checked against the ban reason. Shown to servers as "evidence reviewed by
+Banwatch staff". It does not mean Banwatch has established what happened; the
+ban remains the reporting server's decision.
 
 **Hidden ban** — A ban that is not broadcast and can't be seen by regular users.
 Bans with no reason, a `[hidden]` tag, or insufficient proof end up hidden. Only

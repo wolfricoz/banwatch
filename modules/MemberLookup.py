@@ -38,7 +38,7 @@ class BanCheck(ABC) :
 					f.write(f"\n\nGuild: {info['guild']}"
 					        f"\nReason: {info['reason']}"
 					        f"\nDate: {info['date']}"
-					        f"\nverified: {info['verified']}")
+					        f"\nevidence reviewed by Banwatch staff: {info['verified']}")
 		with open(f"bans.txt", encoding='utf-8') as f :
 			await send_message(interaction.channel, f"Bans found :",
 			                   files=[discord.File(f.name, "banned.txt")], error_mode='warn')

@@ -29,7 +29,7 @@ Almost everything comes from the servers that use Banwatch, not from you.
 - The server that banned you, and the moderator's name
 - The ban reason, as the server wrote it or as chosen from Banwatch's list of standard reasons
 - Evidence the server added: text, and screenshots or other files
-- Status: whether the ban was approved for sharing, verified by Banwatch staff, or hidden, and who decided that and when
+- Status: whether the ban was approved for sharing, whether Banwatch staff reviewed its evidence ("verified"), or whether it is hidden, and who decided that and when
 - The dates the record was created, changed, or renewed
 - Which Discord messages show the ban, so they can be updated or removed
 
@@ -90,7 +90,7 @@ A ban record is deleted automatically when one of these comes first:
 | Record | Kept for at most |
 |--------|------------------|
 | Shared or pending ban | 3 years after Banwatch recorded it |
-| Verified ban | 5 years after Banwatch recorded it; staff can renew it once, for 5 more years, for cases of harm to people |
+| Verified ban (evidence reviewed by staff) | 5 years after Banwatch recorded it; staff can renew it once, for 5 more years, for cases of harm to people |
 | Hidden ban | 90 days |
 | Ban that the server lifted (unban) | 30 days after the unban |
 
