@@ -310,13 +310,14 @@ class BanChecker() :
 	# ============================================================
 	def get_status(self) -> str :
 		"""Returns the status of the ban check."""
-		logging.info(f"returning status for {self.ban.user} with reason: {self.ban.reason}, current status: {self.status}")
+		# getattr: auto_hide_verdict() builds a checker with no user.
+		logging.info(f"returning status for {getattr(self.ban.user, 'id', None)}, current status: {self.status}")
 		return self.status
 
 	# ============================================================
 	def get_reason(self) -> str :
 		"""Returns the reason for the ban check."""
-		logging.info(f"returning reason for {self.ban.user} with reason: {self.ban.reason}, current status: {self.reason}")
+		logging.info(f"returning check verdict for {getattr(self.ban.user, 'id', None)}: {self.status}")
 		return self.reason
 
 	# ============================================================
@@ -359,8 +360,8 @@ class BanChecker() :
 	# ============================================================
 	async def evaluate_ban(self, guild, server_only=False) :
 		"""this function decides the verdict"""
-		logging.info(
-			f"Evaluating ban for {self.ban.user} in {guild.name} with reason: {self.ban.reason}, current status: {self.status}")
+		# The ban reason is deliberately not logged: logs reach join-leaver files, and WARNING+ lines reach Sentry.
+		logging.info(f"Evaluating ban for {self.ban.user.id} in {guild.name}({guild.id}), current status: {self.status}")
 		bot = self.bot
 
 		from classes.bans import Bans

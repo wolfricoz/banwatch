@@ -156,7 +156,8 @@ class BanOptionButtons(SecureView) :
 		await ban_checker.run()
 		checkListCheckType = ban_checker.get_status()
 		checkListResult = ban_checker.get_reason()
-		logging.info(f"[Ban Buttons] {user.name} banned in {interaction.guild.name} with status: {checkListCheckType} and reason: {checkListResult}. Ban reason:\n{ban.reason}")
+		logging.info(f"[Ban Buttons] {user.id} banned in {interaction.guild.name}({interaction.guild.id}) with "
+		             f"status: {checkListCheckType} ({checkListResult})")
 
 		if checkListCheckType and checkListCheckType.lower() == "hide":
 			await self.sendDeniedEmbed(interaction, ban, checkListResult)

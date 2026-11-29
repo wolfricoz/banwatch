@@ -32,6 +32,7 @@ from dotenv import load_dotenv
 from classes.configdata import KeyNotFound
 from classes.permissions_notice import DEFAULT_CHANNEL_PERMS, bot_role_name, format_permissions
 from classes.replies import reply
+from classes.sentry_privacy import redact_arguments
 
 # Permissions that only exist server-wide; channel permission overrides don't offer them.
 SERVER_ONLY_PERMS = {"ban_members", "kick_members", "moderate_members", "manage_guild", "view_audit_log",
@@ -233,7 +234,8 @@ class Logging(commands.Cog):
 				scope.set_tag("guild.id", guild.id)
 				scope.set_context("guild", {"name": guild.name, "id": guild.id})
 			if user is not None:
-				scope.set_user({"id": user.id, "username": str(user)})
+				# The id is enough to find the user again; the username is left out (compliance/04-dpia.md 5.8).
+				scope.set_user({"id": user.id})
 			if command_name is not None:
 				scope.set_tag("command", command_name)
 			scope.set_context("command", {"name": command_name, "arguments": arguments})
@@ -304,6 +306,9 @@ class Logging(commands.Cog):
 		"""app command error handler."""
 		original = getattr(error, "original", None)
 		arguments = self._format_options(interaction)
+		# What goes to Sentry (the event, and the warning below, which becomes a breadcrumb) has free-text
+		# options such as a ban reason filtered. The DEV channel header keeps the full arguments.
+		sentry_arguments = redact_arguments((interaction.data or {}).get("options"))
 
 		# Expected / user-facing errors: tell the user, don't bother Sentry.
 		user_message = _expected_app_error_message(error, original, interaction)
@@ -316,9 +321,9 @@ class Logging(commands.Cog):
 		guild_label = f"{guild.name} {guild.id}" if guild else f"DM {interaction.user.id}"
 
 		event_id = self._capture(error, guild=guild, user=interaction.user,
-		                         command_name=command_name, arguments=arguments)
+		                         command_name=command_name, arguments=sentry_arguments)
 		logger.warning(
-			f"\n{guild_label} {command_name} with arguments {arguments}: "
+			f"\n{guild_label} {command_name} with arguments {sentry_arguments}: "
 			f"{traceback.format_exc()}")
 		header = (f"{guild_label}: {interaction.user}: {command_name} "
 		          f"with arguments {arguments}")
@@ -341,7 +346,7 @@ class Logging(commands.Cog):
 		logging.info(f"{location}: {user}({user.id}) issued command: {command_name}")
 		sentry_sdk.add_breadcrumb(
 			category="command", level="info",
-			message=f"{command_name} by {user} in {location}")
+			message=f"{command_name} by {user.id} in {location}")
 
 	# ============================================================
 	@commands.Cog.listener(name='on_app_command_completion')
@@ -356,8 +361,8 @@ class Logging(commands.Cog):
 			f"with arguments: {arguments}")
 		sentry_sdk.add_breadcrumb(
 			category="command", level="info",
-			message=f"{command_name.name} by {user} in {location}",
-			data={"arguments": arguments})
+			message=f"{command_name.name} by {user.id} in {location}",
+			data={"arguments": redact_arguments((interaction.data or {}).get("options"))})
 
 
 # ============================================================
