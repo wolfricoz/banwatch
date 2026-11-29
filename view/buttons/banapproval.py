@@ -154,7 +154,9 @@ class BanApproval(SecureView) :
 			return
 		await interaction.response.defer(ephemeral=True)
 
-		view = SelectReason()
+		ban_entry = BanTransactions().get(self.wait_id, override=True)
+		# Staff work in the support server; the ⚙️ reasons offered are the origin server's own.
+		view = SelectReason(guild_id=ban_entry.gid if ban_entry else None)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()

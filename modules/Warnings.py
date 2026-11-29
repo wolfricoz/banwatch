@@ -42,7 +42,7 @@ class Warnings(GroupCog) :
 			return
 
 		# Prompt for message
-		view = SelectReason(reason_type="warning")
+		view = SelectReason(reason_type="warning", guild_id=interaction.guild.id)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()

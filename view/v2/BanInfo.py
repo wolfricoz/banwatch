@@ -185,7 +185,7 @@ class BanInfo(discord.ui.LayoutView) :
 	# ============================================================
 	# === support functions ===
 	async def _ban(self, interaction: discord.Interaction) :
-		view = SelectReason()
+		view = SelectReason(guild_id=interaction.guild.id if interaction.guild else None)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()

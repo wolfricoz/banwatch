@@ -34,12 +34,14 @@ class ReasonSelect(discord.ui.Select) :
 
 
 class SelectReason(SecureView) :
-	def __init__(self, reason_type = "ban") :
+	def __init__(self, reason_type = "ban", guild_id: int | None = None) :
+		"""guild_id: the server whose own active reasons (the ⚙️ entries) are listed. Without it, only the built-in
+		reasons are. It used to load every server's reasons, inactive ones included, for everyone."""
 		super().__init__(timeout=None)
 		self.reason = None
 		self.interaction = None
 		self.current_page = 0
-		banreasons = BanReasonsTransactions().get_all()
+		banreasons = BanReasonsTransactions().get_by_server(guild_id, active_only=True) if guild_id else []
 
 		if reason_type == "warning" :
 			self.reasons = [
