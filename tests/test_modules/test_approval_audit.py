@@ -103,8 +103,9 @@ class ControllerPassesTheApprover(unittest.IsolatedAsyncioTestCase) :
 		logging.disable(logging.CRITICAL)
 		self.addCleanup(logging.disable, logging.NOTSET)
 		# The queue is mocked, so anything handed to it would never be awaited: stub those coroutines.
+		# A plain MagicMock: patch() would make inform_user an AsyncMock whose coroutine is never awaited.
 		for target in ("classes.bans.queue", "classes.bans.inform_user") :
-			patcher = patch(target)
+			patcher = patch(target, new=MagicMock())
 			patcher.start()
 			self.addCleanup(patcher.stop)
 		patcher = patch.object(BanController, "send_to_ban_channel", new=MagicMock())

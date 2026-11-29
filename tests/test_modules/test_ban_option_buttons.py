@@ -48,6 +48,8 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 		p("ServerTransactions")
 		p("ProofTransactions").return_value.count.return_value = 0
 		p("BanApproval")
+		# The REVIEW path hands staffcopies.send_tracked(...) to the mocked queue; a real coroutine would never run.
+		p("staffcopies")
 		p("send_message", new=MagicMock())
 		p("send_response", new=AsyncMock())
 		self.inform_user = p("inform_user", new=MagicMock())
