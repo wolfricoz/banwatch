@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Type
 
-from sqlalchemy import Select, and_, or_, select, text, update
+from sqlalchemy import Select, and_, select, text, update
 from sqlalchemy.orm import contains_eager, joinedload
 
 from classes.singleton import Singleton
@@ -380,17 +380,11 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			return session.query(Bans).filter(Bans.deleted_at.isnot(None)).all()
 
 	# ============================================================
-	def get_criminal_bans(self) :
+	def get_reasons(self) -> list[tuple[int, str]] :
+		"""(ban_id, reason) for every stored ban, hidden and soft-deleted included, for the daily redaction
+		(classes/ban/redaction.py). Two columns only: it runs over the whole table."""
 		with self.createsession() as session :
-			statement = select(Bans).where(
-				or_(
-					Bans.reason.ilike('%pedo%'),
-					Bans.reason.ilike('%groom%'),
-					Bans.reason.ilike('%convicted%')
-				)
-			)
-
-			return session.execute(statement).scalars().all()
+			return [tuple(row) for row in session.execute(select(Bans.ban_id, Bans.reason)).all()]
 
 	# ============================================================
 	def get_pending_by_reason(self, word: str) -> list[Type[Bans]] :

@@ -6,14 +6,13 @@ import discord
 from discord.ext import commands, tasks
 
 from classes.access import AccessControl
-from classes.ban import recheck
+from classes.ban import recheck, redaction
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
 from classes.dashboard.Servers import Servers
 from classes.queue import queue
 from classes.support import quickleaves, weeklyreport
 from classes.tasks import pending_bans
-from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 
 
@@ -132,18 +131,13 @@ class Tasks(commands.Cog) :
 	# ============================================================
 	@tasks.loop(hours=24)
 	async def clean_convict_bans(self):
-		logging.info(f"Cleaning convict bans from servers")
-		bans = BanTransactions().get_criminal_bans()
-		total_bans = len(bans)
-		current = 0
-
-		for ban in bans:
-			if current % 10 == 0:
-				logging.info(f"Redacting criminal bans: {current}/{total_bans}")
-				await asyncio.sleep(0)
-			BanTransactions().update(ban.ban_id, reason="This account was removed due to a significant breach of Discord’s Terms of Service. Details are not retained or disclosed, please reach out to the server for more information.", edited_by="System")
-			current += 1
-		logging.info(f"Cleaned up {current}/{total_bans} criminal bans from servers")
+		"""Daily backstop: rewrites stored reasons that match a "redact" flagged term (classes/ban/redaction.py).
+		New bans with those terms are held for staff review before they are shared."""
+		try :
+			await redaction.redact_stored_reasons()
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Redacting conviction language failed: {e}", exc_info=True)
 
 
 	# ============================================================

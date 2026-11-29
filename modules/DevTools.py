@@ -215,11 +215,21 @@ class DevTools(commands.GroupCog, name="dev") :
 		Choice(name="add", value="add"),
 		Choice(name="remove", value="remove"),
 		Choice(name="list", value="list")
+	], action=[
+		Choice(name="review: hold the ban for staff review", value="review"),
+		Choice(name="block: refuse the ban", value="block"),
+		Choice(name="redact: conviction language, review + daily rewrite", value="redact"),
+		Choice(name="countreview: review at 3+ matches", value="countreview"),
+		Choice(name="countblock: refuse at 3+ matches", value="countblock"),
 	])
+	@app_commands.describe(action="What a match does (add only; default review)",
+	                       regex="Treat the term as a regular expression, e.g. \\bword\\b (add only)")
 	@AccessControl().check_access("dev")
-	async def checklist(self, interaction: discord.Interaction, operation: Choice[str], word: str = None) :
+	async def checklist(self, interaction: discord.Interaction, operation: Choice[str], word: str = None,
+	                    action: Choice[str] = None, regex: bool = False) :
 		"""
-		[DEV] Manages the list of flagged terms for controversial content.
+		[DEV] Manages the list of flagged terms for controversial content. When adding, `action` sets what a match
+		does (default review) and `regex` treats the term as a regular expression.
 
 		**Permissions:**
 		- `Developer`
@@ -227,10 +237,19 @@ class DevTools(commands.GroupCog, name="dev") :
 		if operation.value == "add" :
 			if word is None :
 				return await send_response(interaction, "Please provide a word to add")
-			result = FlaggedTermsTransactions().add(term=word, action='review')
+			term_action = action.value if action else "review"
+			if regex :
+				try :
+					re.compile(word)
+				except re.error as e :
+					return await send_response(interaction, f"That is not a valid regular expression: {e}",
+					                           ephemeral=True)
+			result = FlaggedTermsTransactions().add(term=word, action=term_action, regex=regex)
 			if not result :
 				return await send_response(interaction, f"Failed to add {word} to the checklist")
-			return await send_response(interaction, f"Added {word} to the flagged terms list", ephemeral=True)
+			return await send_response(interaction, f"Added {word} to the flagged terms list "
+			                                        f"(action: {term_action}{', regex' if regex else ''})",
+			                           ephemeral=True)
 
 		if operation.value == "remove" :
 			if word is None :
