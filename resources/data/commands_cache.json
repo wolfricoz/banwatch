@@ -31,6 +31,7 @@
     "calc_banid": "Calculates the unique ban ID that would be generated for a specific user in a specific guild. This is a utility for debugging and manual lookups.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
     "staff_visibility": "Sets the visibility of a server's bans within the BanWatch network. Hiding a server prevents its bans from being shared or viewed by other servers.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
     "audit_bans": "Audits all bans or just unsent bans to ensure they meet BanWatch's guidelines and standards. This is a maintenance command for staff to keep the ban database clean and accurate.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
+    "audit_evidence": "Checks every evidence text against the flagged terms and the PII heuristics, and picks a random sample of evidence entries, preferring ones with screenshots, for you to review by hand. Read-only. The report quotes evidence, so only you see it.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
     "bans": "Shows you a detailed graph of the status of your bans\n\n**Permissions:**\n- manage_messages",
     "trend": "Shows you a detailed graph of the timeline of your bans!\n\n**Permissions:**\n- manage_messages",
     "ban": "Bans a specified user from the server. This command offers options for silent bans, message cleaning, and whether to notify the user. A reason for the ban will be requested.\n\n**Permissions:**\n- Requires `Ban Members` permission.",

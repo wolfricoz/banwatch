@@ -60,3 +60,12 @@ class ProofTransactions(DatabaseTransactions) :
 			session.delete(entry)
 			self.commit(session)
 			return True
+
+	# ============================================================
+	def get_for_audit(self) -> list[tuple[int, int, str, str, int | None]] :
+		"""(proof id, ban id, evidence text, attachments json, the ban's approved-message id) for every evidence
+		entry, for /staff audit_evidence (classes/evidenceaudit.py). Plain columns: it reads the whole table."""
+		with self.createsession() as session :
+			rows = session.execute(Select(Proof.id, Proof.ban_id, Proof.proof, Proof.attachments, Bans.message)
+			                       .join(Bans, Bans.ban_id == Proof.ban_id)).all()
+			return [tuple(row) for row in rows]

@@ -123,3 +123,14 @@ Access to these commands is restricted to authorized staff only.
 
 ---
 
+### `audit_evidence`
+
+**Usage:** `/staff audit_evidence <sample>`
+
+> Checks every evidence text against the flagged terms and the PII heuristics, and picks a random sample of evidence entries, preferring ones with screenshots, for you to review by hand. Read-only. The report quotes evidence, so only you see it.
+
+**Permissions:**
+- Requires BanWatch Staff access.
+
+---
+

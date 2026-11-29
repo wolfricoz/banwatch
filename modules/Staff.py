@@ -10,6 +10,7 @@ from discord_py_utilities.messages import send_message, send_response
 
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
+from classes import evidenceaudit
 from classes.ban import recheck
 from classes.ban.BanChecker import BanChecker
 from classes.bans import Bans
@@ -315,6 +316,27 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 			queue().add(audit_ban(self.bot, ban), priority=0)
 			count += 1
 		await send_message(interaction.channel, f"Queued {count}/{len(bans)} (limit: {maximum}) bans for audit.")
+
+	# ============================================================
+	@app_commands.command(name="audit_evidence",
+	                      description="[Staff] Check evidence for personal data and sample entries to review by hand")
+	@app_commands.describe(sample="How many random evidence entries to review by hand (default 20)")
+	@AccessControl().check_access()
+	async def audit_evidence(self, interaction: discord.Interaction, sample: app_commands.Range[int, 1, 100] = 20) :
+		"""
+		Checks every evidence text against the flagged terms and the PII heuristics, and picks a random sample of evidence entries, preferring ones with screenshots, for you to review by hand. Read-only. The report quotes evidence, so only you see it.
+
+		**Permissions:**
+		- Requires BanWatch Staff access.
+		"""
+		# Reading every evidence entry takes longer than Discord's 3-second window.
+		await interaction.response.defer(ephemeral=True, thinking=True)
+		findings, picked, total = await evidenceaudit.run(sample)
+		message, content = evidenceaudit.build_report(findings, picked, total, self.bot.SUPPORTGUILD)
+		logging.info(f"[evidence audit] {interaction.user.id} ran it: {total} entries, {len(findings)} hits, "
+		             f"{len(picked)} sampled")
+		await interaction.followup.send(message, ephemeral=True,
+		                                file=discord.File(io.BytesIO(content.encode("utf-8")), "evidence-audit.txt"))
 
 	# ============================================================
 	@app_commands.command(name="approve_pending",
