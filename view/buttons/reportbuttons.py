@@ -1,3 +1,9 @@
+"""Two-way communication between the reporting user and the banwatch staff (ReportButtons).
+
+The report itself is posted in the staff channel, staff respond with the button which DMs the
+reporter. That DM carries the same view, allowing the reporter to respond back to the staff
+channel. The ban id in the embed footer is what keeps the conversation routed.
+"""
 import logging
 import os
 
@@ -12,12 +18,7 @@ from view.modals.inputmodal import send_modal
 
 
 class ReportButtons(SecureView) :
-	"""Two way communication between the reporting user and the banwatch staff.
-
-	The report itself is posted in the staff channel, staff respond with the button which DMs the
-	reporter. That DM carries the same view, allowing the reporter to respond back to the staff
-	channel. The ban id in the embed footer is what keeps the conversation routed.
-	"""
+	"""Two-way conversation between a reporting user and Banwatch staff; see the module docstring."""
 	bot = None
 
 	def __init__(self) :

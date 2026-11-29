@@ -28,10 +28,7 @@ GUILD = int(os.getenv("GUILD"))
 
 
 class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch staff members.") :
-	"""
-	Commands for BanWatch staff members. These commands provide tools for managing and overseeing the bot's operations across servers.
-	Access to these commands is restricted to authorized staff only.
-	"""
+	"""Commands for BanWatch staff: tools to manage and oversee the bot. Restricted to authorised staff."""
 
 	def __init__(self, bot: commands.Bot) :
 		self.bot = bot

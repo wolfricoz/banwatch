@@ -103,7 +103,7 @@ class ShareStandard(unittest.IsolatedAsyncioTestCase) :
 
 
 class ReasonOverride(unittest.IsolatedAsyncioTestCase) :
-	"""process() with reason_override checks and stores the catalogue text, not the Discord ban's own reason."""
+	"""process(reason_override=...) checks and stores the catalogue text, not the ban's own reason."""
 
 	def setUp(self) :
 		logging.disable(logging.CRITICAL)
