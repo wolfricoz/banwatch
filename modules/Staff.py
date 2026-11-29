@@ -194,8 +194,13 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		await interaction.response.defer(ephemeral=True, thinking=True)
 		flagged, scanned = await recheck.scan()
 		targets, skipped = recheck.select(flagged, include_reviewed)
+		review = recheck.needs_review(flagged)
 		skipped_note = (f"\n{len(skipped)} verified or edited ban(s) are left alone; run with "
 		                f"`include_reviewed: True` to hide those too." if skipped else "")
+		# Review-term and possible-PII hits would only go to staff review today, so they are never hidden in bulk.
+		skipped_note += (f"\n{len(review)} ban(s) with a review term or possible PII are not hidden by this "
+		                 f"command; they are listed in the weekly re-check for staff to look at one by one."
+		                 if review else "")
 		if not targets :
 			return await interaction.followup.send(f"No shared bans to hide: {len(flagged)} of {scanned} fail the "
 			                                       f"current ban rules.{skipped_note}", ephemeral=True)

@@ -15,6 +15,7 @@ from classes.ban.ban_channel import UNREACHABLE, UNSET, resolve_ban_channel, war
 from classes.configdata import ConfigData
 from classes.queue import queue
 from data.config.mappings import Channels
+from database.transactions.FlaggedTermsTransactions import FlaggedTermsTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 
 from resources.bans.BanCheckVariables import BAN_STARTS_WITH, IGNORED_REASONS, REASON_TAGS
@@ -31,6 +32,8 @@ _LEADING_TAG = re.compile(r"[\[(]\s*(" + "|".join(map(re.escape, REASON_TAGS)) +
 _EDGE_PUNCTUATION = " .,!?;:'\"`*_~()[]{}<>-"
 # "cross-ban from X", "Cross banned from X", "crossban: X", "[Cross-ban] from X", "cross-ban - X" or just
 # "cross-ban". Anchored at the start, so a reason that merely mentions a cross-ban is left alone.
+# The flagged_terms actions check_flagged_terms runs, each through its own TermsChecker.
+TERM_ACTIONS = ("review", "countreview", "block", "countblock")
 _CROSS_BAN = re.compile(r"cross[\s_-]*ban(?:ned)?[\])}>\"'`*_]*(?:\s+from\s+\S|\s*[:|-]\s*\S|$)")
 
 
@@ -138,6 +141,28 @@ class BanChecker() :
 		checker = cls(None, SimpleNamespace(reason=reason, user=None))
 		await checker.short_run()
 		return checker.reason if checker.status == BanCheckerStatus.HIDE else None
+
+	# ============================================================
+	@classmethod
+	async def content_verdict(cls, reason, terms: dict[str, list] | None = None) -> tuple[str, str, str] | None :
+		"""Runs the content rules run() applies after the auto-hide ones - flagged terms, then PII - on a bare
+		reason, for the periodic re-check. Returns (status, rule, detail):
+		  HIDE,   "Blocked term", the matched terms  - the ban would be refused today
+		  REVIEW, "Review term",  the matched terms  - it would go to staff review
+		  REVIEW, "Possible PII", ""                 - likewise
+		None when the reason passes.
+
+		terms: from load_terms(), so the re-check reads the flagged terms once rather than per ban."""
+		checker = cls(None, SimpleNamespace(reason=reason, user=None))
+		await checker.check_flagged_terms(reason or "", terms=terms)
+		if checker.status == BanCheckerStatus.HIDE :
+			return str(BanCheckerStatus.HIDE), "Blocked term", checker.reason
+		if checker.status == BanCheckerStatus.REVIEW :
+			return str(BanCheckerStatus.REVIEW), "Review term", checker.reason
+		await checker.check_pii()
+		if checker.status == BanCheckerStatus.REVIEW :
+			return str(BanCheckerStatus.REVIEW), "Possible PII", ""
+		return None
 
 	# ============================================================
 	async def perform_action(self, action: Coroutine) :
@@ -248,16 +273,29 @@ class BanChecker() :
 		return ", ".join(terms)
 
 	# ============================================================
-	async def check_flagged_terms(self, target) :
+	@staticmethod
+	def load_terms() -> dict[str, list] :
+		"""Every flagged term, by action, for callers that check many reasons (see check_flagged_terms)."""
+		return {action : FlaggedTermsTransactions().get_all(action) for action in TERM_ACTIONS}
+
+	# ============================================================
+	async def check_flagged_terms(self, target, terms: dict[str, list] | None = None) :
 		# "block" (HIDE) always outranks "review" (REVIEW). We therefore return immediately on the
 		# first block, and only fall back to a review verdict if no block was found - so a later
 		# review check can never downgrade a block. self.reason is normalised to a str here so the
 		# HIDE/REVIEW branches of evaluate_ban never try to concatenate a list.
+		# terms: from load_terms(), so a bulk caller does not query the database four times per ban.
+		def checker(action) :
+			# The live path keeps its original call; only a bulk caller hands its preloaded terms over.
+			if terms is None :
+				return TermsChecker(action, target)
+			return TermsChecker(action, target, terms=terms.get(action, []))
+
 		checks = {
-			"reviewCheck"      : TermsChecker("review", target),
-			"countReviewCheck" : TermsChecker("countreview", target),
-			"blockCheck"       : TermsChecker("block", target),
-			"blockReviewCheck" : TermsChecker("countblock", target),
+			"reviewCheck"      : checker("review"),
+			"countReviewCheck" : checker("countreview"),
+			"blockCheck"       : checker("block"),
+			"blockReviewCheck" : checker("countblock"),
 		}
 		review_reason: str | None = None
 		for key, val in checks.items() :

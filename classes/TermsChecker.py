@@ -9,8 +9,11 @@ class TermsChecker:
 	MAX_FOUND = 3
 
 
-	def __init__(self, action:str, target: str):
-		"""Select the action and the class will start to process it."""
+	def __init__(self, action:str, target: str, terms: list | None = None):
+		"""Select the action and the class will start to process it.
+
+		terms: the flagged terms for this action, already loaded. Callers checking many reasons at once (the
+		weekly re-check) load them once and pass them in; without it, they are read from the database."""
 		# Creating the variables to prevent cross contamination if the class is called again.
 		self.target = target
 		self.result = ""
@@ -19,9 +22,11 @@ class TermsChecker:
 		action = getattr(self, action.lower(), None)
 		if action is None:
 			raise ValueError("Action not found")
-		self.terms = FlaggedTermsTransactions().get_all(self.action)
+		self.terms = terms if terms is not None else FlaggedTermsTransactions().get_all(self.action)
 		if not self.terms or len(self.terms) == 0:
-			logging.warning(f"No terms found for action {self.action}")
+			# Only worth a warning on the live path: a bulk caller would log it once per ban.
+			if terms is None :
+				logging.warning(f"No terms found for action {self.action}")
 			return
 		action()
 

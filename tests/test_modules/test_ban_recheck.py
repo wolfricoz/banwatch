@@ -6,6 +6,7 @@ auto-hide rules, tell staff in the stats channel, and never change a ban itself.
 """
 import logging
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
@@ -64,10 +65,10 @@ class BuildReport(unittest.TestCase) :
 	# ============================================================
 	def test_file_lists_every_ban_with_notes(self) :
 		_, content = recheck.build_report(self._flagged(40), scanned=1000)
-		lines = content.strip().splitlines()
-		self.assertEqual(len(lines), 41)   # header + one per ban
-		self.assertIn("(verified)", lines[1])
-		self.assertIn("(edited by staffer)", lines[2])
+		rows = {line.split(" | ")[0] : line for line in content.splitlines() if line[:1].isdigit()}
+		self.assertEqual(len(rows), 40)   # one per ban, under the section headings
+		self.assertIn("(verified)", rows["1"])
+		self.assertIn("(edited by staffer)", rows["2"])
 
 
 class Send(unittest.IsolatedAsyncioTestCase) :
@@ -80,10 +81,12 @@ class Send(unittest.IsolatedAsyncioTestCase) :
 		self.bot.get_channel.return_value = self.channel
 
 	# ============================================================
-	async def _send(self, rows) :
-		with patch("classes.ban.recheck.BanTransactions") as transactions :
+	async def _send(self, rows, terms=None) :
+		with patch("classes.ban.recheck.BanTransactions") as transactions, \
+				patch.object(recheck.BanChecker, "load_terms", return_value=terms or {}) as load_terms :
 			transactions.return_value.get_all.return_value = rows
 			flagged = await recheck.send(self.bot)
+		self.assertEqual(load_terms.call_count, 1, "terms are read once per scan, not per ban")
 		return transactions, flagged
 
 	# ============================================================
@@ -120,6 +123,53 @@ class Send(unittest.IsolatedAsyncioTestCase) :
 		_, flagged = await self._send([ban_row(1, "test")])
 		self.assertEqual(len(flagged), 1)
 		self.channel.send.assert_not_awaited()
+
+
+def term(text, regex=False) :
+	return SimpleNamespace(term=text, regex=regex)
+
+
+class ContentRules(unittest.IsolatedAsyncioTestCase) :
+	"""Flagged terms and PII, added to the re-check by DPIA action 5."""
+	TERMS = {"block" : [term("doxxed")], "review" : [term("scammer")], "countreview" : [], "countblock" : []}
+
+	async def _flag(self, *reasons) :
+		return await recheck.find_flagged([ban_row(i, reason) for i, reason in enumerate(reasons, 1)], self.TERMS)
+
+	async def test_a_blocked_term_is_a_hide_failure(self) :
+		[flagged] = await self._flag("He doxxed a member of our server")
+		self.assertEqual((flagged.action, flagged.rule, flagged.detail), (recheck.HIDE, "Blocked term", "doxxed"))
+
+	async def test_a_review_term_is_a_review_failure(self) :
+		[flagged] = await self._flag("Known scammer, took money from members")
+		self.assertEqual((flagged.action, flagged.rule, flagged.detail), (recheck.REVIEW, "Review term", "scammer"))
+
+	async def test_possible_pii_is_a_review_failure(self) :
+		[flagged] = await self._flag("Posted someone's email jane.doe@example.com in chat")
+		self.assertEqual((flagged.action, flagged.rule), (recheck.REVIEW, "Possible PII"))
+
+	async def test_auto_hide_rules_still_come_first(self) :
+		[flagged] = await self._flag("cross-ban from X: scammer")
+		self.assertEqual((flagged.action, flagged.rule), (recheck.HIDE, "Cross ban"))
+
+	async def test_hide_failures_are_listed_first_and_clean_bans_pass(self) :
+		flagged = await self._flag("Known scammer, took money", "Raiding the server repeatedly", "He doxxed someone")
+		self.assertEqual([(f.ban_id, f.action) for f in flagged], [(3, recheck.HIDE), (1, recheck.REVIEW)])
+
+	async def test_review_failures_are_never_selected_for_hiding(self) :
+		flagged = await self._flag("Known scammer, took money", "He doxxed someone")
+		targets, skipped = recheck.select(flagged, include_reviewed=True)
+		self.assertEqual([b.ban_id for b in targets], [2])
+		self.assertEqual([b.ban_id for b in recheck.needs_review(flagged)], [1])
+
+	async def test_report_keeps_the_two_kinds_apart(self) :
+		flagged = await self._flag("Known scammer, took money", "He doxxed someone")
+		message, content = recheck.build_report(flagged, scanned=10)
+		self.assertIn("1 would be hidden or refused today", message)
+		self.assertIn("1 would go to staff review today", message)
+		self.assertIn("never hides them", message)
+		self.assertLess(content.index("# Would be hidden"), content.index("# Would go to staff review"))
+		self.assertIn("Review term (scammer)", content)
 
 
 class SelectAndHide(unittest.TestCase) :
