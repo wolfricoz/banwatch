@@ -233,11 +233,52 @@ class ConfigChangeTests(Quiet) :
 			setattr(self, target, patcher.start())
 			self.addCleanup(patcher.stop)
 
-	async def run_change(self, channel, guild) :
+	async def run_change(self, channel, guild, option=None) :
 		interaction = make_interaction(guild=guild, channel=channel)
-		option = app_commands.Choice(name="Mod Channel", value="modchannel")
+		option = option or app_commands.Choice(name="Mod Channel", value="modchannel")
 		await Config.change.callback(Config(MagicMock()), interaction, option, channel)
 		return interaction.response.send_message.call_args
+
+	@staticmethod
+	def make_thread(guild, perms) :
+		thread = MagicMock(spec=discord.Thread)
+		thread.id = 11
+		thread.name = "ban-log"
+		thread.mention = "<#11>"
+		thread.guild = guild
+		thread.parent = make_channel(guild)
+		thread.permissions_for = MagicMock(return_value=discord.Permissions(**perms))
+		return thread
+
+	def test_threads_need_send_messages_in_threads_instead(self) :
+		guild = make_guild()
+		# Threads take the parent's permissions: Send Messages may be off there while threads are allowed.
+		thread = self.make_thread(guild, dict(ALL_CHANNEL, send_messages=False, send_messages_in_threads=True))
+		self.assertEqual(channel_problems(thread), ([], []))
+		thread = self.make_thread(guild, dict(ALL_CHANNEL, send_messages_in_threads=False))
+		self.assertEqual(channel_problems(thread)[0], ["send_messages_in_threads"])
+
+	async def test_saves_a_thread(self) :
+		guild = make_guild()
+		thread = self.make_thread(guild, dict(ALL_CHANNEL, send_messages_in_threads=True))
+		await self.run_change(thread, guild)
+		self.ConfigData.return_value.add_key.assert_called_once_with(1, "modchannel", 11, overwrite=True)
+
+	async def test_thread_permission_fix_points_at_the_parent(self) :
+		guild = make_guild()
+		thread = self.make_thread(guild, dict(ALL_CHANNEL, send_messages_in_threads=False))
+		call = await self.run_change(thread, guild)
+		self.assertIn("**Send Messages in Threads**", call.args[0])
+		self.assertIn(f"Open {thread.parent.mention}", call.args[0])
+		self.ConfigData.return_value.add_key.assert_not_called()
+
+	async def test_invite_channel_cannot_be_a_thread(self) :
+		guild = make_guild()
+		thread = self.make_thread(guild, dict(ALL_CHANNEL, send_messages_in_threads=True))
+		option = app_commands.Choice(name="Invite", value="INVITE_CHANNEL")
+		call = await self.run_change(thread, guild, option)
+		self.assertIn("has to be a text channel", call.args[0])
+		self.ConfigData.return_value.add_key.assert_not_called()
 
 	def test_channel_problems_reports_view_channel_first(self) :
 		guild = make_guild()

@@ -10,6 +10,8 @@ import unittest
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import discord
+
 from classes.ban.BanChecker import BanCheckerStatus
 from view.buttons.banoptionbuttons import BanOptionButtons
 
@@ -48,7 +50,7 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 		p("BanApproval")
 		p("send_message", new=MagicMock())
 		p("send_response", new=AsyncMock())
-		p("inform_user", new=MagicMock())
+		self.inform_user = p("inform_user", new=MagicMock())
 		p("os")
 
 		self.checker = self.BanChecker.return_value
@@ -109,6 +111,54 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 		self.assertTrue(kwargs.get("hidden"))
 		self.assertIn("HIDDEN DUE TO BLOCKLIST", args[2])
 		bans.check_guilds.assert_not_called()
+
+	# ============================================================
+	async def test_silent_tolerates_an_already_deleted_prompt(self) :
+		# BANWATCH-D9: the prompt was deleted while process() waited in the queue; the NotFound aborted
+		# before inform_user was queued.
+		self.interaction.message.delete = AsyncMock(side_effect=discord.NotFound(MagicMock(status=404), "Unknown Message"))
+		await self._process(BanCheckerStatus.PROMPT, reason="raiding the whole server repeatedly", silent=True)
+		self.queue.return_value.add.assert_any_call(self.inform_user.return_value, 0)
+
+	# ============================================================
+	async def test_stops_when_the_user_was_unbanned(self) :
+		self.checker.get_status = MagicMock(return_value=BanCheckerStatus.PROMPT)
+		self.view.get_data = AsyncMock(return_value=None)
+		await self.view.process(self.interaction, hidden=True)
+		self.Bans.return_value.add_ban.assert_not_called()
+
+
+class GetData(unittest.IsolatedAsyncioTestCase) :
+	"""BANWATCH-GN: the user was unbanned before a moderator clicked one of the buttons."""
+
+	def setUp(self) :
+		logging.disable(logging.CRITICAL)
+		self.addCleanup(logging.disable, logging.NOTSET)
+		patcher = patch("view.buttons.banoptionbuttons.send_response", new=AsyncMock())
+		self.send_response = patcher.start()
+		self.addCleanup(patcher.stop)
+
+		self.view = BanOptionButtons.__new__(BanOptionButtons)
+		self.interaction = MagicMock()
+		self.interaction.message.embeds[0].footer.text = "999-2222"
+		self.interaction.message.delete = AsyncMock()
+		self.interaction.client.get_user.return_value = FakeUser()
+		self.interaction.guild.id = 999
+
+	# ============================================================
+	async def test_unbanned_user_returns_none_and_drops_the_prompt(self) :
+		self.interaction.guild.fetch_ban = AsyncMock(side_effect=discord.NotFound(MagicMock(status=404), "Unknown Ban"))
+		self.assertIsNone(await self.view.get_data(self.interaction))
+		self.interaction.message.delete.assert_awaited_once()
+		self.assertIn("no longer banned", self.send_response.call_args.args[1])
+
+	# ============================================================
+	async def test_banned_user_returns_the_ban(self) :
+		ban = FakeBan("raiding")
+		self.interaction.guild.fetch_ban = AsyncMock(return_value=ban)
+		guild, user, result = await self.view.get_data(self.interaction)
+		self.assertIs(result, ban)
+		self.assertEqual(self.view.wait_id, 999 + 2222)
 
 
 if __name__ == "__main__" :

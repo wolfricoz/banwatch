@@ -1,5 +1,8 @@
+import logging
+
+import aiohttp
 import discord
-from discord import app_commands
+from discord import ConnectionClosed, app_commands
 from discord.ext import commands, tasks
 from discord_py_utilities.messages import send_response
 
@@ -52,8 +55,14 @@ class QueueTask(commands.Cog) :
 			status = queue().status()
 		if self.status and self.status == status :
 			return
+		try :
+			await self.bot.change_presence(activity=discord.Activity(type=discord.ActivityType.watching, name=status))
+		except (aiohttp.ClientConnectionResetError, ConnectionClosed) as e :
+			# The gateway socket is closing for a reconnect. The status is cosmetic and refreshed every
+			# 3 seconds, so skip it and leave self.status unset to retry once reconnected (BANWATCH-47).
+			logging.debug(f"Skipped presence update while the gateway reconnects: {e}")
+			return
 		self.status = status
-		await self.bot.change_presence(activity=discord.Activity(type=discord.ActivityType.watching, name=status))
 
 	# ============================================================
 	@queue.before_loop
@@ -61,7 +70,7 @@ class QueueTask(commands.Cog) :
 		await self.bot.wait_until_ready()
 
 	# ============================================================
-	@queue.before_loop
+	@display_status.before_loop
 	async def before_display(self) :
 		await self.bot.wait_until_ready()
 

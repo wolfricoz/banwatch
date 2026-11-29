@@ -34,15 +34,34 @@ class BanOptionButtons(SecureView) :
 
 	# ============================================================
 	async def get_data(self, interaction: discord.Interaction) :
-		"""Gets the user data from the embed"""
+		"""Gets the user data from the embed.
+
+		Returns None when the user is no longer banned (unbanned between the ban and the click,
+		BANWATCH-GN): the prompt is stale, so it is removed and the moderator told why.
+		"""
 		ids = interaction.message.embeds[0].footer.text.split("-")
 		self.guild = interaction.guild
 		self.user = interaction.client.get_user(int(ids[1]))
 		if self.user is None :
 			self.user = await interaction.client.fetch_user(int(ids[1]))
-		self.ban = await self.guild.fetch_ban(self.user)
+		try :
+			self.ban = await self.guild.fetch_ban(self.user)
+		except discord.NotFound :
+			logging.info(f"[Ban Buttons] {self.user} is no longer banned in {self.guild}; dropping the ban prompt.")
+			await send_response(interaction, f"{self.user.mention} is no longer banned in this server, so there is nothing to store or share.", ephemeral=True)
+			await self.delete_message(interaction.message)
+			return None
 		self.wait_id = self.guild.id + self.user.id
 		return self.guild, self.user, self.ban
+
+	# ============================================================
+	@staticmethod
+	async def delete_message(message: discord.Message) :
+		"""Deletes the message, ignoring one that is already gone (BANWATCH-D9)."""
+		try :
+			await message.delete()
+		except discord.NotFound :
+			pass
 
 	# ============================================================
 	@button(label="Broadcast", custom_id="share", style=discord.ButtonStyle.success)
@@ -54,7 +73,10 @@ class BanOptionButtons(SecureView) :
 	# ============================================================
 	@button(label="Broadcast with proof", custom_id="share_with_proof", style=discord.ButtonStyle.success)
 	async def share_with_proof(self, interaction: discord.Interaction, button: button) :
-		guild, user, ban = await self.get_data(interaction)
+		data = await self.get_data(interaction)
+		if data is None :
+			return
+		guild, user, ban = data
 
 		evidence = await ask_for_message(interaction, evidence_message_template.format(user=user.name, ban_id=self.wait_id))
 		if evidence is False :
@@ -73,7 +95,10 @@ class BanOptionButtons(SecureView) :
 	# ============================================================
 	@button(label="Log with Proof", custom_id="silent_with_proof", style=discord.ButtonStyle.primary)
 	async def silent_with_proof(self, interaction: discord.Interaction, button: button) :
-		guild, user, ban = await self.get_data(interaction)
+		data = await self.get_data(interaction)
+		if data is None :
+			return
+		guild, user, ban = data
 		evidence = await ask_for_message(interaction, evidence_message_template.format(user=user.name, ban_id=self.wait_id))
 		if evidence is False :
 			return
@@ -105,7 +130,10 @@ class BanOptionButtons(SecureView) :
 
 	# ============================================================
 	async def process(self, interaction, evidence=None, hidden=False, silent=False) :
-		guild, user, ban = await self.get_data(interaction)
+		data = await self.get_data(interaction)
+		if data is None :
+			return
+		guild, user, ban = data
 		guild_db = ServerTransactions().get(guild.id)
 
 		staff_member: discord.User = await self.get_staff_member(guild, user)
@@ -115,7 +143,7 @@ class BanOptionButtons(SecureView) :
 		if hidden :
 			queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, hidden=True, status="Hidden button"), priority=2)
 			await send_response(interaction, f"Ban for {user.mention} has been successfully hidden.", ephemeral=True)
-			await interaction.message.delete()
+			await self.delete_message(interaction.message)
 			return
 		# check if the ban has a checklisted word, and takes action based on action type
 		wait_id = Bans().create_ban_id(user.id, guild.id)
@@ -168,7 +196,9 @@ class BanOptionButtons(SecureView) :
 			await send_response(interaction,
 			                    f"Ban silently stored for {user.mention}! Other servers may see it when a user joins but it will not be broadcasted.",
 			                    ephemeral=True)
-			await interaction.message.delete()
+			# The prompt can be deleted by a moderator while this waits in the queue; that used to abort
+			# here and skip informing the user.
+			await self.delete_message(interaction.message)
 			queue().add(inform_user(guild, user), 0)
 
 			return
@@ -207,8 +237,7 @@ class BanOptionButtons(SecureView) :
 	# ============================================================
 	async def verification_notification(self, banreason, bot, guild, user, word, message: discord.Message = None,
 	                                    silent=False) :
-		modchannel_id = ConfigData().get_key(guild.id, "modchannel")
-		modchannel = bot.get_channel(int(modchannel_id))
+		modchannel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		supportguild = bot.get_guild(bot.SUPPORTGUILD)
 		support_invite = await Bans().create_invite(bot, supportguild)
 		if word in ["Short ban reason", "Banwatch Staff Member"]:
@@ -235,8 +264,7 @@ class BanOptionButtons(SecureView) :
 	async def status(self, bot, guild, user: discord.User, status="queued", banreason=None, word=None, message=None,
 	                 silent=False) :
 		"""informs user is the ban has been approved or is in queue"""
-		modchannel = ConfigData().get_key(guild.id, "modchannel")
-		channel = bot.get_channel(int(modchannel))
+		channel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		if status == "waiting_approval" :
 			await self.verification_notification(banreason, bot, guild, user, word=word, message=message, silent=silent)
 			return

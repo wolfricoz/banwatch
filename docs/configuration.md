@@ -23,6 +23,12 @@ The file defines four groups: channel settings (`Channels`), warning thresholds
 The `Channels` enum lists the channel settings Banwatch keeps for each server.
 Each one maps a friendly name to the key stored in the database.
 
+Every channel except the invite channel can also be a thread, both in
+`/config change` and on the dashboard. A thread uses its parent channel's
+permissions, and Banwatch needs **Send Messages in Threads** there instead of
+**Send Messages**. For a private thread, add Banwatch to the thread (mention
+it there) or give it **Manage Threads**.
+
 | Key                        | Stored value               | Set via                                       | Description                                                                                                                                                                                                                                    |
 |----------------------------|----------------------------|-----------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `MOD_CHANNEL`              | `modchannel`               | `/config change` → *Mod Channel*              | The primary channel where Banwatch posts ban info and moderation logs. Setting it for the first time triggers an initial import of the server's existing bans, so expect a burst of messages. This is the one channel every server should set. |

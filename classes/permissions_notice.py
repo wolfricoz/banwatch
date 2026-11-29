@@ -26,6 +26,7 @@ DISCORD_PERMISSIONS_DOCS = "https://support.discord.com/hc/en-us/articles/206029
 PERMISSION_INFO = {
 	"view_channel"          : ("View Channel", "see the channel so it can post and manage ban messages"),
 	"send_messages"         : ("Send Messages", "post ban notifications in the mod channel"),
+	"send_messages_in_threads" : ("Send Messages in Threads", "post ban notifications when the mod channel is a thread"),
 	"embed_links"           : ("Embed Links", "send ban and warning embeds"),
 	"attach_files"          : ("Attach Files", "attach evidence images to ban and warning messages"),
 	"read_message_history"  : ("Read Message History", "find previous ban messages when updating or revoking them"),
@@ -238,7 +239,7 @@ class PermissionNotice :
 			# get_key coerces unset/"false"/"0" values to the boolean False, and bool is a subclass
 			# of int, so guard against both before treating it as a channel id.
 			if isinstance(mod_channel_id, int) and not isinstance(mod_channel_id, bool) :
-				mod_channel = guild.get_channel(mod_channel_id)
+				mod_channel = guild.get_channel_or_thread(mod_channel_id)
 				if mod_channel is not None and mod_channel != channel :
 					targets.append(mod_channel)
 			accessible = find_first_accessible_text_channel(guild)

@@ -60,7 +60,7 @@ class bottrap(discord.ui.View) :
 			await interaction.message.delete()
 			return
 		logging.info(f"Bot trap triggered by {interaction.user} ({interaction.user.id}) in {interaction.guild.name} ({interaction.guild.id})")
-		modchannel = interaction.guild.get_channel(ConfigData().get_key(interaction.guild.id, "modchannel"))
+		modchannel = interaction.guild.get_channel_or_thread(ConfigData().get_key(interaction.guild.id, "modchannel"))
 		if modchannel is None:
 			modchannel = await interaction.guild.fetch_channel(ConfigData().get_key(interaction.guild.id, "modchannel"))
 		if modchannel is None:

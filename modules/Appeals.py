@@ -51,8 +51,7 @@ class Appeals(commands.GroupCog, name="appeal") :
 			return await send_response(interaction, "You have already appealed to this server.")
 		reason = await inputmodal.send_modal(interaction, "Your appeal has been sent to the moderators of the server.")
 		guild = self.bot.get_guild(int(guild))
-		config = ConfigData().get_key(guild.id, "modchannel")
-		modchannel = self.bot.get_channel(int(config))
+		modchannel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		if AppealsDbTransactions().add(ban_id, reason) is False :
 			return send_message(interaction.channel, f"Entry for {ban_id} already exists; you've likely already applied.")
 		embed = discord.Embed(title=f"Ban appeal for {interaction.user}", description=f"{reason}", timestamp=datetime.now())

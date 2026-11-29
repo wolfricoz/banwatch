@@ -215,7 +215,9 @@ class ConfigData(metaclass=Singleton) :
 				return None
 			await self._notify_missing_channel(guild, channel_type)
 			return None
-		channel = guild.get_channel(channel_id)
+		# get_channel never returns threads, which config channels can be. Archived threads are not
+		# cached at all, so those still go through the fetch below (posting in one unarchives it).
+		channel = guild.get_channel_or_thread(channel_id)
 
 		if channel is None :
 			# NOTE: this was previously a `while attempts < 3` loop whose counter was never

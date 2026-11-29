@@ -7,7 +7,7 @@ from discord_py_utilities.permissions import check_missing_guild_permissions
 
 from classes.config.utils import ConfigUtils
 from classes.configdata import ConfigData
-from classes.permissions import PermissionsCheck, channel_problems
+from classes.permissions import PermissionsCheck, channel_problems, permission_home
 from classes.permissions_notice import bot_role_name, format_permissions
 from classes.queue import queue
 from data.config.mappings import Channels, available_toggles
@@ -53,26 +53,36 @@ class Config(commands.GroupCog, name="config") :
 		Choice(name=c.name.replace("_", " ").title(), value=c.value) for c in Channels
 	])
 	@app_commands.describe(option="Which channel setting to change.",
-	                       channel="The channel to use; I need View Channel, Send Messages and Embed Links there.")
+	                       channel="The channel or thread to use; I need View Channel, Send Messages and Embed Links there.")
 	@app_commands.checks.has_permissions(manage_guild=True)
 	@app_commands.guild_only()
-	async def change(self, interaction: discord.Interaction, option: Choice[str], channel: discord.TextChannel) :
+	async def change(self, interaction: discord.Interaction, option: Choice[str],
+	                 channel: discord.TextChannel | discord.Thread) :
 		"""
-		Changes server-specific settings for Banwatch.
+		Changes server-specific settings for Banwatch. Every channel except the invite channel can also be a thread.
 
 		**Permissions:**
 		- `Manage Server`
 		"""
+		if isinstance(channel, discord.Thread) and option.value == Channels.INVITE :
+			# Discord can't create an invite to a thread.
+			return await send_response(
+				interaction,
+				f"❌ The {option.name} has to be a text channel: Discord can't create invites to a thread. "
+				f"Pick {permission_home(channel).mention} or another text channel instead.",
+				ephemeral=True)
 		# Report every missing permission at once: checking one at a time sent admins to grant
 		# Send Messages when View Channel was the real blocker (Send Messages reads as missing without it).
 		missing_required, missing_optional = channel_problems(channel)
 		role = bot_role_name(interaction.guild)
+		# A thread has no permissions of its own; they're set on its parent channel.
+		home = permission_home(channel)
 		if missing_required :
 			return await send_response(
 				interaction,
 				f"❌ I can't use {channel.mention} as the {option.name} yet: I'm missing "
 				f"{format_permissions(missing_required)} there.\n"
-				f"Open {channel.mention} → **Edit Channel → Permissions**, add **{role}**, enable those, "
+				f"Open {home.mention} → **Edit Channel → Permissions**, add **{role}**, enable those, "
 				"then run this command again.",
 				ephemeral=True)
 

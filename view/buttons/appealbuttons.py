@@ -102,7 +102,7 @@ class AppealButtons(SecureView) :
 		embed.set_footer(text=self.ban_id)
 		try :
 			if self.dmChannel :
-				channel = self.guild.get_channel(ConfigData().get_key_or_none(self.ban.gid, 'modchannel'))
+				channel = await ConfigData().get_channel(self.guild, "modchannel", optional=True)
 				await send_message(channel, " ", embed=embed, view=AppealButtons(response=True))
 				return
 			await send_message(self.user, " ", embed=embed, view=AppealButtons(response=True))

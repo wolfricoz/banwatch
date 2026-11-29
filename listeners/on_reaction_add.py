@@ -51,11 +51,9 @@ class on_reaction_add(Cog) :
 			return
 
 		logging.info(f"Bot trap triggered by {user} ({user.id}) in {guild.name} ({guild.id})")
-		modchannel_id = ConfigData().get_key(guild.id, "modchannel")
-		if modchannel_id :
-			modchannel = guild.get_channel(modchannel_id)
-			if modchannel :
-				await send_message(modchannel, f"Bottrap triggered by {user.name} ({user.id})")
+		modchannel = await ConfigData().get_channel(guild, "modchannel", optional=True)
+		if modchannel :
+			await send_message(modchannel, f"Bottrap triggered by {user.name} ({user.id})")
 
 		try :
 			await guild.ban(user, reason="Member pressed the bot trap buttons.")

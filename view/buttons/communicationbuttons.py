@@ -50,7 +50,7 @@ class CommunicationButtons(SecureView) :
 		embed.set_footer(text=f"{interaction.guild.id}-{self.ban_id}")
 		try :
 
-			channel = self.recipient.get_channel(ConfigData().get_key_or_none(self.recipient.id, 'modchannel'))
+			channel = self.recipient.get_channel_or_thread(ConfigData().get_key_or_none(self.recipient.id, 'modchannel'))
 			if channel is None:
 				channel = await self.recipient.fetch_channel(ConfigData().get_key_or_none(self.recipient.id, 'modchannel'))
 
