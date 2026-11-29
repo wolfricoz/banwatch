@@ -188,6 +188,17 @@ class BanMessages(Timestamps,Base) :
 	message_id: Mapped[int] = mapped_column(BigInteger, unique=True)
 
 
+class StaffChannelMessages(Timestamps, Base) :
+	"""Banwatch's own posts about a ban in its staff channels, deleted together with the ban record."""
+	# Review queue and denied channel posts (compliance/04-dpia.md, action 8). No foreign key to bans: the row
+	# must outlive the ban row long enough to delete the messages it points at.
+	__tablename__ = "staff_channel_messages"
+	id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+	ban_id: Mapped[int] = mapped_column(BigInteger, index=True)
+	channel_id: Mapped[int] = mapped_column(BigInteger)
+	message_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+
+
 class Warnings(Timestamps, Base) :
 	__tablename__ = "warnings"
 	id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

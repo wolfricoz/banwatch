@@ -3,6 +3,7 @@ import os
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.configdata import ConfigData
 from database.transactions.AppealMsgTransactions import AppealMsgTransactions
 from database.transactions.AppealsTransactions import AppealsDbTransactions
@@ -65,8 +66,9 @@ class AppealButtons(SecureView) :
 			return
 		await self.load_data(interaction)
 		staff_channel = self.bot.get_channel(int(os.getenv("BANS")))
-		await send_message(staff_channel, f"Report abuse from {interaction.guild.name} for appeal: {self.ban_id}",
-		                   embed=interaction.message.embeds[0])
+		await staffcopies.track(self.ban_id, await send_message(
+			staff_channel, f"Report abuse from {interaction.guild.name} for appeal: {self.ban_id}",
+			embed=interaction.message.embeds[0]))
 		await send_response(interaction, f"Successfully sent the report to the banwatch staff!")
 		AppealsDbTransactions().change_status(self.ban_id, "denied")
 		await self.disable_buttons(interaction)

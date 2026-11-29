@@ -6,6 +6,7 @@ import discord
 from discord.ext import commands, tasks
 
 from classes.access import AccessControl
+from classes import staffcopies
 from classes.ban import recheck, redaction
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
@@ -26,6 +27,7 @@ class Tasks(commands.Cog) :
 		self.clean_convict_bans.start()
 		self.weekly_report.start()
 		self.recheck_bans.start()
+		self.purge_staff_channels.start()
 
 	# ============================================================
 	def cog_unload(self) :
@@ -36,6 +38,7 @@ class Tasks(commands.Cog) :
 		self.clean_convict_bans.cancel()
 		self.weekly_report.cancel()
 		self.recheck_bans.cancel()
+		self.purge_staff_channels.cancel()
 
 
 	# ============================================================
@@ -165,6 +168,22 @@ class Tasks(commands.Cog) :
 		except Exception as e :
 			# A failing run must not stop the loop; next week's run tries again.
 			logging.error(f"Ban re-check task failed: {e}", exc_info=True)
+
+	# ============================================================
+	@tasks.loop(time=time(hour=14, tzinfo=timezone.utc))
+	async def purge_staff_channels(self) :
+		"""Daily: deletes Banwatch's own messages older than 90 days from the review-queue, stats and developer
+		channels (classes/staffcopies.py, DPIA action 8). Review messages still awaiting a decision are kept."""
+		try :
+			await staffcopies.purge_channels(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Staff channel purge failed: {e}", exc_info=True)
+
+	# ============================================================
+	@purge_staff_channels.before_loop
+	async def before_purge_staff_channels(self) :
+		await self.bot.wait_until_ready()
 
 	# ============================================================
 	@recheck_bans.before_loop

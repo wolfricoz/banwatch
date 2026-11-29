@@ -4,6 +4,7 @@ import time
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.appeal import inform_user
 from classes.ban.ban_channel import UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.bans import Bans
@@ -134,7 +135,7 @@ class BanApproval(SecureView) :
 		banembed.set_footer(text=f"Ban hidden until evidence is provided: {message}"[:2048])
 		denial_channel = self.bot.get_channel(self.bot.DENIALCHANNEL)
 		if denial_channel :
-			await denial_channel.send(embed=banembed)
+			await staffcopies.track(self.wait_id, await denial_channel.send(embed=banembed))
 
 		mod_channel = await resolve_ban_channel(guild)
 		if mod_channel is None :
@@ -218,7 +219,7 @@ class BanApproval(SecureView) :
 		await send_response(interaction,
 		                    f"Hidden `{interaction.message.embeds[0].title}`  with reason `{deny_reason}` by {interaction.user.mention}!",
 		                    ephemeral=False)
-		await denial_channel.send(embed=banembed)
+		await staffcopies.track(self.wait_id, await denial_channel.send(embed=banembed))
 		if mod_channel :
 			ui = EvidenceUI(user, guild, ban_entry.ban_id, reason, staff_reason=deny_reason)
 			await ui.send_embed(mod_channel)
@@ -246,7 +247,7 @@ class BanApproval(SecureView) :
 		await self.update_embed(interaction, "hidesilent")
 		await send_response(interaction,
 		                    f"Silently Hidden `{interaction.message.embeds[0].title}`  by {interaction.user.mention}!")
-		await denial_channel.send(embed=banembed)
+		await staffcopies.track(self.wait_id, await denial_channel.send(embed=banembed))
 
 	# ============================================================
 	async def update_embed(self, interaction, action="verify") :

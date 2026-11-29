@@ -4,6 +4,7 @@ import os
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.access import AccessControl
 from database.transactions.BanTransactions import BanTransactions
 from view.base.secureview import SecureView
@@ -67,7 +68,7 @@ class ReportButtons(SecureView) :
 			if staff_channel is None :
 				return await send_message(interaction.channel,
 				                          "Unable to deliver your response, please contact the banwatch staff directly.")
-			await send_message(staff_channel, " ", embed=embed, view=ReportButtons())
+			await staffcopies.track(self.ban_id, await send_message(staff_channel, " ", embed=embed, view=ReportButtons()))
 			return
 		try :
 			await send_message(self.user, " ", embed=embed, view=ReportButtons())

@@ -6,6 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_appeal
 from classes.configdata import ConfigData
@@ -101,7 +102,7 @@ class Appeals(commands.GroupCog, name="appeal") :
 		                value=ban.reason)
 		# The footer carries the routing key for ReportButtons; don't remove it.
 		embed.set_footer(text=ban_id)
-		await send_message(staff_channel, embed=embed, view=ReportButtons())
+		await staffcopies.track(ban_id, await send_message(staff_channel, embed=embed, view=ReportButtons()))
 
 
 async def setup(bot: commands.Bot) :

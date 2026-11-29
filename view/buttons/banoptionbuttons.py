@@ -7,6 +7,7 @@ from discord import Interaction
 from discord.ui import Item, button
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.TermsChecker import TermsChecker
 from classes.appeal import inform_user
 from classes.ban.BanChecker import BanChecker, BanCheckerStatus
@@ -185,9 +186,9 @@ class BanOptionButtons(SecureView) :
 			if proof_count > 0 :
 				embed.add_field(name="Evidence attached", value=f"{proof_count} piece{'s' if proof_count > 1 else ''} of evidence attached", inline=False)
 			embed.set_footer(text=f"invite: {guild_db.invite} To approve it manually: /approve_ban {wait_id} ")
-			queue().add(
+			queue().add(staffcopies.send_tracked(wait_id,
 				send_message(channel, f"<@&{os.getenv('STAFF_ROLE')}>", embed=embed,
-				             view=BanApproval(interaction.client, wait_id, True, silent=silent)), priority=1)
+				             view=BanApproval(interaction.client, wait_id, True, silent=silent))), priority=1)
 			return
 
 		# The origin server's moderator approves sharing their own ban; record who pressed the button.
