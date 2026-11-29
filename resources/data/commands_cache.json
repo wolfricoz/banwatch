@@ -26,7 +26,6 @@
     "userinfo": "Displays detailed information about a specific user across all servers the bot shares with them. Includes ban history and server presence.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
     "verifyban": "Changes the verification status of a ban. Verified bans are considered confirmed and may be treated with higher priority. Proof is required to verify.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
     "banvisibility": "Changes the visibility of a specific ban. Hidden bans will not appear in public logs or commands, making them visible only to staff.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
-    "rpseclookup": "Looks up a user's record in the Roleplay Security Bot's database threads. This is a developer tool for cross-referencing security information.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
     "revokeban": "Revokes a ban's log message from all servers. This action does not unban the user but removes the public announcement of the ban.\n\n**Permissions:**\n- Requires BanWatch Staff access.",
     "amistaff": "Checks if you are recognized as a BanWatch staff member. This is a simple way to verify your access level within the bot's permission system.\n\n**Permissions:**\n- None required for the user.",
     "calc_banid": "Calculates the unique ban ID that would be generated for a specific user in a specific guild. This is a utility for debugging and manual lookups.\n\n**Permissions:**\n- Requires BanWatch Staff access.",

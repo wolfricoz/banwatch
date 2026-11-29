@@ -17,7 +17,6 @@ from classes.config.utils import ConfigUtils
 from classes.evidence import EvidenceController
 from classes.prompts import ask_for_message
 from classes.queue import queue
-from classes.rpsec import RpSec
 from data.variables.messages import evidence_message_template
 from database.current import Bans as BanTable
 from database.transactions.BanTransactions import BanTransactions
@@ -217,24 +216,6 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		await send_message(interaction.channel,
 		                   f"Hid {hidden} shared bans that fail the current ban rules "
 		                   f"({recheck.count_by_rule(targets)}), requested by {interaction.user.mention}.")
-
-	# ============================================================
-	@app_commands.command(name="rpsecsearch",
-	                      description="[DEV] Searches the rp security threads for a specific entry")
-	@AccessControl().check_access()
-	async def rpseclookup(self, interaction: discord.Interaction, user: discord.User) :
-		"""
-		Looks up a user's record in the Roleplay Security Bot's database threads. This is a developer tool for cross-referencing security information.
-
-		**Permissions:**
-		- Requires BanWatch Staff access.
-		"""
-		await send_response(interaction, f"Checking threads", ephemeral=True)
-		dev_guild: discord.Guild = self.bot.get_guild(self.bot.SUPPORTGUILD)
-		record = dev_guild.get_thread(RpSec.get_user(user.id))
-		if record is None :
-			await send_response(interaction, "No Roleplay Security Bot entry found")
-		await send_response(interaction, f"Roleplay Security Bot entry: {record.mention}")
 
 	# ============================================================
 	@app_commands.command(name="revokeban", description="[DEV] Revokes a ban message. This does not unban the user.")

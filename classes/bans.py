@@ -16,7 +16,6 @@ from classes.appeal import inform_user
 from classes.ban.ban_channel import SLOW_COOLDOWN, UNREACHABLE, UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.configdata import ConfigData
 from classes.queue import queue
-from classes.rpsec import RpSec
 from classes.server import Server
 from classes.singleton import Singleton
 from data.config.mappings import Channels
@@ -248,16 +247,12 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	async def open_thread(self, user, guild, approved_message, dev_guild: discord.Guild, bot) :
-		rpsec = dev_guild.get_thread(RpSec.get_user(user.id))
 		evidence_channel = bot.get_channel(bot.BANCHANNEL)
 		wait_id = guild.id + user.id
 		mod_channel = guild.get_channel(int(ConfigData().get_key(guild.id, "modchannel")))
 		try :
 			thread = await approved_message.create_thread(name=f"Ban Information for {user.name}")
 			logging.info(f"Created thread {thread.name} in {thread.guild.name}")
-			if rpsec is not None :
-				logging.info(f"User's RP Security thread: {rpsec.name}")
-				await send_message(thread, f"User's RP Security thread: {rpsec.mention}")
 			prev_bans = await self.check_previous_bans(approved_message, dev_guild, user.id)
 			if prev_bans :
 				logging.info(f"Previous bans for {user.name}: {prev_bans}")

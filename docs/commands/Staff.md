@@ -68,17 +68,6 @@ Access to these commands is restricted to authorized staff only.
 
 ---
 
-### `rpseclookup`
-
-**Usage:** `/staff rpseclookup <user>`
-
-> Looks up a user's record in the Roleplay Security Bot's database threads. This is a developer tool for cross-referencing security information.
-
-**Permissions:**
-- Requires BanWatch Staff access.
-
----
-
 ### `revokeban`
 
 **Usage:** `/staff revokeban <banid> <reason>`

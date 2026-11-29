@@ -1,0 +1,113 @@
+"""Tests for the API token: the API_TOKEN rename with its legacy fallback, and rotate_api_token.py.
+
+The rotation script edits two live env files with a secret in them, so the tests cover what must never go
+wrong: other lines survive, both files end up with the same token, the legacy key is removed, nothing is
+written when a file is missing, and the token never appears in the output.
+"""
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import rotate_api_token as rotation
+from api.auth.auth import load_api_token
+
+
+def _value(path: Path, key: str) -> str | None :
+	for line in path.read_text(encoding="utf-8").splitlines() :
+		if line.startswith(f"{key}=") :
+			return line.split("=", 1)[1]
+	return None
+
+
+class LoadApiToken(unittest.TestCase) :
+	def test_api_token_wins(self) :
+		with patch.dict(os.environ, {"API_TOKEN" : "new", "RPSECSECRET" : "old"}) :
+			self.assertEqual(load_api_token(), "new")
+
+	def test_legacy_name_still_works_with_a_warning(self) :
+		with patch.dict(os.environ, {"RPSECSECRET" : "old"}) :
+			os.environ.pop("API_TOKEN", None)
+			with self.assertLogs(level="WARNING") as logs :
+				self.assertEqual(load_api_token(), "old")
+		self.assertTrue(any("API_TOKEN" in line for line in logs.output))
+
+	def test_no_token_means_none(self) :
+		with patch.dict(os.environ, {}, clear=True) :
+			self.assertIsNone(load_api_token())
+
+
+class SetEnvValue(unittest.TestCase) :
+	def test_replaces_in_place_and_keeps_everything_else(self) :
+		text = "# comment\nDB=postgres://x\nexport API_TOKEN='old'\n\nDEBUG=FALSE\n"
+		result = rotation.set_env_value(text, "API_TOKEN", "new")
+		self.assertEqual(result, "# comment\nDB=postgres://x\nAPI_TOKEN=new\n\nDEBUG=FALSE\n")
+
+	def test_appends_when_missing_and_removes_legacy_keys(self) :
+		result = rotation.set_env_value("DB=x\nRPSECSECRET=old\n", "API_TOKEN", "new", remove=("RPSECSECRET",))
+		self.assertEqual(result, "DB=x\nAPI_TOKEN=new\n")
+
+	def test_duplicate_assignments_collapse_to_one(self) :
+		result = rotation.set_env_value("A=1\nA=2\n", "A", "3")
+		self.assertEqual(result, "A=3\n")
+
+	def test_similar_key_names_are_left_alone(self) :
+		result = rotation.set_env_value("API_TOKEN_OLD=keep\nMY_API_TOKEN=keep\n", "API_TOKEN", "new")
+		self.assertIn("API_TOKEN_OLD=keep", result)
+		self.assertIn("MY_API_TOKEN=keep", result)
+
+	def test_windows_line_endings_are_kept(self) :
+		self.assertEqual(rotation.set_env_value("A=1\r\nB=2\r\n", "A", "3"), "A=3\r\nB=2\r\n")
+
+
+class Rotate(unittest.TestCase) :
+	def setUp(self) :
+		temp = tempfile.TemporaryDirectory()
+		self.addCleanup(temp.cleanup)
+		self.folder = Path(temp.name)
+		self.banwatch = self.folder / "main.env"
+		self.ageverifier = self.folder / ".env"
+		self.banwatch.write_text("DISCORD_TOKEN=abc\nRPSECSECRET=old\n", encoding="utf-8")
+		self.ageverifier.write_text("BANWATCH_URL=https://bw\nBANWATCH_TOKEN=old\n", encoding="utf-8")
+
+	def test_both_files_get_the_same_new_token(self) :
+		token = rotation.rotate(self.banwatch, self.ageverifier)
+		self.assertNotEqual(token, "old")
+		self.assertGreaterEqual(len(token), 48)
+		self.assertEqual(_value(self.banwatch, "API_TOKEN"), token)
+		self.assertEqual(_value(self.ageverifier, "BANWATCH_TOKEN"), token)
+		self.assertIsNone(_value(self.banwatch, "RPSECSECRET"))
+		self.assertEqual(_value(self.banwatch, "DISCORD_TOKEN"), "abc")
+		self.assertEqual(_value(self.ageverifier, "BANWATCH_URL"), "https://bw")
+		self.assertEqual(sorted(p.name for p in self.folder.iterdir()), [".env", "main.env"], "no temp files left")
+
+	def test_each_rotation_is_different(self) :
+		self.assertNotEqual(rotation.rotate(self.banwatch, self.ageverifier),
+		                    rotation.rotate(self.banwatch, self.ageverifier))
+
+	def test_a_missing_file_changes_nothing(self) :
+		before = self.banwatch.read_text(encoding="utf-8")
+		with self.assertRaises(FileNotFoundError) :
+			rotation.rotate(self.banwatch, self.folder / "missing.env")
+		self.assertEqual(self.banwatch.read_text(encoding="utf-8"), before)
+
+	def test_main_never_prints_the_token(self) :
+		output = io.StringIO()
+		with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output) :
+			code = rotation.main(["--banwatch-env", str(self.banwatch), "--ageverifier-env", str(self.ageverifier)])
+		self.assertEqual(code, 0)
+		token = _value(self.banwatch, "API_TOKEN")
+		self.assertNotIn(token, output.getvalue())
+		self.assertIn(rotation.fingerprint(token), output.getvalue())
+
+	def test_main_requires_the_ageverifier_env(self) :
+		with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) :
+			rotation.main(["--banwatch-env", str(self.banwatch)])
+		self.assertEqual(_value(self.banwatch, "RPSECSECRET"), "old", "nothing rotated")
+
+
+if __name__ == "__main__" :
+	unittest.main()

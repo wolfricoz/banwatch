@@ -1,5 +1,6 @@
 import hmac
 import ipaddress
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -9,10 +10,29 @@ from project.whitelist import API_IP_WHITELIST
 
 load_dotenv('main.env')
 
+# The shared secret callers (AgeVerifier) send as X-Auth-Token. Rotate it with rotate_api_token.py (repo root);
+# it is read once at startup, so restart the bot after rotating.
+API_TOKEN_ENV = "API_TOKEN"
+# The variable's name from the RP Security days; still read so a deploy works before main.env is updated.
+LEGACY_API_TOKEN_ENV = "RPSECSECRET"
+
+
+# ============================================================
+def load_api_token() -> str | None :
+	"""API_TOKEN, or the legacy RPSECSECRET with a warning, or None (every request is then refused)."""
+	token = os.getenv(API_TOKEN_ENV)
+	if token :
+		return token
+	token = os.getenv(LEGACY_API_TOKEN_ENV)
+	if token :
+		logging.warning(f"The API token is still set as {LEGACY_API_TOKEN_ENV}; rename it to {API_TOKEN_ENV} in "
+		                f"main.env (rotate_api_token.py does this).")
+	return token or None
+
+
 class Auth():
-	"""
-	"""
-	_TOKEN = os.getenv("RPSECSECRET")
+	"""Checks API requests: the X-Auth-Token header against API_TOKEN, plus the optional IP allowlist."""
+	_TOKEN = load_api_token()
 
 	_request: Request = None
 	_user_token: str | None = None
