@@ -10,14 +10,14 @@ from discord_py_utilities.messages import send_response
 
 from classes.configer import Configer
 from database.transactions.ServerTransactions import ServerTransactions
-from project.data import CONTACT_EMAIL, DOCUMENTATION, VERSION
+from project.data import CONTACT_EMAIL, DOCUMENTATION, PRIVACY_POLICY, VERSION
 
 # ============================================================
 # Bot-specific settings. This cog is shared between ageverifier, banwatch and thread-weaver;
 # everything below the next divider is identical in each bot, only this block differs.
 BOT_NAME = "Banwatch"
 DOCS_URL = DOCUMENTATION
-PRIVACY_URL = "https://wolfricoz.github.io/banwatch/publicprivacy"
+PRIVACY_URL = PRIVACY_POLICY
 
 
 def support_invite() -> str | None :

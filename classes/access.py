@@ -10,6 +10,10 @@ from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StaffTransactions import StaffTransactions
 
 
+class BlacklistedUser(app_commands.CheckFailure) :
+	"""Raised by check_blacklist; the error handler replies with the blacklist message."""
+
+
 class AccessControl(metaclass=Singleton) :
 	staff: dict = {
 
@@ -74,7 +78,9 @@ class AccessControl(metaclass=Singleton) :
 	def check_blacklist(self):
 		async def pred(interaction: discord.Interaction) -> bool:
 			if await Configer.is_user_blacklisted(interaction.user.id):
-				return False
+				# A distinct failure, not a bare False: the user must be told where data protection requests
+				# still go (the contact email), not just that they lack permission (DPIA risk 5.11).
+				raise BlacklistedUser()
 			return True
 
 		return app_commands.check(pred)

@@ -5,3 +5,4 @@ CACHE = f"resources/data/commands_cache.json"
 # route is not sufficient: a banned or blacklisted user must be able to reach us as well.
 CONTACT_EMAIL = "rico@strykerdevelopment.com"
 DOCUMENTATION = "https://wolfricoz.github.io/banwatch/"
+PRIVACY_POLICY = f"{DOCUMENTATION}publicprivacy"

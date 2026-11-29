@@ -1,10 +1,18 @@
 import enum
 
-from project.data import CONTACT_EMAIL
+from project.data import CONTACT_EMAIL, PRIVACY_POLICY
 
 contact_notice = (
   f"-# Need to report an issue with Banwatch itself, or unable to reach us on discord? "
   f"Email us at {CONTACT_EMAIL} and we will get back to you."
+)
+
+# Data protection rights (GDPR Arts. 15-21) are owed by Banwatch directly. They are separate from appeals and
+# reports, need no prior appeal, and are never blocked by a blacklist (compliance/04-dpia.md, risk 5.11).
+rights_notice = (
+  f"**Your data rights:** you can ask Banwatch for a copy of your record, to correct it, to delete it, or "
+  f"object to it, at any time, by emailing {CONTACT_EMAIL}. This is separate from appeals and is never "
+  f"blocked by a blacklist. Privacy policy: <{PRIVACY_POLICY}>"
 )
 
 evidence_message_template = (
@@ -26,7 +34,9 @@ evidence_warning_message_template = (
   "\n\n**Forwarded Messages are now officially supported.**")
 
 class BotMessages(enum.Enum):
-	BLACKISTED = f"🚫 You are blacklisted from using this bot. If you believe this is a mistake, you can appeal by emailing {CONTACT_EMAIL}."
+	BLACKISTED = (f"🚫 You are blacklisted from using this bot. If you believe this is a mistake, you can appeal by "
+	              f"emailing {CONTACT_EMAIL}. Being blacklisted does not affect your data rights: requests for a copy, "
+	              f"correction or deletion of your Banwatch record can always be sent to that address.")
 
 	def __str__(self):
 		return self.value

@@ -358,9 +358,12 @@ class BanChecker() :
 			await warn_missing_ban_channel(guild, problem=UNREACHABLE, source="ban", exclude=mod_channel)
 
 	# ============================================================
-	async def evaluate_ban(self, guild, server_only=False, approved_by: str = "system: ban sweep") :
+	async def evaluate_ban(self, guild, server_only=False, approved_by: str = "system: ban sweep",
+	                       notify_user: bool = False) :
 		"""this function decides the verdict. approved_by labels the automatic approvals below (the APPROVE
-		verdict, and PROMPT when server_only); callers other than the sweep say who they are."""
+		verdict, and PROMPT when server_only); callers other than the sweep say who they are. Those approvals
+		broadcast silently; notify_user still sends the banned user the notice DM (the sweep sets it for
+		recent bans, see classes.bans.SWEEP_NOTICE_DAYS)."""
 		# The ban reason is deliberately not logged: logs reach join-leaver files, and WARNING+ lines reach Sentry.
 		logging.info(f"Evaluating ban for {self.ban.user.id} in {guild.name}({guild.id}), current status: {self.status}")
 		bot = self.bot
@@ -415,7 +418,7 @@ class BanChecker() :
 					text=f"Server Invite: {guild_db.invite} Staff member: {guild_db.owner} ban ID: {guild.id + self.ban.user.id}. ")
 				queue().add(
 					Bans().check_guilds(None, bot, guild, self.ban.user, embed, guild.id + self.ban.user.id, silent=True,
-					                    approved_by=approved_by),
+					                    approved_by=approved_by, notify_user=notify_user),
 					priority=0)
 				return
 
@@ -435,7 +438,7 @@ class BanChecker() :
 					queue().add(
 
 						Bans().check_guilds(None, bot, guild, self.ban.user, embed, guild.id + self.ban.user.id, silent=True,
-					                    approved_by=approved_by),
+					                    approved_by=approved_by, notify_user=notify_user),
 						priority=0)
 					return
 				await self.send_review_prompt(guild)

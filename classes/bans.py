@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import discord
 from discord.ext import commands
@@ -26,6 +26,29 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from view.buttons.baninform import BanInform
+
+# The sweep imports a server's whole existing ban list. Only users banned this recently get the notice DM;
+# older imports fall under the Art. 14(5)(b) exception recorded in compliance/04-dpia.md (risk 5.11).
+SWEEP_NOTICE_DAYS = 30
+
+
+# ============================================================
+async def recently_banned_ids(guild: discord.Guild, days: int = SWEEP_NOTICE_DAYS) -> set[int] :
+	"""Ids of users banned in `guild` within `days`, read from the audit log.
+
+	Discord's ban list carries no date, so the audit log (kept 45 days) is the only source. Without View Audit
+	Log, or if Discord refuses, this returns an empty set and nobody from this sweep is notified: the safe
+	direction for a bulk import."""
+	since = datetime.now(tz=timezone.utc) - timedelta(days=days)
+	recent = set()
+	try :
+		async for entry in guild.audit_logs(limit=None, action=discord.AuditLogAction.ban, after=since) :
+			if entry.target is not None :
+				recent.add(entry.target.id)
+	except (discord.Forbidden, discord.HTTPException) as e :
+		logging.info(f"Cannot read ban dates in {guild.name}({guild.id}); no sweep notices sent: {e}")
+		return set()
+	return recent
 
 
 class Bans(metaclass=Singleton) :
@@ -104,9 +127,11 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	async def check_guilds(self, interaction, bot, guild, user, banembed, wait_id, open_thread=False, verified=False,
-	                       silent=False, approved_by: str | None = None) :
+	                       silent=False, approved_by: str | None = None, notify_user: bool = False) :
 		"""Broadcasts the ban and marks it approved. approved_by defaults to whoever pressed the button
-		behind `interaction`; callers without an interaction (staff buttons, bulk approval, the sweep) pass it."""
+		behind `interaction`; callers without an interaction (staff buttons, bulk approval, the sweep) pass it.
+		The banned user gets the notice DM unless silent; notify_user sends it for a silent broadcast too
+		(the sweep sets it for recent bans, see SWEEP_NOTICE_DAYS)."""
 		if approved_by is None and interaction is not None :
 			approved_by = BanTransactions.approver(interaction.user)
 		# approved_channel = bot.get_channel(bot.APPROVALCHANNEL)
@@ -134,7 +159,7 @@ class Bans(metaclass=Singleton) :
 			except discord.NotFound :
 				# Another moderator already handled (and removed) the approval message (BANWATCH-18).
 				pass
-		if not silent :
+		if not silent or notify_user :
 			queue().add(inform_user(guild, user), 0)
 
 		queue().add(self.send_to_ban_channel(approved_channel, banembed, guild, user, bot, wait_id))
@@ -414,6 +439,8 @@ class Bans(metaclass=Singleton) :
 		server = Server(guild.id)
 		scanned = 0
 		scan_start = time.perf_counter()
+		# Read from the audit log on the first new ban only, so a sweep that finds nothing costs nothing extra.
+		recent_ids: set[int] | None = None
 
 		async for banentry in guild.bans(limit=None) :
 			scanned += 1
@@ -428,9 +455,11 @@ class Bans(metaclass=Singleton) :
 			if server.check_ban(banentry.user.id) :
 				continue
 			from classes.ban.BanChecker import BanChecker
+			if recent_ids is None :
+				recent_ids = await recently_banned_ids(guild)
 			ban_checker = BanChecker(bot, banentry)
 			await ban_checker.run()
-			await ban_checker.evaluate_ban(guild, server_only=True)
+			await ban_checker.evaluate_ban(guild, server_only=True, notify_user=banentry.user.id in recent_ids)
 
 			count += 1
 			if count % 25 == 0 :

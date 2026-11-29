@@ -29,10 +29,12 @@ from discord_py_utilities.exceptions import NoChannelException, NoPermissionExce
 from discord_py_utilities.permissions import check_missing_channel_permissions
 from dotenv import load_dotenv
 
+from classes.access import BlacklistedUser
 from classes.configdata import KeyNotFound
 from classes.permissions_notice import DEFAULT_CHANNEL_PERMS, bot_role_name, format_permissions
 from classes.replies import reply
 from classes.sentry_privacy import redact_arguments
+from data.variables.messages import BotMessages
 
 # Permissions that only exist server-wide; channel permission overrides don't offer them.
 SERVER_ONLY_PERMS = {"ban_members", "kick_members", "moderate_members", "manage_guild", "view_audit_log",
@@ -192,6 +194,8 @@ def _expected_app_error_message(
 		        f"Enable it under **Server Settings → Roles → {role}**{channel_route}, then try again.")
 	if isinstance(error, app_commands.MissingPermissions):
 		return f"❌ You need {format_permissions(error.missing_permissions)} to use this command."
+	if isinstance(error, BlacklistedUser):
+		return str(BotMessages.BLACKISTED)
 	if isinstance(error, CheckFailure):
 		return "❌ You do not have permission to use this command."
 	if isinstance(original, NoPermissionException):

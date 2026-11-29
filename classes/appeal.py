@@ -6,19 +6,40 @@ from discord_py_utilities.exceptions import NoPermissionException
 from discord_py_utilities.messages import send_message
 
 from classes.configdata import ConfigData
-from data.variables.messages import contact_notice
+from data.variables.messages import contact_notice, rights_notice
 from database.transactions.ServerTransactions import ServerTransactions
 
 
+# ============================================================
+def build_notice(guild_name: str, appeals_allowed: bool, invite: str | None) -> str :
+	"""The DM a user gets when their ban is shared through Banwatch (the Art. 14 notice, DPIA risk 5.11).
+
+	It says where the data came from and who receives it, how to dispute the ban, and how to use their data
+	rights, which go to the contact email at any time and are never gated behind an appeal or a blacklist."""
+	appeal = ("You can appeal your ban with `/appeal create`. If the ban is inaccurate, you can report it to the "
+	          "Banwatch staff with `/appeal report` after appealing."
+	          if appeals_allowed else
+	          "This server doesn't accept appeals. If the ban is inaccurate, you can report it to the Banwatch staff "
+	          "with `/appeal report`.")
+	support = f" For help, [join our support server](<{invite}>)." if invite else ""
+	return (f"You were banned in \"{guild_name}\", and this ban is now recorded in Banwatch, a service Discord "
+	        f"servers use to check new members against bans in other servers.\n"
+	        f"{appeal}\n"
+	        f"-# Reports are for inaccurate bans; deliberately false reports can lead to a blacklist.{support}\n"
+	        f"{rights_notice}\n"
+	        f"{contact_notice}")
+
+
+# ============================================================
 async def inform_user(guild: discord.Guild, user: discord.User):
 	appeal_status = ConfigData().get_key_or_none(guild.id, "allow_appeals")
 	supguild = int(os.getenv('GUILD'))
 	if not supguild:
 		supguild = 1022307023527890974
-	invite = ServerTransactions().get(supguild).invite
-	reminder = f"You have recently been banned in \"{guild.name}\" and this has been recorded in Banwatch." + ("You can appeal your ban with `/appeal create`, if the ban is inaccurate you can report it **after** creating an appeal with `/appeal report`" if appeal_status else "This server doesn't allow appeals, if the ban is inaccurate you can report it **after** creating an appeal with `/appeal report`") + f"\n-# Reporting accurate bans is considered abuse of the Banwatch bot and can result in blacklisting. For further assistance, [join our support server](<{invite}>)" + f"\n{contact_notice}"
+	support_server = ServerTransactions().get(supguild)
+	invite = support_server.invite if support_server else None
 	try:
-		await send_message(user, reminder)
+		await send_message(user, build_notice(guild.name, bool(appeal_status), invite))
 	except (discord.errors.Forbidden, NoPermissionException):
 		logging.warning(f"Failed to send reminder to {user.name}")
 	except Exception as e:
