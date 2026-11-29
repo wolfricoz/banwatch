@@ -4,7 +4,7 @@ title: Ban Guidelines
 nav_order: 3
 ---
 
-Version: 3.2
+Version: 3.3
 
 # Ban Guidelines
 
@@ -34,5 +34,12 @@ We reserve the right to request proof for a ban if we suspect the reason is fals
 3.  **Language must be professional.**
     Ban reasons should be clear, concise, and unbiased. Profanity, insults, and slurs are not permitted and will be removed.
 
+4.  **Describe behaviour, not crimes.**
+    Write what the user did in your server, not a criminal label or accusation: "sent sexual messages to a member who said they were 16", not "he's a paedophile". Banwatch does not carry criminal allegations. A reason that accuses someone of a crime is held for staff review and, if shared, replaced with a neutral Terms of Service statement. If you believe a crime was committed, report it to the police and to Discord Trust & Safety.
+
 The Banwatch team reserves the right to revoke a server's broadcasting ability if these guidelines are repeatedly disregarded after a warning.
+
+## Minors
+
+Banwatch does not keep records of minors. If there is a credible indication that a banned user is under 18 (their own statement, the evidence, or the ban reason), their Banwatch record is erased. Your server's own ban is not affected.
 
