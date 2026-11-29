@@ -127,7 +127,8 @@ async def send(bot) -> list[FlaggedBan] :
 	flagged, scanned = await scan()
 	logging.info(f"[ban re-check] {len(flagged)}/{scanned} shared bans fail the current ban rules.")
 	for ban in flagged :
-		logging.info(f"[ban re-check] would hide {_line(ban)}")
+		# Ban id, rule and server only: the reason stays in the stats channel report, not in the logs.
+		logging.info(f"[ban re-check] would hide {ban.ban_id} | {ban.rule} | {ban.guild}")
 	if not flagged :
 		return flagged
 

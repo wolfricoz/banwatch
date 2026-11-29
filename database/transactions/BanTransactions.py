@@ -51,7 +51,8 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	        hidden: bool = False, remove_deleted: bool = False) -> Bans | bool :
 		with self.createsession() as session :
 
-			logging.info(f"Adding ban {uid} in {gid} with reason {reason} by {staff}")
+			# No reason in the log line: log files are copied into join-leaver files (DPIA 5.8, 5.12).
+			logging.info(f"Adding ban {uid} in {gid} by {staff}")
 			if ServerTransactions().exists(gid) is False :
 				return False
 			if self.exists(uid + gid, remove_deleted=remove_deleted) :

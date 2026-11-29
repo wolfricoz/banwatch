@@ -22,6 +22,7 @@ from classes.configdata import ConfigData
 from classes.configer import Configer
 from classes.onboarding import Onboarding
 from classes.queue import queue
+from classes.sentry_privacy import DATA_COLLECTION, scrub_breadcrumb, scrub_event
 from classes.support import leavereport
 from classes.tasks import pending_bans
 from database.current import create_bot_database
@@ -46,18 +47,23 @@ DEV = int(os.getenv("DEV"))
 
 create_bot_database()
 
-# Sentry Integration
+# Sentry Integration (sentry-sdk 3.x). Ban reasons are allegations about identifiable people and must not
+# reach Sentry: see classes/sentry_privacy.py and compliance/04-dpia.md (risk 5.8) before loosening this.
 sentry_sdk.init(
 	dsn=os.getenv("SENTRY_DSN"),
-	# Add data like request headers and IP for users,
-	# see https://docs.sentry.io/platforms/python/data-management/data-collected/ for more info
-	send_default_pii=True,
+	# 3.x collects user info, IPs and unscrubbed local variables by default; DATA_COLLECTION turns that off.
+	data_collection=DATA_COLLECTION,
+	before_send=scrub_event,
+	before_breadcrumb=scrub_breadcrumb,
 	environment="development" if os.getenv('DEBUG') == "TRUE" else "production",
 	release=VERSION,
 	traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.0")),
-	profiles_sample_rate=float(os.getenv("SENTRY_PROFILES_SAMPLE_RATE", "0.0")),
+	profile_session_sample_rate=float(os.getenv("SENTRY_PROFILES_SAMPLE_RATE", "0.0")),
+	profile_lifecycle="trace",
 	integrations=[
-		LoggingIntegration(level=logging.INFO, event_level=logging.ERROR),
+		# WARNING+ as breadcrumbs (the INFO stream names users and quotes ban reasons), ERROR+ as issues;
+		# level=None keeps log records out of Sentry Logs.
+		LoggingIntegration(breadcrumb_level=logging.WARNING, level=None, event_level=logging.ERROR),
 	],
 )
 
