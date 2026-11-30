@@ -15,14 +15,25 @@ class BlacklistedUser(app_commands.CheckFailure) :
 
 
 class AccessControl(metaclass=Singleton) :
-	staff: dict = {
+	"""Staff, developer and premium checks. Lists are read from the database on first use."""
+	# Loaded on first use, not in __init__: command decorators create the singleton when a module is imported,
+	# which must not need the database (tests import modules before any table exists).
+	_staff: dict | None = None
+	_premium: list | None = None
 
-	}
-	premium: list = []
+	# ============================================================
+	@property
+	def staff(self) -> dict :
+		if self._staff is None :
+			self.add_staff_to_dict()
+		return self._staff
 
-	def __init__(self) :
-		self.add_staff_to_dict()
-		self.add_premium_to_dict()
+	# ============================================================
+	@property
+	def premium(self) -> list :
+		if self._premium is None :
+			self.add_premium_to_dict()
+		return self._premium
 
 	# ============================================================
 	def reload(self) :
@@ -31,20 +42,16 @@ class AccessControl(metaclass=Singleton) :
 
 	# ============================================================
 	def add_staff_to_dict(self) :
-		self.staff = {}
-		staff_members = StaffTransactions().get_all()
-		for staff in staff_members :
-			role = staff.role.lower()
-			if role in self.staff :
-				self.staff[role].append(staff.uid)
-				continue
-			self.staff[role] = [staff.uid]
+		staff_by_role = {}
+		for staff in StaffTransactions().get_all() :
+			staff_by_role.setdefault(staff.role.lower(), []).append(staff.uid)
+		self._staff = staff_by_role
 		logging.info("Staff information has been reloaded:")
-		logging.info(self.staff)
+		logging.info(self._staff)
 
 	# ============================================================
 	def add_premium_to_dict(self) :
-		self.premium = ServerTransactions().get_premium_ids()
+		self._premium = ServerTransactions().get_premium_ids()
 
 	# ============================================================
 	def reload_premium(self) :
