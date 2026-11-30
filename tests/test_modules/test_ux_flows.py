@@ -210,6 +210,22 @@ class LookupTests(Quiet) :
 		self.assertEqual(view.bans, [other])
 
 
+class AppealVisibilityTests(Quiet) :
+	def visibility(self, hidden=False, approved=True, server_hidden=False) :
+		from classes.appeal import ban_visibility
+		ban = MagicMock(hidden=hidden, approved=approved)
+		ban.guild.hidden = server_hidden
+		return ban_visibility(ban)
+
+	def test_hidden_ban_is_flagged(self) :
+		self.assertIn("Hidden", self.visibility(hidden=True, approved=False))
+		self.assertIn("Hidden", self.visibility(server_hidden=True))
+
+	def test_shared_and_pending_bans(self) :
+		self.assertIn("Shared", self.visibility())
+		self.assertIn("Not shared yet", self.visibility(approved=False))
+
+
 class HelpPagerTests(Quiet) :
 	async def test_pager_names_the_command_range(self) :
 		with patch("view.v2.HelpLayout.ServerTransactions"), patch.dict(os.environ, {"GUILD" : "1"}) :

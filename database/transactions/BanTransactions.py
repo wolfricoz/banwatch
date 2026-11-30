@@ -131,6 +131,17 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				     Servers.active.is_(True))).all()
 
 	# ============================================================
+	def get_appealable(self, user_id) :
+		"""The bans a user can appeal: every live ban in a server Banwatch is still in, hidden or not.
+		Hiding and approval only decide whether other servers see the ban; the user is banned either way."""
+		with self.createsession() as session :
+			return session.query(Bans).options(joinedload(Bans.guild)).join(Servers).filter(
+				and_(Bans.uid == user_id,
+				     Bans.deleted_at.is_(None),
+				     Servers.deleted_at.is_(None),
+				     Servers.active.is_(True))).all()
+
+	# ============================================================
 	def count_all_user(self, user_id, override=False) :
 		with self.createsession() as session :
 			if override :

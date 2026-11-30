@@ -185,6 +185,22 @@ class TestBanDatabaseOperations(unittest.TestCase):
         self.assertEqual(len(self.ban_controller.get_all_user(self.user_id, override=True)), 1)
 
     # ============================================================
+    # get_appealable: hidden and unreviewed bans can still be appealed, deleted ones can't
+    def test_get_appealable_includes_hidden_bans(self):
+        shared, hidden, pending, hidden_server, deleted = (ServerFactory().create() for _ in range(5))
+        self.ban_controller.add(self.user_id, shared.id, "r", "s", approved=True)
+        self.ban_controller.add(self.user_id, hidden.id, "r", "s", approved=True, hidden=True)
+        self.ban_controller.add(self.user_id, pending.id, "r", "s", approved=False, hidden=True)
+        self.ban_controller.add(self.user_id, hidden_server.id, "r", "s", approved=True)
+        ServerTransactions().update(hidden_server.id, hidden=True)
+        gone = self.ban_controller.add(self.user_id, deleted.id, "r", "s", approved=True)
+        self.ban_controller.delete_soft(gone.ban_id)
+        gids = {ban.gid for ban in self.ban_controller.get_appealable(self.user_id)}
+        self.assertEqual(gids, {shared.id, hidden.id, pending.id, hidden_server.id})
+        # /lookup still only sees the shared one
+        self.assertEqual(len(self.ban_controller.get_all_user(self.user_id)), 1)
+
+    # ============================================================
     def test_hidden_ban_survives_approval_and_readd(self):
         guild = ServerFactory().create()
         ban = self.ban_controller.add(self.user_id, guild.id, "r", "s", approved=True)

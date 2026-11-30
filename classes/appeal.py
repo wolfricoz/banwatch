@@ -31,6 +31,18 @@ def build_notice(guild_name: str, appeals_allowed: bool, invite: str | None) -> 
 
 
 # ============================================================
+def ban_visibility(ban) -> str :
+	"""What other servers can see of the appealed ban; shown to the moderators on the appeal embed."""
+	if ban.hidden :
+		return "🙈 **Hidden**: other servers can't see this ban."
+	if getattr(ban.guild, "hidden", False) :
+		return "🙈 **Hidden**: this server's bans are hidden from other servers."
+	if not ban.approved :
+		return "⏳ **Not shared yet**: this ban is waiting for review by the Banwatch staff."
+	return "👁️ **Shared**: other servers can see this ban."
+
+
+# ============================================================
 async def inform_user(guild: discord.Guild, user: discord.User):
 	appeal_status = ConfigData().get_key_or_none(guild.id, "allow_appeals")
 	supguild = int(os.getenv('GUILD'))

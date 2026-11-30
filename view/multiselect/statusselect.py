@@ -32,7 +32,8 @@ class StatusSelect(discord.ui.Select) :
 	async def callback(self, interaction: discord.Interaction) :
 		selected_value = self.values[0]
 		AppealsDbTransactions().change_status(self.ban_id, selected_value)
-		ban = BanTransactions().get(self.ban_id)
+		# override: appeals can be on hidden bans, which the default get() leaves out.
+		ban = BanTransactions().get(self.ban_id, override=True)
 		await send_response(interaction, f"Appeal status for {self.ban_id} updated to `{selected_value}`")
 
 		try:
