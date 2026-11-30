@@ -8,7 +8,7 @@ nav_order: 20
 
 Last updated: 29-11-2026
 
-These terms apply to every Discord server that adds Banwatch after they were published. By using Banwatch, your server, and the people who run it, agree to them. Banwatch is run by Stryker Development (sole proprietorship, Netherlands); questions go to **rico@strykerdevelopment.com**.
+These terms apply to every Discord server that uses Banwatch. By using Banwatch, your server, and the people who run it, agree to them. Servers that already used Banwatch before these terms were published are told about them by an announcement; continuing to use Banwatch after that announcement means agreeing to them. Banwatch is run by Stryker Development (sole proprietorship, Netherlands); questions go to **rico@strykerdevelopment.com**.
 
 ## 1. What Banwatch is for
 

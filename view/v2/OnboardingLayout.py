@@ -86,7 +86,7 @@ Please select one of the setup methods below to begin.
 	links = discord.ui.ActionRow()
 	links.add_item(discord.ui.Button(label="Dashboard Setup", style=discord.ButtonStyle.link, url=os.getenv("DASHBOARD_URL")))
 	links.add_item(discord.ui.Button(label="Documentation", style=discord.ButtonStyle.link, url="https://wolfricoz.github.io/banwatch/"))
-	# Accepted by use, for servers joining from now on (compliance/04-dpia.md, action 14).
+	# Accepted by use; existing servers are told by announcement (compliance/04-dpia.md, action 14).
 	links.add_item(discord.ui.Button(label="Terms of Service", style=discord.ButtonStyle.link, url=TERMS_OF_SERVICE))
 	if support_server is not None:
 		links.add_item(discord.ui.Button(label="Support Server", style=discord.ButtonStyle.link, url=support_server.invite))
