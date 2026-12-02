@@ -9,7 +9,6 @@ import discord
 import sentry_sdk
 from sentry_sdk.integrations.logging import LoggingIntegration
 from discord.ext import commands
-from discord_py_utilities.messages import send_message
 # IMPORT LOAD_DOTENV FUNCTION FROM DOTENV MODULE.
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -20,6 +19,7 @@ from classes.bans import Bans
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
 from classes.configer import Configer
+from classes.devroom import notify_audit, notify_dev
 from classes.onboarding import Onboarding
 from classes.queue import queue
 from classes.sentry_privacy import DATA_COLLECTION, scrub_breadcrumb, scrub_event
@@ -109,6 +109,8 @@ bot.BANCHANNEL = int(os.getenv('BANS'))
 bot.DENIALCHANNEL = int(os.getenv('DENIED'))
 bot.APPROVALCHANNEL = int(os.getenv('APPROVED'))
 bot.DEV = DEV
+# Staff-only channel for notices that name users, servers or owners (classes/devroom.py).
+bot.AUDIT = int(os.getenv("AUDIT") or 0)
 bot.STATSCHANNEL = int(os.getenv('STATS_CHANNEL','1561375724965728408'))
 
 # The guild list holds server and owner names, so it goes to a debug file instead of the logs.
@@ -121,7 +123,6 @@ GUILD_LIST_FILE = os.path.join("debug", "guilds.txt")
 @bot.event
 async def on_ready() :
 	logging.info("Bot is starting")
-	devroom = bot.get_channel(DEV)
 	# CREATES A COUNTER TO KEEP TRACK OF HOW MANY GUILDS / SERVERS THE BOT IS CONNECTED TO.
 	guild_count = 0
 	guilds = []
@@ -134,7 +135,7 @@ async def on_ready() :
 		# add invites
 		# logging.info THE SERVER'S ID AND NAME.
 		guilds.append(f"- {guild.id} (name: {guild.name}, owner: {guild.owner}({guild.owner.id}))")
-		if await blacklist_check(guild, devroom) :
+		if await blacklist_check(guild, bot) :
 			continue
 		# The support guild keeps its guild-only commands (/dev).
 		if guild.id != bot.SUPPORTGUILD :
@@ -150,7 +151,7 @@ async def on_ready() :
 		logging.info(f"Bot is in {guild_count} guilds, guild list written to {GUILD_LIST_FILE}")
 	except OSError as e :
 		logging.warning(f"Bot is in {guild_count} guilds, failed to write the guild list to {GUILD_LIST_FILE}: {e}")
-	queue().add(send_message(devroom, f"Banwatch is in {guild_count} guilds. Version {VERSION}"), priority=2)
+	queue().add(notify_dev(bot, f"Banwatch is in {guild_count} guilds. Version {VERSION}"), priority=2)
 	# Adding views
 	try :
 		bot.add_view(ServerInfo())
@@ -177,12 +178,11 @@ async def on_ready() :
 async def on_guild_join(guild: discord.Guild) -> None :
 	"""When the bot it creates a Config and sends a DM to the owner with instructions."""
 	# adds user to database
-	log = bot.get_channel(DEV)
 	membercount = len([m for m in guild.members if not m.bot])
 	logging.info(
 		f"Server Info: {guild}({guild.id}) has {membercount} members, it's owner is {guild.owner}({guild.owner.id}) and it was created at {guild.created_at}. This server has {len(guild.channels)} channels and {len(guild.roles)} roles.")
 
-	if await blacklist_check(guild, log) :
+	if await blacklist_check(guild, bot) :
 		return
 	# if membercount < 25 and guild.id != bot.SUPPORTGUILD:
 	#     await guild.owner.send(
@@ -195,11 +195,12 @@ async def on_guild_join(guild: discord.Guild) -> None :
 	#     await guild.leave()
 	#     return
 	await Onboarding().join_message(guild)
-	await log.send(f"Ban watch is now in {len(bot.guilds)}! It just joined:"
-	               f"\nGuild: `{guild}({guild.id})`"
-	               f"\nOwner: `{guild.owner}({guild.owner.id})`"
-	               f"\nMember count: {membercount}"
-	               f"\n\nWelcome to the Banwatch collective!")
+	# #status is public, so it gets the count only. Server and owner details go to the staff-only AUDIT channel.
+	await notify_dev(bot, f"Ban watch is now in {len(bot.guilds)} servers! Welcome to the Banwatch collective!")
+	await notify_audit(bot, f"Ban watch is now in {len(bot.guilds)}! It just joined:"
+	                        f"\nGuild: `{guild}({guild.id})`"
+	                        f"\nOwner: `{guild.owner}({guild.owner.id})`"
+	                        f"\nMember count: {membercount}")
 	# Updates ban list
 	logging.info(f"{guild} joined, refreshing ban list")
 	ServerTransactions().add(guild.id, guild.owner.name, guild.name, len(guild.members), "")
@@ -213,8 +214,8 @@ async def on_guild_join(guild: discord.Guild) -> None :
 # ============================================================
 @bot.event
 async def on_guild_remove(guild) :
-	log = bot.get_channel(DEV)
-	await log.send(f"left `{guild}({guild.id})` :(. Ban watch is now in {len(bot.guilds)}")
+	await notify_dev(bot, f"Ban watch left a server :(. It is now in {len(bot.guilds)} servers.")
+	await notify_audit(bot, f"left `{guild}({guild.id})` :(. Ban watch is now in {len(bot.guilds)}")
 	logging.info(f"{guild} left, refreshing ban list")
 	ServerTransactions().update(guild.id, active=False)
 	# Saves the join-leaver file (waiting for the log buffer to flush) and posts the leave summary to the ban
