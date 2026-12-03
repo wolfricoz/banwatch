@@ -27,7 +27,7 @@ def alert_channel_overwrites(guild: discord.Guild, staff_roles) -> dict :
 
 class RolesSelect(discord.ui.RoleSelect):
 
-    def __init__(self, placeholder="Select the staff roles that should see Banwatch alerts", min_values=1, max_values=10):
+    def __init__(self, placeholder="Select the staff roles that should see BanWatch alerts", min_values=1, max_values=10):
         super().__init__(
             placeholder=placeholder,
             min_values=min_values,

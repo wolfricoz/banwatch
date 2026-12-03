@@ -1,4 +1,4 @@
-"""Posts a summary to the ban approval channel whenever Banwatch is removed from a server.
+"""Posts a summary to the ban approval channel whenever BanWatch is removed from a server.
 
 main.on_guild_remove starts send() as a task. It runs quickleaves.capture() first, so a join-leaver's summary also
 carries the commands and network lookups from its saved file, with the file attached. capture() waits for the log
@@ -18,7 +18,7 @@ from classes.support import quickleaves
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StatsTransactions import StatsTransactions
 
-# A servers row this much older than the bot's join date means the server had removed Banwatch before.
+# A servers row this much older than the bot's join date means the server had removed BanWatch before.
 REJOIN_MARGIN = timedelta(hours=1)
 
 
@@ -67,8 +67,8 @@ def _gather(guild, left_at: datetime) -> LeaveInfo :
 # ============================================================
 def build_embed(guild, info: LeaveInfo, bot_count: int) -> discord.Embed :
 	embed = discord.Embed(title=f"Left {guild.name}", color=discord.Color.red(),
-	                      description=f"Banwatch was removed from `{guild.name}` ({guild.id}). "
-	                                  f"Ban watch is now in {bot_count} servers.")
+	                      description=f"BanWatch was removed from `{guild.name}` ({guild.id}). "
+	                                  f"BanWatch is now in {bot_count} servers.")
 	owner = f"{guild.owner}({guild.owner_id})" if guild.owner else str(guild.owner_id)
 	embed.add_field(name="Owner", value=f"`{owner}`", inline=False)
 	embed.add_field(name="Members", value=guild.member_count if guild.member_count is not None else "unknown")

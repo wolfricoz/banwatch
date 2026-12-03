@@ -8,7 +8,7 @@ nav_order: 7
 
 Warnings let you keep track of members who break the rules without jumping
 straight to a ban. You can review a member's history at any time, and — if you
-want — let Banwatch act automatically once someone racks up too many.
+want — let BanWatch act automatically once someone racks up too many.
 
 ## Giving a warning
 
@@ -31,7 +31,7 @@ apply (for example if they were added by mistake).
 
 ## Automatic punishments
 
-You can tell Banwatch to take action on its own once a member reaches a certain
+You can tell BanWatch to take action on its own once a member reaches a certain
 number of warnings. Set it up with:
 
 ```

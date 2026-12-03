@@ -494,7 +494,7 @@ class RunIntegration(unittest.IsolatedAsyncioTestCase) :
 	async def test_staff_is_review(self) :
 		checker = await self._run("raiding the server today please", staff=True)
 		self.assertEqual(checker.status, REVIEW)
-		self.assertEqual(checker.reason, "Banwatch Staff Member")
+		self.assertEqual(checker.reason, "BanWatch Staff Member")
 
 	# ============================================================
 	async def test_short_reason_is_short(self) :

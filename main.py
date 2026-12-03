@@ -150,7 +150,7 @@ async def on_ready() :
 		logging.info(f"Bot is in {guild_count} guilds, guild list written to {GUILD_LIST_FILE}")
 	except OSError as e :
 		logging.warning(f"Bot is in {guild_count} guilds, failed to write the guild list to {GUILD_LIST_FILE}: {e}")
-	queue().add(send_message(devroom, f"Banwatch is in {guild_count} guilds. Version {VERSION}"), priority=2)
+	queue().add(send_message(devroom, f"BanWatch is in {guild_count} guilds. Version {VERSION}"), priority=2)
 	# Adding views
 	try :
 		bot.add_view(ServerInfo())
@@ -186,8 +186,8 @@ async def on_guild_join(guild: discord.Guild) -> None :
 		return
 	# if membercount < 25 and guild.id != bot.SUPPORTGUILD:
 	#     await guild.owner.send(
-	#         "[SECURITY ALERT] Banwatch has left your server due to low member count. Please ensure your server has at least 25 members to use the bot. When you have reached this number, [you can reinvite the bot.](https://discord.com/oauth2/authorize?client_id=1047697525349564436)")
-	#     await log.send(f"Ban watch is now in {len(bot.guilds)}! It just joined:"
+	#         "[SECURITY ALERT] BanWatch has left your server due to low member count. Please ensure your server has at least 25 members to use the bot. When you have reached this number, [you can reinvite the bot.](https://discord.com/oauth2/authorize?client_id=1047697525349564436)")
+	#     await log.send(f"BanWatch is now in {len(bot.guilds)}! It just joined:"
 	#                    f"\nGuild: {guild}({guild.id})"
 	#                    f"\nOwner: {guild.owner}({guild.owner.id})"
 	#                    f"\nMember count: {membercount}"
@@ -195,11 +195,11 @@ async def on_guild_join(guild: discord.Guild) -> None :
 	#     await guild.leave()
 	#     return
 	await Onboarding().join_message(guild)
-	await log.send(f"Ban watch is now in {len(bot.guilds)}! It just joined:"
+	await log.send(f"BanWatch is now in {len(bot.guilds)}! It just joined:"
 	               f"\nGuild: `{guild}({guild.id})`"
 	               f"\nOwner: `{guild.owner}({guild.owner.id})`"
 	               f"\nMember count: {membercount}"
-	               f"\n\nWelcome to the Banwatch collective!")
+	               f"\n\nWelcome to the BanWatch collective!")
 	# Updates ban list
 	logging.info(f"{guild} joined, refreshing ban list")
 	ServerTransactions().add(guild.id, guild.owner.name, guild.name, len(guild.members), "")
@@ -214,7 +214,7 @@ async def on_guild_join(guild: discord.Guild) -> None :
 @bot.event
 async def on_guild_remove(guild) :
 	log = bot.get_channel(DEV)
-	await log.send(f"left `{guild}({guild.id})` :(. Ban watch is now in {len(bot.guilds)}")
+	await log.send(f"left `{guild}({guild.id})` :(. BanWatch is now in {len(bot.guilds)}")
 	logging.info(f"{guild} left, refreshing ban list")
 	ServerTransactions().update(guild.id, active=False)
 	# Saves the join-leaver file (waiting for the log buffer to flush) and posts the leave summary to the ban

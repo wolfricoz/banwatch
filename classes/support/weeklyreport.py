@@ -1,6 +1,6 @@
 """The weekly developer stats report, posted to the stats channel (STATS_CHANNEL env) on Sundays by modules.tasks.
 
-Everything here comes from data Banwatch already keeps: the database (database.transactions.StatsTransactions),
+Everything here comes from data BanWatch already keeps: the database (database.transactions.StatsTransactions),
 the log files (classes.support.logreader) and the join-leaver files (classes.support.quickleaves). collect()
 gathers it, build_embeds() only formats it so it can be tested without a bot, and send() posts it.
 """
@@ -197,12 +197,12 @@ def build_embeds(report: WeeklyReport) -> list[discord.Embed] :
 	health = discord.Embed(title="🛠️ Servers & health", color=discord.Color.dark_grey())
 	drift = s["active"] - report.guilds_connected
 	_field(health, "Servers", [
-		f"Joined: **{logs.joins:,}** · Left: **{logs.leaves:,}** · New to Banwatch: **{s['new']:,}**",
+		f"Joined: **{logs.joins:,}** · Left: **{logs.leaves:,}** · New to BanWatch: **{s['new']:,}**",
 		f"Active: **{s['active']:,}** ({s['members']:,} members, {s['hidden']:,} hidden)",
 		f"Connected guilds: **{report.guilds_connected:,}**" + (f" ⚠️ {drift:+} vs the database" if drift else ""),
 		_row("Premium expiring in 7 days", s["premium_expiring"]),
 	])
-	quick = [f"**{len(report.quick_leaves)}** server(s) removed Banwatch within {quickleaves.QUICK_LEAVE_DAYS} days "
+	quick = [f"**{len(report.quick_leaves)}** server(s) removed BanWatch within {quickleaves.QUICK_LEAVE_DAYS} days "
 	         f"after using it · files in `{quickleaves.QUICK_LEAVE_DIR}`"]
 	for item in report.quick_leaves[:5] :
 		flags = []

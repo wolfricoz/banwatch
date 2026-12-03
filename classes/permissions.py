@@ -4,7 +4,7 @@ from discord_py_utilities.permissions import check_missing_channel_permissions, 
 from classes.permissions_notice import PERMISSION_INFO, bot_role_name, humanize_permission
 from classes.replies import reply
 
-# Server-wide permissions Banwatch can't do its core job without.
+# Server-wide permissions BanWatch can't do its core job without.
 REQUIRED_GUILD_PERMS = ["ban_members", "view_audit_log"]
 # Server-wide permissions that only individual features need.
 OPTIONAL_GUILD_PERMS = ["kick_members", "manage_messages", "manage_guild", "create_instant_invite"]
@@ -66,11 +66,11 @@ class PermissionsCheck() :
 		optional_broken = bool(missing_optional) or any(req or opt for _, _, req, opt in channel_results)
 
 		if required_broken :
-			colour, summary = discord.Colour.red(), "❌ Banwatch is missing permissions it needs to work."
+			colour, summary = discord.Colour.red(), "❌ BanWatch is missing permissions it needs to work."
 		elif optional_broken :
-			colour, summary = discord.Colour.orange(), "⚠️ Banwatch works, but some features are missing permissions."
+			colour, summary = discord.Colour.orange(), "⚠️ BanWatch works, but some features are missing permissions."
 		else :
-			colour, summary = discord.Colour.green(), "✅ Banwatch has everything it needs."
+			colour, summary = discord.Colour.green(), "✅ BanWatch has everything it needs."
 
 		embed = discord.Embed(title="Permissions check", colour=colour, description=summary)
 		embed.add_field(name="Required (server-wide)", value=cls._lines(REQUIRED_GUILD_PERMS, missing_required),

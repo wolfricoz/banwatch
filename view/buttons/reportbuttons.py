@@ -11,7 +11,7 @@ from view.modals.inputmodal import send_modal
 
 
 class ReportButtons(SecureView) :
-	"""Two way communication between the reporting user and the banwatch staff.
+	"""Two way communication between the reporting user and the BanWatch staff.
 
 	The report itself is posted in the staff channel, staff respond with the button which DMs the
 	reporter. That DM carries the same view, allowing the reporter to respond back to the staff
@@ -37,7 +37,7 @@ class ReportButtons(SecureView) :
 			return await send_response(interaction, "The user of this report could not be found.", ephemeral=True)
 		if not await self.check_perms(interaction) :
 			return
-		target = "the banwatch staff" if self.dmChannel else self.user.name
+		target = "the BanWatch staff" if self.dmChannel else self.user.name
 		message = await send_modal(interaction, f"Your response has been delivered to {target}.",
 		                           "What's your message?", 2000, ephemeral=False)
 		if not message :
@@ -46,7 +46,7 @@ class ReportButtons(SecureView) :
 
 	# ============================================================
 	async def check_perms(self, interaction: discord.Interaction) -> bool :
-		"""In DMs only the reporter may respond, in the staff channel only banwatch staff."""
+		"""In DMs only the reporter may respond, in the staff channel only BanWatch staff."""
 		if self.dmChannel :
 			if interaction.user.id != self.user.id :
 				await send_response(interaction, "You can only respond to your own report.", ephemeral=True)
@@ -66,7 +66,7 @@ class ReportButtons(SecureView) :
 			staff_channel = self.bot.get_channel(int(os.getenv("BANS")))
 			if staff_channel is None :
 				return await send_message(interaction.channel,
-				                          "Unable to deliver your response, please contact the banwatch staff directly.")
+				                          "Unable to deliver your response, please contact the BanWatch staff directly.")
 			await send_message(staff_channel, " ", embed=embed, view=ReportButtons())
 			return
 		try :
@@ -81,7 +81,7 @@ class ReportButtons(SecureView) :
 		"""Staff stay anonymous towards the reporter, the reporter does not towards staff."""
 		if self.dmChannel :
 			return f"Response from {interaction.user.name} for report: {self.ban_id}"
-		return f"Response from the banwatch staff for report: {self.ban_id}"
+		return f"Response from the BanWatch staff for report: {self.ban_id}"
 
 	# ============================================================
 	async def load_data(self, interaction: discord.Interaction) -> bool :

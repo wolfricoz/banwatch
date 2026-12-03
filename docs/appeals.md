@@ -15,7 +15,7 @@ Users get one appeal to a server by doing the command `/appeal create`, after th
 
 Once that decision is made, they can not appeal again unless they are banned again with /reban, or you accept their appeal. 
 
-If a user is abusing the appeals system, please open a ticket in the support server; abuse of this system will result in blacklisting from Banwatch.
+If a user is abusing the appeals system, please open a ticket in the support server; abuse of this system will result in blacklisting from BanWatch.
 
 ## For servers: turning appeals on or off
 
@@ -38,7 +38,7 @@ When appeals are off, banned users simply can't submit one to your server.
 
 ## What your staff sees
 
-When an appeal comes in, Banwatch posts it for your team with the user's message
+When an appeal comes in, BanWatch posts it for your team with the user's message
 and the two decision buttons. An appeal has one of three statuses:
 
 | Status | Meaning |
@@ -53,4 +53,4 @@ with `/reban` or you later accept the appeal.
 ## Handling abuse
 
 If someone abuses the appeals system, open a ticket in the support server. Abuse
-of this system can result in blacklisting from Banwatch.
+of this system can result in blacklisting from BanWatch.

@@ -8,7 +8,7 @@ Version: 3.2
 
 # Ban Guidelines
 
-Banwatch is a tool to help you make informed decisions, not a tool to force others to ban users. To ensure a fair and safe environment, we have established the following guidelines and code of conduct.
+BanWatch is a tool to help you make informed decisions, not a tool to force others to ban users. To ensure a fair and safe environment, we have established the following guidelines and code of conduct.
 
 ## Code of Conduct
 
@@ -34,5 +34,5 @@ We reserve the right to request proof for a ban if we suspect the reason is fals
 3.  **Language must be professional.**
     Ban reasons should be clear, concise, and unbiased. Profanity, insults, and slurs are not permitted and will be removed.
 
-The Banwatch team reserves the right to revoke a server's broadcasting ability if these guidelines are repeatedly disregarded after a warning.
+The BanWatch team reserves the right to revoke a server's broadcasting ability if these guidelines are repeatedly disregarded after a warning.
 

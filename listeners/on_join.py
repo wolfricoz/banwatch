@@ -29,12 +29,12 @@ class Events(commands.Cog):
         # optional=True: only banned joins need the channel, and we report the missing channel ourselves below.
         channel = await ConfigData().get_channel(member.guild, optional=True)
         if channel is None:
-            # await send_message(member.guild.owner, 'No mod channel set, please set one to receive banwatch notifications', error_mode='ignore')
+            # await send_message(member.guild.owner, 'No mod channel set, please set one to receive BanWatch notifications', error_mode='ignore')
             logging.warning(f"{member.guild.name} ({member.guild.id}) has no mod channel set; cannot notify of banned join")
             channel = find_first_accessible_text_channel(member.guild)
             if channel is None:
                 return
-            await send_message(channel, f"No mod channel set for {member.guild.name}, unable to send banwatch notifications in this server. Please resolve this with `/config change`.",
+            await send_message(channel, f"No mod channel set for {member.guild.name}, unable to send BanWatch notifications in this server. Please resolve this with `/config change`.",
 															 error_mode="ignore")
             return
         if len(channel.members) > 50:

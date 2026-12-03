@@ -5,7 +5,7 @@ turns that failure into a clear, actionable message for the people who can actua
 fix it (server owner / staff): what is missing, why it matters, and the exact steps to
 resolve it. Notices are rate-limited per problem so we never spam a server.
 
-Ported from the ageverifier bot's PermissionNotice; adapted for Banwatch's config
+Ported from the ageverifier bot's PermissionNotice; adapted for BanWatch's config
 (modchannel key), permission set (ban_members-centric) and docs.
 """
 import logging
@@ -54,11 +54,11 @@ def bot_role_name(guild: discord.Guild) -> str :
 	"""The name admins will see for the bot's role in Server Settings → Roles.
 
 	The bot's own integration role is what the invite created; it is often renamed or named after
-	the application, so a hardcoded "Banwatch" can send admins looking for a role that doesn't exist.
+	the application, so a hardcoded "BanWatch" can send admins looking for a role that doesn't exist.
 	"""
 	role = guild.self_role or (guild.me.top_role if guild.me else None)
 	if role is None or role.is_default() :
-		return guild.me.display_name if guild.me else "Banwatch"
+		return guild.me.display_name if guild.me else "BanWatch"
 	return role.name
 
 
@@ -98,7 +98,7 @@ class PermissionNotice :
 			location = f"channel **#{channel.name}** in **{guild.name}**"
 
 		embed = discord.Embed(
-			title="⚠️ Banwatch is missing permissions",
+			title="⚠️ BanWatch is missing permissions",
 			colour=discord.Colour.orange(),
 		)
 		# set_author puts the server name + icon at the very top of the embed as a second signal.
@@ -143,7 +143,7 @@ class PermissionNotice :
 		embed.add_field(
 			name="📖 Guides",
 			value=(
-				f"• [Banwatch permissions guide]({BANWATCH_PERMISSIONS_DOCS})\n"
+				f"• [BanWatch permissions guide]({BANWATCH_PERMISSIONS_DOCS})\n"
 				f"• [Discord: setting up permissions]({DISCORD_PERMISSIONS_DOCS})"
 			),
 			inline=False,
@@ -165,7 +165,7 @@ class PermissionNotice :
 		"""A view with link buttons to the docs. Link buttons render even when the target is
 		missing embed_links, so the guides stay reachable in the worst case."""
 		view = discord.ui.View()
-		view.add_item(discord.ui.Button(label="Banwatch: Permissions", style=discord.ButtonStyle.link,
+		view.add_item(discord.ui.Button(label="BanWatch: Permissions", style=discord.ButtonStyle.link,
 		                                url=BANWATCH_PERMISSIONS_DOCS))
 		view.add_item(discord.ui.Button(label="Discord: Permissions Help", style=discord.ButtonStyle.link,
 		                                url=DISCORD_PERMISSIONS_DOCS))
@@ -219,7 +219,7 @@ class PermissionNotice :
 				location_text = guild.name
 			perms_text = ', '.join(humanize_permission(p) for p in missing)
 			fallback = (
-				f"⚠️ **Banwatch is missing permissions in {location_text}**\n"
+				f"⚠️ **BanWatch is missing permissions in {location_text}**\n"
 				f"Missing: {perms_text}"
 				+ (f" — needed so I can {purpose}" if purpose else "") + "\n"
 				f"How to fix: enable these for the **{bot_role_name(guild)}** role (**Server Settings → Roles**, "

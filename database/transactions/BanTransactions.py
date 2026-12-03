@@ -25,7 +25,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			data = {
 				"guild"    : ban.guild.name,
 				"reason"   : ban.reason,
-				"date"     : ban.created_at.strftime("%m/%d/%Y") if ban.message is not None else 'Pre-Banwatch',
+				"date"     : ban.created_at.strftime("%m/%d/%Y") if ban.message is not None else 'Pre-BanWatch',
 				"verified" : "yes" if ban.verified else 'No'
 			}
 			if str(ban.uid) not in self.local_cache :
@@ -132,7 +132,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 	# ============================================================
 	def get_appealable(self, user_id) :
-		"""The bans a user can appeal: every live ban in a server Banwatch is still in, hidden or not.
+		"""The bans a user can appeal: every live ban in a server BanWatch is still in, hidden or not.
 		Hiding and approval only decide whether other servers see the ban; the user is banned either way."""
 		with self.createsession() as session :
 			return session.query(Bans).options(joinedload(Bans.guild)).join(Servers).filter(
