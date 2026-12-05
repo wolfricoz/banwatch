@@ -111,6 +111,13 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 			self.assertTrue(await retention.remove_ban(MagicMock(), 1 + GUILD, retention.EXPIRED, "2 years"))
 		self.assertIsNone(notify.await_args.args[-1])
 
+	async def test_an_expired_minor_record_shows_no_type_or_period(self) :
+		with patch("classes.bans.Bans.revoke_bans", new=AsyncMock()) as revoke, 				patch.object(retention.staffcopies, "delete_copies", new=AsyncMock()) :
+			removal = await retention.remove_ban(MagicMock(), 1 + GUILD, retention.EXPIRED, "2 years", "minor (age ban)",
+			                                     notify=False)
+		self.assertEqual((removal.ban_type, removal.period, removal.expired_on), (None, None, None))
+		self.assertNotIn("2 years", revoke.await_args.args[-1])
+
 	async def test_the_generic_notice_names_no_reason(self) :
 		channel = MagicMock(send=AsyncMock())
 		bot = MagicMock()
@@ -118,7 +125,7 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 			config.return_value.get_channel = AsyncMock(return_value=channel)
 			await retention._notify_origin(bot, GUILD, 7, 8, None)
 		text = channel.send.await_args.args[0]
-		self.assertIn("was removed from Banwatch. Other servers", text)
+		self.assertIn("was removed from BanWatch. Other servers", text)
 		self.assertNotIn("18", text)
 
 

@@ -59,8 +59,32 @@ class Lifetimes(unittest.TestCase) :
 		self.assertEqual([e.ban_id for e in retention.expiring_soon(rows, NOW)], [1])
 
 	def test_the_notice_states_the_reason(self) :
-		self.assertEqual(retention.reason_text("expired", "3 years"), "it passed Banwatch's retention period (3 years)")
+		self.assertEqual(retention.reason_text("expired", "90 days", "hidden"),
+		                 "it passed BanWatch's retention period for hidden bans (90 days)")
+		self.assertEqual(retention.reason_text("expired", "3 years", "regular"),
+		                 "it passed BanWatch's retention period for shared bans (3 years)")
 		self.assertEqual(retention.reason_text("minor"), "the user is under 18")
+
+	def test_a_minors_period_is_never_named(self) :
+		# The 2-year period alone would reveal the user's age.
+		for category in ("minor (age ban)", "minor (serious harm)", "minor (serious harm) (renewed)", None) :
+			self.assertEqual(retention.reason_text("expired", "2 years", category), "it passed BanWatch's retention period")
+
+	def test_the_summary_names_every_period(self) :
+		many, one = retention.summary_message(3), retention.summary_message(1)
+		self.assertIn("3 of your server's bans because they passed", many)
+		self.assertIn("1 of your server's bans because it passed", one)
+		for period in ("hidden bans (never shared with other servers) 90 days", "shared bans 3 years",
+		               "BanWatch staff reviewed 5 years") :
+			self.assertIn(period, many)
+
+	def test_the_summary_file_lists_each_ban_and_hides_minors(self) :
+		removals = [retention.Removal(10, 1, GUILD, "hidden ban", "90 days", datetime(2024, 11, 1, tzinfo=timezone.utc)),
+		            retention.Removal(11, 2, GUILD)]
+		file = retention.summary_file(removals, NOW)
+		self.assertEqual(file.filename, "removed-bans-2030-06-01.csv")
+		self.assertEqual(file.fp.read().decode("utf-8").splitlines(),
+		                 ["ban_id,user_id,type,kept_for,expired_on", "10,1,hidden ban,90 days,2024-11-01", "11,2,,,"])
 
 
 class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
@@ -137,13 +161,37 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 
 	async def test_nothing_is_deleted_before_the_confirmation(self) :
 		later = datetime.now(tz=timezone.utc) + timedelta(days=11 * 365)
-		with patch.object(retention, "remove_ban", new=AsyncMock(return_value=True)) as remove :
+		with patch.object(retention, "remove_ban", new=AsyncMock(return_value=retention.Removal(1, 1, GUILD))) as remove, 				patch.object(retention, "notify_removals", new=AsyncMock(return_value=1)) as summary :
 			self.assertEqual(await retention.apply(MagicMock(), later), 0)
 			remove.assert_not_awaited()
 			retention.confirm("operator (1)")
 			self.assertTrue(retention.is_confirmed())
 			self.assertEqual(await retention.apply(MagicMock(), later), 2)
 		self.assertEqual({c.args[1] for c in remove.await_args_list}, {1 + GUILD, 2 + GUILD})
+		# Expiry sends no notice per ban: one summary for the run instead.
+		self.assertTrue(all(c.kwargs["notify"] is False for c in remove.await_args_list))
+		summary.assert_awaited_once()
+		self.assertEqual(len(summary.await_args.args[1]), 2)
+
+	async def test_an_expired_ban_is_removed_without_its_own_notice(self) :
+		with patch("classes.bans.Bans.revoke_bans", new=AsyncMock()) as revoke, 				patch.object(retention.staffcopies, "delete_copies", new=AsyncMock()), 				patch.object(retention, "_notify_origin", new=AsyncMock()) as notify :
+			removal = await retention.remove_ban(MagicMock(), 2 + GUILD, retention.EXPIRED, "3 years", "regular",
+			                                     NOW, notify=False)
+		notify.assert_not_awaited()
+		self.assertEqual((removal.ban_type, removal.period, removal.expired_on), ("shared ban", "3 years", NOW))
+		self.assertIn("for shared bans (3 years)", revoke.await_args.args[-1])
+
+	async def test_each_server_gets_one_message_with_its_file(self) :
+		removals = [retention.Removal(1, 1, GUILD, "hidden ban", "90 days", NOW),
+		            retention.Removal(2, 2, GUILD, "shared ban", "3 years", NOW),
+		            retention.Removal(3, 3, 42)]
+		with patch.object(retention, "notify_origin", new=AsyncMock(return_value=True)) as notify :
+			self.assertEqual(await retention.notify_removals(MagicMock(), removals, NOW), 2)
+		self.assertEqual(notify.await_count, 2)
+		sent = {c.args[1] : c for c in notify.await_args_list}
+		self.assertIn("2 of your server's bans", sent[GUILD].args[2])
+		self.assertIn("1 of your server's bans", sent[42].args[2])
+		self.assertEqual(sent[GUILD].args[3].filename, "removed-bans-2030-06-01.csv")
 
 
 class _Bans :

@@ -10,17 +10,25 @@ Maximum lifetime, counted from created_at (when Banwatch first recorded the ban;
 Soft-deleted bans (the user was unbanned) are not handled here: modules.databasetasks purges them after 30 days.
 
 remove_ban() is the one full removal, used by expiry and by /dev erase_ban: the copies delivered to servers,
-Banwatch's staff copies, the record with its evidence and appeals, a notice to the origin server stating the
+BanWatch's staff copies, the record with its evidence and appeals, a notice to the origin server stating the
 reason, and a suppression row so the sweep does not re-import the ban while it still stands on Discord. For a
-record about a minor the notice gives no reason or period, so it cannot reveal the user's age.
+record about a minor the notice gives no reason, type or period, so it cannot reveal the user's age.
+
+Expiry doesn't notify per ban: apply() collects each run's removals and sends every origin server one message
+with a file listing its removed bans, the type of each and how long that type is kept. The message spells out the
+period for each type, so a server doesn't read "90 days" as the period for every ban.
 
 The daily job deletes nothing until the operator has confirmed the first batch once (/dev retention_confirm);
 CONFIRM_MARKER records that. Before then it only counts.
 """
+import csv
+import io
 import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+
+import discord
 
 from classes import staffcopies
 from classes.configdata import ConfigData
@@ -42,13 +50,23 @@ CONFIRM_MARKER = os.path.join("settings", "retention-confirmed")
 EXPIRED = "expired"
 # Reason codes for /dev erase_ban and expiry, and the reason the origin server is told.
 REASONS = {
-	EXPIRED      : "it passed Banwatch's retention period",
+	EXPIRED      : "it passed BanWatch's retention period",
 	"erasure"    : "the user's erasure request was upheld",
 	"minor"      : "the user is under 18",
 	"inaccurate" : "the record was found to be inaccurate",
 }
 # Reason codes whose reason is never told to the origin server.
 MINOR_CODES = {"minor"}
+# How servers see each Expiry.category. Minors' categories are left out on purpose: their type and period are
+# never shown, because the 2-year period alone would reveal the user's age.
+SERVER_TYPES = {  # category: (one ban, several bans)
+	"hidden"             : ("hidden ban", "hidden bans"),
+	"regular"            : ("shared ban", "shared bans"),
+	"verified"           : ("evidence-reviewed ban", "evidence-reviewed bans"),
+	"verified (renewed)" : ("renewed evidence-reviewed ban", "renewed evidence-reviewed bans"),
+}
+RETENTION_SUMMARY = (f"hidden bans (never shared with other servers) {HIDDEN_DAYS} days, shared bans {REGULAR_YEARS} "
+                     f"years, and bans whose evidence BanWatch staff reviewed {VERIFIED_YEARS} years")
 
 
 @dataclass
@@ -57,6 +75,18 @@ class Expiry :
 	category: str  # "hidden", "minor (age ban)", "minor (serious harm)", "verified", "regular", + " (renewed)"
 	period: str
 	expires_at: datetime
+
+
+@dataclass
+class Removal :
+	"""A removed ban for the origin server's summary. Type, period and date are None when hidden or n/a."""
+	# None for records about a minor (never shown) and for removals other than expiry (they don't apply).
+	ban_id: int
+	user_id: int
+	guild_id: int
+	ban_type: str | None = None
+	period: str | None = None
+	expired_on: datetime | None = None
 
 
 # ============================================================
@@ -130,14 +160,22 @@ def confirm(confirmed_by: str) -> None :
 
 
 # ============================================================
-def reason_text(reason_code: str, period: str | None = None) -> str :
+def reason_text(reason_code: str, period: str | None = None, category: str | None = None) -> str :
+	"""The reason as servers are told it. For expiry, the ban's type and period are named, e.g. "it passed BanWatch's
+	retention period for hidden bans (90 days)", but only for types in SERVER_TYPES: for any other category,
+	minors' included, the period is left out, so it can't reveal anything."""
 	text = REASONS.get(reason_code, reason_code)
-	return f"{text} ({period})" if period and reason_code == EXPIRED else text
+	if reason_code != EXPIRED :
+		return text
+	if category not in SERVER_TYPES or not period :
+		return text
+	return f"{text} for {SERVER_TYPES[category][1]} ({period})"
 
 
 # ============================================================
-async def notify_origin(bot, guild_id: int, message: str) -> bool :
-	"""Posts `message` in the origin server's Banwatch channel. Returns False when it could not be sent."""
+async def notify_origin(bot, guild_id: int, message: str, file: discord.File | None = None) -> bool :
+	"""Posts `message` (and `file`, if given) in the origin server's BanWatch channel. Returns False when it could
+	not be sent."""
 	guild = bot.get_guild(guild_id)
 	if guild is None :
 		return False
@@ -145,7 +183,10 @@ async def notify_origin(bot, guild_id: int, message: str) -> bool :
 		channel = await ConfigData().get_channel(guild)
 		if channel is None :
 			return False
-		await channel.send(message)
+		if file is None :
+			await channel.send(message)
+		else :
+			await channel.send(message, file=file)
 		return True
 	except Exception as e :
 		logging.warning(f"Could not send a notice to {guild_id}: {e}")
@@ -156,24 +197,66 @@ async def notify_origin(bot, guild_id: int, message: str) -> bool :
 async def _notify_origin(bot, guild_id: int, ban_id: int, user_id: int, text: str | None) -> None :
 	"""text None: a generic notice without a reason (records about a minor)."""
 	why = f": {text}" if text else ""
-	await notify_origin(bot, guild_id, f"Ban `{ban_id}` (user `{user_id}`) was removed from Banwatch{why}. Other "
+	await notify_origin(bot, guild_id, f"Ban `{ban_id}` (user `{user_id}`) was removed from BanWatch{why}. Other "
 	                                   f"servers no longer see it. Your own server ban is not affected.")
 
 
 # ============================================================
-async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = None) -> bool :
-	"""Fully removes a ban from Banwatch (see the module docstring). Returns False if the ban does not exist.
+def summary_message(count: int) -> str :
+	"""The message that goes with an origin server's list of expired bans."""
+	bans = "1 of your server's bans because it" if count == 1 else f"{count} of your server's bans because they"
+	return (f"BanWatch removed {bans} passed BanWatch's retention period. Other servers no longer see "
+	        f"{'it' if count == 1 else 'them'}, and your own server bans are not affected.\n"
+	        f"How long BanWatch keeps a ban depends on its type: {RETENTION_SUMMARY}. The attached file lists each "
+	        f"removed ban with its type.")
+
+
+# ============================================================
+def summary_file(removals: list[Removal], day: datetime) -> discord.File :
+	"""A CSV of one server's removed bans. Type, period and date stay empty where they must not be shown."""
+	buffer = io.StringIO()
+	writer = csv.writer(buffer, lineterminator="\n")
+	writer.writerow(["ban_id", "user_id", "type", "kept_for", "expired_on"])
+	for removal in removals :
+		writer.writerow([removal.ban_id, removal.user_id, removal.ban_type or "", removal.period or "",
+		                 f"{removal.expired_on:%Y-%m-%d}" if removal.expired_on else ""])
+	data = io.BytesIO(buffer.getvalue().encode("utf-8"))
+	return discord.File(data, f"removed-bans-{day:%Y-%m-%d}.csv")
+
+
+# ============================================================
+async def notify_removals(bot, removals: list[Removal], day: datetime | None = None) -> int :
+	"""Sends each origin server one message with the list of its removed bans. Returns how many servers were told."""
+	day = day or datetime.now(tz=timezone.utc)
+	by_guild: dict[int, list[Removal]] = {}
+	for removal in removals :
+		by_guild.setdefault(removal.guild_id, []).append(removal)
+	told = 0
+	for guild_id, guild_removals in by_guild.items() :
+		if await notify_origin(bot, guild_id, summary_message(len(guild_removals)), summary_file(guild_removals, day)) :
+			told += 1
+	return told
+
+
+# ============================================================
+async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = None, category: str | None = None,
+                     expires_at: datetime | None = None, notify: bool = True) -> Removal | None :
+	"""Fully removes a ban from BanWatch (see the module docstring). Returns None if the ban does not exist.
+	notify False leaves out the origin server's notice, for a caller that sends a summary instead (apply()).
 	Discord failures are logged and never stop the database removal or the suppression."""
 	from classes.bans import Bans
 	ban = BanTransactions().get(ban_id, override=True)
 	if ban is None :
-		return False
-	text = reason_text(reason_code, period)
-	# Never tell the origin server anything that reveals a user's age (minors policy, DPIA risk 5.6).
-	notice = None if (ban.minor_status or reason_code in MINOR_CODES) else text
-	for step, action in (("delivered copies", lambda : Bans().revoke_bans(bot, ban_id, f"Removed from Banwatch: {text}")),
-	                     ("staff copies", lambda : staffcopies.delete_copies(bot, ban_id, ban.message)),
-	                     ("origin notice", lambda : _notify_origin(bot, ban.gid, ban_id, ban.uid, notice))) :
+		return None
+	# Never tell any server anything that reveals a user's age (minors policy, DPIA risk 5.6).
+	is_minor = bool(ban.minor_status) or reason_code in MINOR_CODES
+	text = reason_text(reason_code, None if is_minor else period, None if is_minor else category)
+	notice = None if is_minor else text
+	steps = [("delivered copies", lambda : Bans().revoke_bans(bot, ban_id, f"Removed from BanWatch: {text}")),
+	         ("staff copies", lambda : staffcopies.delete_copies(bot, ban_id, ban.message))]
+	if notify :
+		steps.append(("origin notice", lambda : _notify_origin(bot, ban.gid, ban_id, ban.uid, notice)))
+	for step, action in steps :
 		try :
 			await action()
 		except Exception as e :
@@ -181,21 +264,28 @@ async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = No
 	SuppressionTransactions().add(ban_id, ban.gid, reason_code)
 	BanTransactions().drop_from_cache(ban)
 	BanTransactions().delete_permanent(ban_id)
-	logging.info(f"Removed ban {ban_id} from Banwatch ({reason_code})")
-	return True
+	logging.info(f"Removed ban {ban_id} from BanWatch ({reason_code})")
+	if is_minor or reason_code != EXPIRED or category not in SERVER_TYPES :
+		return Removal(ban_id, ban.uid, ban.gid)
+	return Removal(ban_id, ban.uid, ban.gid, SERVER_TYPES[category][0], period, expires_at)
 
 
 # ============================================================
 async def apply(bot, now: datetime | None = None) -> int :
-	"""The daily job: removes up to MAX_PER_RUN expired bans, oldest first. Before the one-time confirmation it
-	only logs how many are waiting. Returns how many were removed."""
+	"""The daily job: removes up to MAX_PER_RUN expired bans, oldest first, then sends each origin server one
+	message listing its removed bans. Before the one-time confirmation it only logs how many are waiting.
+	Returns how many were removed."""
 	expired = find_expired(BanTransactions().get_retention_rows(), now)
 	if not is_confirmed() :
 		logging.info(f"Retention: {len(expired)} expired bans await the one-time confirmation (/dev retention_confirm).")
 		return 0
-	removed = 0
+	removals = []
 	for expiry in expired[:MAX_PER_RUN] :
-		if await remove_ban(bot, expiry.ban_id, EXPIRED, expiry.period) :
-			removed += 1
-	logging.info(f"Retention: removed {removed} expired bans; {max(len(expired) - removed, 0)} left for later runs.")
-	return removed
+		removal = await remove_ban(bot, expiry.ban_id, EXPIRED, expiry.period, expiry.category, expiry.expires_at,
+		                           notify=False)
+		if removal :
+			removals.append(removal)
+	told = await notify_removals(bot, removals, now)
+	logging.info(f"Retention: removed {len(removals)} expired bans, told {told} servers; "
+	             f"{max(len(expired) - len(removals), 0)} left for later runs.")
+	return len(removals)
