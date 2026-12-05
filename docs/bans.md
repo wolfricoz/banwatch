@@ -5,20 +5,20 @@ nav_order: 4
 ---
 
 <h1 style="text-align: center;">Bans</h1>
-<h6 style="text-align: center;">Learn how Banwatch handles bans, and about the suite of ban management commands.</h6>
+<h6 style="text-align: center;">Learn how BanWatch handles bans, and about the suite of ban management commands.</h6>
 
 ## How are bans processed?
-When you ban someone, Banwatch will automatically respond to this event and check if your server allows bans to be publicly shown, if the ban has  [hidden] tag or has no ban reason then these are logged as hidden bans by Banwatch. Hidden bans are never shown.
+When you ban someone, BanWatch will automatically respond to this event and check if your server allows bans to be publicly shown, if the ban has  [hidden] tag or has no ban reason then these are logged as hidden bans by BanWatch. Hidden bans are never shown.
 
 If you want the ban to be shown when someone uses the lookup command, but not be broadcasted you can add the [silent] tag to your ban message.
 
 However now in version 3.0 when you do not add these, you will get an embed with the choices: 
 * 'share': The ban will be broadcasted to all the servers where the user is present.
-* 'share with proof': This will broadcast the ban after proof is supplied, proof helps other servers to make more informed choices. Evidence is also required for your ban to be verified by Banwatch staff.
-* 'silent': This will not broadcast the ban, but the ban will not be hidden; meaning that when the user joins a server with Banwatch this ban will still be displayed to the staff of the server.
-* 'hide': This completely hides the ban from all the servers, it will not be announced and only Banwatch staff can see it.
+* 'share with proof': This will broadcast the ban after proof is supplied, proof helps other servers to make more informed choices. Evidence is also required for your ban to be verified by BanWatch staff.
+* 'silent': This will not broadcast the ban, but the ban will not be hidden; meaning that when the user joins a server with BanWatch this ban will still be displayed to the staff of the server.
+* 'hide': This completely hides the ban from all the servers, it will not be announced and only BanWatch staff can see it.
 
-Once you've made your choice, Banwatch will fetch the ban and add it to the database with the staff member who added the ban; if the staff member is a bot it will default to the server owner. After this is done Banwatch will check for sensitive words (this list will not be public as we wish to avoid people from trying to bypass them). 
+Once you've made your choice, BanWatch will fetch the ban and add it to the database with the staff member who added the ban; if the staff member is a bot it will default to the server owner. After this is done BanWatch will check for sensitive words (this list will not be public as we wish to avoid people from trying to bypass them). 
 
-If a sensitive word is found then the ban must be approved by a Banwatch Staff member, this is to prevent harmful rumors to circulate without adequate proof. You may be requested to submit additional proof.
+If a sensitive word is found then the ban must be approved by a BanWatch Staff member, this is to prevent harmful rumors to circulate without adequate proof. You may be requested to submit additional proof.
  

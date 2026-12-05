@@ -67,7 +67,7 @@ class AppealButtons(SecureView) :
 		staff_channel = self.bot.get_channel(int(os.getenv("BANS")))
 		await send_message(staff_channel, f"Report abuse from {interaction.guild.name} for appeal: {self.ban_id}",
 		                   embed=interaction.message.embeds[0])
-		await send_response(interaction, f"Successfully sent the report to the banwatch staff!")
+		await send_response(interaction, f"Successfully sent the report to the BanWatch staff!")
 		AppealsDbTransactions().change_status(self.ban_id, "denied")
 		await self.disable_buttons(interaction)
 

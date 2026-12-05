@@ -1,13 +1,13 @@
-"""Telling a server when its Banwatch configuration changed.
+"""Telling a server when its BanWatch configuration changed.
 
 Configuration can be changed from two places - the slash commands and the website dashboard -
 and until now neither left a trace in the server itself. A setting could be changed (or wiped)
-by anyone with Manage Server, from a browser, and the only way to notice was that Banwatch had
+by anyone with Manage Server, from a browser, and the only way to notice was that BanWatch had
 quietly stopped doing something.
 
 Mirrors ageverifier's classes/config/utils.py: same toggle key, same message format, same
-"never raise" contract. The one deliberate difference is where the notice goes - Banwatch has
-no approval channel, so it uses the mod channel, which is the channel Banwatch already talks
+"never raise" contract. The one deliberate difference is where the notice goes - BanWatch has
+no approval channel, so it uses the mod channel, which is the channel BanWatch already talks
 to staff in.
 """
 import logging
@@ -19,7 +19,7 @@ from discord_py_utilities.messages import send_message
 from classes.configdata import ConfigData
 from data.config.mappings import Channels
 
-# Unlike ageverifier, Banwatch does not seed per-guild toggle rows, so an unset key has to mean
+# Unlike ageverifier, BanWatch does not seed per-guild toggle rows, so an unset key has to mean
 # "on" here or nobody would ever see one of these. Turning it off writes an explicit DISABLED.
 LOG_CHANGES_KEY = "log_config_changes"
 

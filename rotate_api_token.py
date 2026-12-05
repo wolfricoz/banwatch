@@ -1,9 +1,9 @@
-"""Rotates the shared API token between Banwatch and AgeVerifier (compliance/04-dpia.md, action 4).
+"""Rotates the shared API token between BanWatch and AgeVerifier (compliance/04-dpia.md, action 4).
 
-AgeVerifier calls Banwatch's /bans API with the token in the X-Auth-Token header. Both sides have to change
+AgeVerifier calls BanWatch's /bans API with the token in the X-Auth-Token header. Both sides have to change
 at once, so this writes a new random token into both env files in one step:
 
-  Banwatch    main.env  API_TOKEN=...       (also removes the legacy RPSECSECRET line)
+  BanWatch    main.env  API_TOKEN=...       (also removes the legacy RPSECSECRET line)
   AgeVerifier .env      BANWATCH_TOKEN=...
 
 Both files are prepared before either is replaced, other lines and file permissions are kept, and the token
@@ -104,9 +104,9 @@ def rotate(banwatch_env: Path, ageverifier_env: Path, token: str | None = None) 
 
 # ============================================================
 def main(argv: list[str] | None = None) -> int :
-	parser = argparse.ArgumentParser(description="Rotate the API token shared by Banwatch and AgeVerifier.")
+	parser = argparse.ArgumentParser(description="Rotate the API token shared by BanWatch and AgeVerifier.")
 	parser.add_argument("--banwatch-env", type=Path, default=Path(__file__).resolve().parent / "main.env",
-	                    help="Banwatch env file (default: main.env next to this script)")
+	                    help="BanWatch env file (default: main.env next to this script)")
 	parser.add_argument("--ageverifier-env", type=Path, required=True,
 	                    help="AgeVerifier's .env; required, since rotating one side only breaks its lookups")
 	parser.add_argument("--restart", nargs="+", metavar="PROGRAM",

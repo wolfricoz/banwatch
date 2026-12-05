@@ -12,7 +12,7 @@ class Utility(commands.Cog, description="Miscellaneous utility commands for gene
 		self.bot = bot
 
 	# ============================================================
-	@app_commands.command(name="help", description="Browse every Banwatch command and read what it does.")
+	@app_commands.command(name="help", description="Browse every BanWatch command and read what it does.")
 	async def help(self, interaction: discord.Interaction) :
 		"""Provides information about the bot's commands and features."""
 
@@ -25,7 +25,7 @@ class Utility(commands.Cog, description="Miscellaneous utility commands for gene
 		await send_response(interaction, " ", view=helplayout, ephemeral=True)
 
 	# ============================================================
-	@app_commands.command(name="donate", description="If you like banwatch, consider donating!")
+	@app_commands.command(name="donate", description="If you like BanWatch, consider donating!")
 	async def donate(self, interaction: discord.Interaction) :
 		"""
 		Provides a link to financially support the development and hosting of BanWatch. Donations help keep the bot running and support future updates.
@@ -34,10 +34,10 @@ class Utility(commands.Cog, description="Miscellaneous utility commands for gene
 		- None required for the user.
 		"""
 		await send_response(interaction,
-		                    f"If you like the service banwatch provides and would like to financially support banwatch, you can do so here: https://buy.stripe.com/7sYbJ17fYeGY45bgygao803")
+		                    f"If you like the service BanWatch provides and would like to financially support BanWatch, you can do so here: https://buy.stripe.com/7sYbJ17fYeGY45bgygao803")
 
 	# ============================================================
-	@app_commands.command(name="clean_messages", description="Clean messages from banwatch in a channel.")
+	@app_commands.command(name="clean_messages", description="Clean messages from BanWatch in a channel.")
 	@app_commands.checks.has_permissions(manage_messages=True)
 	async def clean_messages(self, interaction: discord.Interaction, channel: discord.TextChannel,  limit: int = 100):
 		"""

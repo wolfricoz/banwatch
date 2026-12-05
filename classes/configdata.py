@@ -258,7 +258,7 @@ class ConfigData(metaclass=Singleton) :
 			if channel is None:
 				channel = guild.owner
 			await send_message(channel,
-			                   f"Banwatch could not fetch the `{channel_type}` channel with id {channel_id} in {guild.name}, please verify it exists and is accessible by the bot. If it does then discord may be having issues.")
+			                   f"BanWatch could not fetch the `{channel_type}` channel with id {channel_id} in {guild.name}, please verify it exists and is accessible by the bot. If it does then discord may be having issues.")
 			return None
 		return channel
 

@@ -18,14 +18,14 @@ from view.v2.OnboardingLayout import OnboardingLayout
 
 class Config(commands.GroupCog, name="config") :
 	"""
-	Configure Banwatch for your server. Set channels, toggle features, and check permissions.
+	Configure BanWatch for your server. Set channels, toggle features, and check permissions.
 	"""
 
 	def __init__(self, bot: commands.Bot) :
 		self.bot = bot
 
 	# ============================================================
-	@app_commands.command(name="help", description="Banwatch setup guide: what to configure and which permissions I need.")
+	@app_commands.command(name="help", description="BanWatch setup guide: what to configure and which permissions I need.")
 	async def help(self, interaction: discord.Interaction) :
 		"""
 				If you're feeling stuck or need assistance with configuring the bot, this command will provide you with helpful information and guidance.
@@ -40,7 +40,7 @@ class Config(commands.GroupCog, name="config") :
 	async def setup_command(self, interaction: discord.Interaction) :
 		"""
 		Opens the same guided setup as the welcome message: create a mod channel automatically or pick an existing
-		one, after which Banwatch checks its permissions there and tells you what is missing.
+		one, after which BanWatch checks its permissions there and tells you what is missing.
 
 		**Permissions:**
 		- `Manage Server`
@@ -59,7 +59,7 @@ class Config(commands.GroupCog, name="config") :
 	async def change(self, interaction: discord.Interaction, option: Choice[str],
 	                 channel: discord.TextChannel | discord.Thread) :
 		"""
-		Changes server-specific settings for Banwatch. Every channel except the invite channel can also be a thread.
+		Changes server-specific settings for BanWatch. Every channel except the invite channel can also be a thread.
 
 		**Permissions:**
 		- `Manage Server`
@@ -95,7 +95,7 @@ class Config(commands.GroupCog, name="config") :
 			                "some features won't work there until they're enabled.")
 		message = f"Set **{option.name}** to {channel.mention}."
 		if option.value == Channels.MOD_CHANNEL :
-			message += ("\n\nIf this is your first mod channel, Banwatch will now import your server's existing bans. "
+			message += ("\n\nIf this is your first mod channel, BanWatch will now import your server's existing bans. "
 			            "Bans that need evidence will get a request in this channel, "
 			            "__**so expect a burst of messages there.**__")
 			if missing_ban := check_missing_guild_permissions(interaction.guild, ["ban_members"]) :
@@ -150,7 +150,7 @@ class Config(commands.GroupCog, name="config") :
 		                    ephemeral=True)
 
 	# ============================================================
-	@app_commands.command(name="toggles", description="Enable or disable optional Banwatch behaviour for this server.")
+	@app_commands.command(name="toggles", description="Enable or disable optional BanWatch behaviour for this server.")
 	@app_commands.choices(action=[Choice(name=x, value=x) for x in ["enabled", "disabled"]],
 	                      key=[Choice(name=x, value=x) for x in available_toggles])
 	@app_commands.describe(key="The optional behaviour to change; see /config help for what each one does.",
@@ -159,7 +159,7 @@ class Config(commands.GroupCog, name="config") :
 	@app_commands.guild_only()
 	async def toggles(self, interaction: discord.Interaction, key: Choice[str], action: Choice[str]) :
 		"""
-		Turns one of Banwatch's optional behaviours on or off. See /config help for what each one does.
+		Turns one of BanWatch's optional behaviours on or off. See /config help for what each one does.
 
 		**Permissions:**
 		- `Manage Server`

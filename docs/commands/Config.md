@@ -9,7 +9,7 @@ nav_order: 2
 <h6>version: 3.4: Now with a warning system!</h6>
 <h6>Documentation automatically generated from docstrings.</h6>
 
-Configure Banwatch for your server. Set channels, toggle features, and check permissions.
+Configure BanWatch for your server. Set channels, toggle features, and check permissions.
 
 
 ### `help`
@@ -24,7 +24,7 @@ Configure Banwatch for your server. Set channels, toggle features, and check per
 
 **Usage:** `/config change <option> <channel>`
 
-> Changes server-specific settings for Banwatch.
+> Changes server-specific settings for BanWatch.
 
 **Permissions:**
 - `Manage Server`

@@ -186,8 +186,8 @@ async def on_guild_join(guild: discord.Guild) -> None :
 		return
 	# if membercount < 25 and guild.id != bot.SUPPORTGUILD:
 	#     await guild.owner.send(
-	#         "[SECURITY ALERT] Banwatch has left your server due to low member count. Please ensure your server has at least 25 members to use the bot. When you have reached this number, [you can reinvite the bot.](https://discord.com/oauth2/authorize?client_id=1047697525349564436)")
-	#     await log.send(f"Ban watch is now in {len(bot.guilds)}! It just joined:"
+	#         "[SECURITY ALERT] BanWatch has left your server due to low member count. Please ensure your server has at least 25 members to use the bot. When you have reached this number, [you can reinvite the bot.](https://discord.com/oauth2/authorize?client_id=1047697525349564436)")
+	#     await log.send(f"BanWatch is now in {len(bot.guilds)}! It just joined:"
 	#                    f"\nGuild: {guild}({guild.id})"
 	#                    f"\nOwner: {guild.owner}({guild.owner.id})"
 	#                    f"\nMember count: {membercount}"

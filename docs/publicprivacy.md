@@ -18,7 +18,7 @@ References in this document may refer to servers as guilds, as that is the termi
 
 All the data collected by Ban Watch is strictly used to inform other server owners of potential threats to their servers. We do not sell or distribute any data to third parties. Any data we collect is provided by Discord's API and may be stored long-term to improve the bot’s functionality. If you have any questions or concerns, please contact us in our support Discord.
 
-Banwatch complies with all GDPR guidelines and regulations, particularly as we do not store any personal identifying information (PII) beyond Discord-provided data.
+BanWatch complies with all GDPR guidelines and regulations, particularly as we do not store any personal identifying information (PII) beyond Discord-provided data.
 
 ## What Data Do We Collect?
 
@@ -73,7 +73,7 @@ We collect the following data, categorized by the primary database tables:
 
 The data we collect from Discord through Ban Watch is used solely to inform other server owners of potential threats to their servers.
 
-We do not sell or distribute data to third parties. Ban information is stored long-term in our database to ensure consistency, efficiency, and improved access for server owners. This data is kept secure and used only within the scope of Banwatch's purpose.
+We do not sell or distribute data to third parties. Ban information is stored long-term in our database to ensure consistency, efficiency, and improved access for server owners. This data is kept secure and used only within the scope of BanWatch's purpose.
 
 User messages are not stored. The `message_content` intent is used for a few commands that provide context about bans, with relevant information stored only within the corresponding ban entry to assist with ban verification.
 
@@ -85,18 +85,18 @@ By running specific commands that require the `message_content` intent, you cons
 
 ## How Can I Request My Data to Be Removed?
 
-If you would like data about you to be removed, please contact the server owner who issued the ban. Banwatch automatically removes the corresponding record once the original ban is deleted from that server.
+If you would like data about you to be removed, please contact the server owner who issued the ban. BanWatch automatically removes the corresponding record once the original ban is deleted from that server.
 
-Banwatch processes limited information, such as Discord user IDs and ban details, for the purpose of maintaining safer online communities. This processing is based on legitimate interests under Article 6(1)(f) of the GDPR — specifically, the interest of Discord communities in preventing disruptive or harmful behavior and supporting effective moderation.
+BanWatch processes limited information, such as Discord user IDs and ban details, for the purpose of maintaining safer online communities. This processing is based on legitimate interests under Article 6(1)(f) of the GDPR — specifically, the interest of Discord communities in preventing disruptive or harmful behavior and supporting effective moderation.
 
-Banwatch only stores the minimum data necessary to serve this purpose. If any additional personal data (for example, screenshots or text containing personally identifiable information) is included as evidence, Banwatch administrators will request that the submitting server re-submit the evidence with such data redacted.
+BanWatch only stores the minimum data necessary to serve this purpose. If any additional personal data (for example, screenshots or text containing personally identifiable information) is included as evidence, BanWatch administrators will request that the submitting server re-submit the evidence with such data redacted.
 
-If you believe Banwatch has been misused — for example, if a ban contains false, misleading, or defamatory information — you may contact the Banwatch Administrators to have the report reviewed or hidden. You can do this by joining our support server. Banwatch verifies most bans with serious reasons to reduce the risk of misuse.
+If you believe BanWatch has been misused — for example, if a ban contains false, misleading, or defamatory information — you may contact the BanWatch Administrators to have the report reviewed or hidden. You can do this by joining our support server. BanWatch verifies most bans with serious reasons to reduce the risk of misuse.
 
 ## Q&A
 
 **Q: Can the bot read my messages?**  
-A: While the bot has permission to read PUBLIC messages, it does not read them as server moderation is outside of Banwatch's scope. The bot only reads messages when a command is run that requires the `message_content` intent.
+A: While the bot has permission to read PUBLIC messages, it does not read them as server moderation is outside of BanWatch's scope. The bot only reads messages when a command is run that requires the `message_content` intent.
 
 **Q: Can the bot read my DMs?**  
 A: If you DM the bot, the bot can read your messages. The bot does not have access to your private DMs with other users.

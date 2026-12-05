@@ -20,7 +20,7 @@ and your ban list in one go.
 ## Bot-traps
 
 Bot-traps are designed to automatically catch bad actors and self-bots. This is
-the one place Banwatch will ban someone without asking first — because you
+the one place BanWatch will ban someone without asking first — because you
 deliberately set the trap.
 
 **Trap button** — `/premium bot_trap_button`
@@ -38,8 +38,8 @@ automatically grab every role they can.
 
 **Receive all bans** — `/premium toggle_feature`
 
-Turns on a firehose of *every* ban made across the entire Banwatch network. This
-is a lot of notifications — Banwatch will ask you to confirm before enabling it.
+Turns on a firehose of *every* ban made across the entire BanWatch network. This
+is a lot of notifications — BanWatch will ask you to confirm before enabling it.
 Most servers don't need this; the normal join-time warnings are usually enough.
 
 **Cross-ban** — `/premium toggle_feature`

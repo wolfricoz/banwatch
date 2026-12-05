@@ -1,4 +1,4 @@
-"""What Banwatch lets Sentry see (sentry-sdk 3.x). Used by main.py's sentry_sdk.init().
+"""What BanWatch lets Sentry see (sentry-sdk 3.x). Used by main.py's sentry_sdk.init().
 
 Ban reasons are allegations about identifiable people (compliance/04-dpia.md, risk 5.8). They must not
 reach Sentry, which is for stack traces. Three layers keep them out:
@@ -13,7 +13,7 @@ reach Sentry, which is for stack traces. Three layers keep them out:
    "reason=..." (a discord.BanEntry repr, a log line, an exception message) has everything after the
    marker replaced. Over-filtering a debugging string is fine; leaking an allegation is not.
 
-redact_arguments() is for the command context Banwatch attaches to its own events (modules/logs.py).
+redact_arguments() is for the command context BanWatch attaches to its own events (modules/logs.py).
 """
 import re
 from typing import Any
