@@ -1,7 +1,7 @@
 from enum import StrEnum
 
 premium_toggles = {
-	'receive_all': "Are you certain you want to receive __ALL__ bans made by banwatch? This will flood your server with ban notifications.",
+	'receive_all': "Are you certain you want to receive __ALL__ bans made by BanWatch? This will flood your server with ban notifications.",
 	'cross_ban': 'Bans made in this server will also be applied to other servers you own, only the main server needs it enabled.',
 }
 
@@ -10,10 +10,10 @@ premium_roles = {
 }
 
 # Free, server-level on/off switches, exposed through /config toggles. Unset counts as enabled:
-# Banwatch does not seed per-guild toggle rows the way ageverifier does, so switching one off
+# BanWatch does not seed per-guild toggle rows the way ageverifier does, so switching one off
 # writes an explicit DISABLED row.
 available_toggles = {
-	'log_config_changes': "Post a notice in the mod channel whenever this server's Banwatch configuration is changed, from Discord or from the dashboard.",
+	'log_config_changes': "Post a notice in the mod channel whenever this server's BanWatch configuration is changed, from Discord or from the dashboard.",
 }
 
 class Channels(StrEnum):

@@ -37,7 +37,7 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		self.bot = bot
 
 	# ============================================================
-	@app_commands.command(name="servers", description="[staff] View all servers banwatch is in")
+	@app_commands.command(name="servers", description="[staff] View all servers BanWatch is in")
 	@app_commands.guilds(GUILD)
 	@AccessControl().check_access()
 	async def servers(self, interaction: discord.Interaction) :
@@ -243,7 +243,7 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 			await Bans().revoke_bans(self.bot, ban_id, reason, staff=True)
 
 	# ============================================================
-	@app_commands.command(name="amistaff", description="[DEV] check if you're a banwatch staff member.")
+	@app_commands.command(name="amistaff", description="[DEV] check if you're a BanWatch staff member.")
 	async def amistaff(self, interaction: discord.Interaction) :
 		"""
 		Checks if you are recognized as a BanWatch staff member. This is a simple way to verify your access level within the bot's permission system.

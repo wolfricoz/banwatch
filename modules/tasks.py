@@ -49,11 +49,10 @@ class Tasks(commands.Cog) :
 		if self.check_blacklist.current_loop == 0 :
 			return
 		logging.info("[blacklist check] Checking for blacklisted servers")
-		dev = self.bot.get_channel(int(self.bot.DEV))
 		for guild in self.bot.guilds :
 			if guild.id == self.bot.SUPPORTGUILD :
 				continue
-			if await blacklist_check(guild, dev) :
+			if await blacklist_check(guild, self.bot) :
 				continue
 
 	# ============================================================

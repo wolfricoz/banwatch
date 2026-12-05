@@ -8,7 +8,7 @@ Version: 3.4
 
 # Ban Guidelines
 
-Banwatch is a tool to help you make informed decisions, not a tool to force others to ban users. To ensure a fair and safe environment, we have established the following guidelines and code of conduct.
+BanWatch is a tool to help you make informed decisions, not a tool to force others to ban users. To ensure a fair and safe environment, we have established the following guidelines and code of conduct.
 
 ## Code of Conduct
 

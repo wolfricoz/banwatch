@@ -1,6 +1,6 @@
-"""Saves a .txt file for every join-leaver: a server that added Banwatch, used it, and removed it again soon after.
+"""Saves a .txt file for every join-leaver: a server that added BanWatch, used it, and removed it again soon after.
 
-For Banwatch the worry is a server that joins to read the network's ban records (lookups, checkall) and leaves, or
+For BanWatch the worry is a server that joins to read the network's ban records (lookups, checkall) and leaves, or
 one that drops its bans into the network and leaves. classes.support.leavereport calls capture(); the file holds a short
 summary, including the network lookups and the bans the server added, followed by every log record that mentions
 the server so the trail survives after the log files rotate away. The weekly report lists the files saved that
@@ -144,7 +144,7 @@ async def capture(guild) -> str | None :
 		await asyncio.sleep(LOG_FLUSH_WAIT)
 		path = await asyncio.to_thread(_write, guild, joined_at, left_at)
 		if path :
-			logging.info(f"{guild.name}({guild.id}) removed Banwatch after "
+			logging.info(f"{guild.name}({guild.id}) removed BanWatch after "
 			             f"{time_in_server((left_at - joined_at).total_seconds())}; saved {path}")
 		return path
 	except Exception as e :

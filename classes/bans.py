@@ -166,7 +166,7 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	async def notify_origin_server(self, bot, ban_id: int, silent: bool = False) -> None :
-		"""Tells the server that reported a ban that the banwatch team has approved it.
+		"""Tells the server that reported a ban that the BanWatch team has approved it.
 
 		Extracted from the approval buttons so the bulk approval command sends the exact same
 		notice and the two can never drift apart.
@@ -188,7 +188,7 @@ class Bans(metaclass=Singleton) :
 			return
 		action = "edited" if ban.edited else "approved"
 		suffix = "." if silent else f" and broadcast with ban reason: \n{ban.reason}"
-		await send_message(channel, f"Your ban {ban_id} has been {action} by the banwatch team{suffix}")
+		await send_message(channel, f"Your ban {ban_id} has been {action} by the BanWatch team{suffix}")
 
 	# ============================================================
 	async def approve_ban(self, bot, ban, approved_by: str | None = None) -> bool :
@@ -516,7 +516,7 @@ class Bans(metaclass=Singleton) :
 			if me is not None and not channel.permissions_for(me).create_instant_invite :
 				continue
 			try :
-				invite = await channel.create_invite(reason="Banwatch invite")
+				invite = await channel.create_invite(reason="BanWatch invite")
 			except discord.Forbidden :
 				continue
 			except discord.HTTPException as e :

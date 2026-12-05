@@ -15,7 +15,7 @@ from project.data import CONTACT_EMAIL, DOCUMENTATION, PRIVACY_POLICY, VERSION
 # ============================================================
 # Bot-specific settings. This cog is shared between ageverifier, banwatch and thread-weaver;
 # everything below the next divider is identical in each bot, only this block differs.
-BOT_NAME = "Banwatch"
+BOT_NAME = "BanWatch"
 DOCS_URL = DOCUMENTATION
 PRIVACY_URL = PRIVACY_POLICY
 

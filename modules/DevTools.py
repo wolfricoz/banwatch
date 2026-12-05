@@ -52,7 +52,7 @@ class DevTools(commands.GroupCog, name="dev") :
 		await modchannel.send(embed=banembed)
 
 	# ============================================================
-	@app_commands.command(name="stats", description="[DEV] View Banwatch's operational statistics.")
+	@app_commands.command(name="stats", description="[DEV] View BanWatch's operational statistics.")
 	async def dev_stats(self, interaction: discord.Interaction) :
 		"""
 		[DEV] Displays operational statistics for the bot.
@@ -74,7 +74,7 @@ class DevTools(commands.GroupCog, name="dev") :
 			"latency"       : self.bot.latency,
 			"queue-status"  : queue().status()
 		}
-		embed = discord.Embed(title="Banwatch's stats")
+		embed = discord.Embed(title="BanWatch's stats")
 		for i, v in stats.items() :
 			embed.add_field(name=i, value=v, inline=False)
 		await send_response(interaction, "Here are the stats!", embed=embed, ephemeral=True)
@@ -116,7 +116,7 @@ class DevTools(commands.GroupCog, name="dev") :
 		bot = self.bot
 		supportguild = bot.get_guild(bot.SUPPORTGUILD)
 		support_invite = await Bans().create_invite(bot, supportguild)
-		announcement = (f"## BAN WATCH ANNOUNCEMENT"
+		announcement = (f"## BanWatch Announcement"
 		                f"\n{message}"
 		                f"\n-# You can join our support server by [clicking here to join]({support_invite}). If you have any questions, errors or concerns, please open a ticket in the support server.")
 
@@ -130,7 +130,7 @@ class DevTools(commands.GroupCog, name="dev") :
 			except Exception as e :
 				try :
 					await guild.owner.send(
-						f"Banwatch could not send the announcement to your modchannel in {guild.name}, please check the mod channel settings. You can setup your modchannel with: ```/Config change option:Mod channel channel:```")
+						f"BanWatch could not send the announcement to your modchannel in {guild.name}, please check the mod channel settings. You can setup your modchannel with: ```/Config change option:Mod channel channel:```")
 					await guild.owner.send(announcement)
 				except Exception as e :
 					await interaction.channel.send(f"Error sending to {guild}({guild.owner}): {e}")
@@ -506,11 +506,11 @@ class DevTools(commands.GroupCog, name="dev") :
 		await send_response(interaction, "Bans refresh queued", ephemeral=True)
 
 	# ============================================================
-	@app_commands.command(name="add_staff", description="[DEV] Adds a user to the Banwatch staff team.")
+	@app_commands.command(name="add_staff", description="[DEV] Adds a user to the BanWatch staff team.")
 	@app_commands.choices(role=[Choice(name=x, value=x.lower()) for x in ["Dev", "Rep"]])
 	async def add_staff(self, interaction: discord.Interaction, user: discord.User, role: Choice[str]) :
 		"""
-		[DEV] Adds a user to the Banwatch staff with a specified role.
+		[DEV] Adds a user to the BanWatch staff with a specified role.
 
 		**Permissions:**
 		- `Bot Owner`
@@ -537,11 +537,11 @@ class DevTools(commands.GroupCog, name="dev") :
 		quit(0)
 
 	# ============================================================
-	@app_commands.command(name="remove_staff", description="[DEV] Removes a staff member from the Banwatch team.")
+	@app_commands.command(name="remove_staff", description="[DEV] Removes a staff member from the BanWatch team.")
 	@AccessControl().check_access("dev")
 	async def remove_staff(self, interaction: discord.Interaction, user: discord.User) :
 		"""
-		[DEV] Removes a user from the Banwatch staff.
+		[DEV] Removes a user from the BanWatch staff.
 
 		**Permissions:**
 		- `Developer`
@@ -646,7 +646,7 @@ class DevTools(commands.GroupCog, name="dev") :
 	# 				if ban and ban.created_at and ban.created_at.year < 2026 :
 	# 					date = message.created_at.strftime("%m/%d/%Y")
 	# 					BanTransactions().update(ban_id,
-	# 					                         date_override=f"Imported {date} (Pre-Banwatch record; actual date unknown. Contact server for details.)")
+	# 					                         date_override=f"Imported {date} (Pre-BanWatch record; actual date unknown. Contact server for details.)")
 	# 					updated_count += 1
 	# 			except ValueError :
 	# 				logging.info(f"Failed to parse ban ID from message {embed.footer.text} with result {match.group(1)}")

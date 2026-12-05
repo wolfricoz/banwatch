@@ -58,7 +58,7 @@ class MemberLookup(commands.GroupCog, name="user") :
 	@app_commands.command(name="lookup", description="Looks up a user's ban history by user or ban ID.")
 	@app_commands.describe(user="The user to look up; pasting their user ID is the most reliable.",
 	                       ban_id="Look up one specific ban by its ban ID instead of a user.",
-	                       override="Banwatch staff only: include hidden, unapproved and removed bans.")
+	                       override="BanWatch staff only: include hidden, unapproved and removed bans.")
 	@app_commands.checks.has_permissions(ban_members=True)  # Ensure the user has the 'ban_members' permission
 	async def lookup(self, interaction: discord.Interaction, user: discord.User = None, ban_id: str = None,
 	                 override: bool = False) :
@@ -72,7 +72,7 @@ class MemberLookup(commands.GroupCog, name="user") :
 		# Check if override is enabled and the user has access to use it
 		if override and not AccessControl().check_access() :
 			logging.warning(f"Access denied for override by {interaction.user}.")
-			return await send_response(interaction, "Only Banwatch staff may use the override toggle.")
+			return await send_response(interaction, "Only BanWatch staff may use the override toggle.")
 
 		# Ensure at least one of 'ban_id' or 'user' is provided
 		if ban_id is None and user is None :

@@ -31,6 +31,7 @@ from dotenv import load_dotenv
 
 from classes.access import BlacklistedUser
 from classes.configdata import KeyNotFound
+from classes.devroom import notify_audit
 from classes.permissions_notice import DEFAULT_CHANNEL_PERMS, bot_role_name, format_permissions
 from classes.replies import reply
 from classes.sentry_privacy import redact_arguments
@@ -246,24 +247,22 @@ class Logging(commands.Cog):
 			return sentry_sdk.capture_exception(error)
 
 	# ============================================================
-	async def _notify_dev(self, header: str, event_id: Optional[str], tb: str) -> None:
-		"""Posts an error to the DEV channel with a Sentry reference (or file fallback)."""
-		channel = self.bot.get_channel(self.bot.DEV)
-		if channel is None:
+	async def _notify_audit(self, header: str, event_id: Optional[str], tb: str) -> None:
+		"""Posts an error to the staff-only AUDIT channel with a Sentry reference (or file fallback).
+
+		The header names the server, the user and their command arguments, so it must never go to the
+		public DEV (#status) channel.
+		"""
+		if event_id:
+			reference = f"\nSentry event: `{event_id}`"
+			if SENTRY_URL:
+				reference += f"\n{SENTRY_URL}{event_id}"
+			await notify_audit(self.bot, f"{header}{reference}")
 			return
-		try:
-			if event_id:
-				reference = f"\nSentry event: `{event_id}`"
-				if SENTRY_URL:
-					reference += f"\n{SENTRY_URL}{event_id}"
-				await channel.send(f"{header}{reference}")
-			else:
-				# Sentry not configured / capture failed: fall back to a traceback file
-				# built in memory (no shared error.txt on disk, no race).
-				attachment = discord.File(io.BytesIO(tb.encode("utf-8")), "error.txt")
-				await channel.send(header, file=attachment)
-		except Exception as e:
-			logging.error(f"Could not post the error to the DEV channel: {e}", exc_info=True)
+		# Sentry not configured / capture failed: fall back to a traceback file
+		# built in memory (no shared error.txt on disk, no race).
+		attachment = discord.File(io.BytesIO(tb.encode("utf-8")), "error.txt")
+		await notify_audit(self.bot, header, file=attachment)
 
 	# ============================================================
 	@commands.Cog.listener("on_command_error")
@@ -278,7 +277,7 @@ class Logging(commands.Cog):
 		if isinstance(error, commands.MemberNotFound):
 			return await ctx.send("Member not found")
 
-		# Unexpected -> Sentry + DEV channel
+		# Unexpected -> Sentry + AUDIT channel
 		guild = ctx.guild
 		command_name = ctx.command.name if ctx.command else "unknown"
 		guild_label = f"{guild.name} {guild.id}" if guild else f"DM {ctx.author.id}"
@@ -286,7 +285,7 @@ class Logging(commands.Cog):
 		                         command_name=command_name, arguments="")
 		logger.warning(f"\n{guild_label} {command_name}: {error}")
 		header = f"{guild_label}: {ctx.author}: {command_name}"
-		await self._notify_dev(header, event_id, traceback.format_exc())
+		await self._notify_audit(header, event_id, traceback.format_exc())
 
 	# ============================================================
 	def cog_load(self):
@@ -311,7 +310,7 @@ class Logging(commands.Cog):
 		original = getattr(error, "original", None)
 		arguments = self._format_options(interaction)
 		# What goes to Sentry (the event, and the warning below, which becomes a breadcrumb) has free-text
-		# options such as a ban reason filtered. The DEV channel header keeps the full arguments.
+		# options such as a ban reason filtered. The AUDIT channel header keeps the full arguments.
 		sentry_arguments = redact_arguments((interaction.data or {}).get("options"))
 
 		# Expected / user-facing errors: tell the user, don't bother Sentry.
@@ -319,7 +318,7 @@ class Logging(commands.Cog):
 		if user_message is not None:
 			return await self.on_fail_message(interaction, user_message)
 
-		# Unexpected -> Sentry + DEV channel + user notice.
+		# Unexpected -> Sentry + AUDIT channel + user notice.
 		guild = interaction.guild
 		command_name = interaction.command.name if interaction.command else "unknown"
 		guild_label = f"{guild.name} {guild.id}" if guild else f"DM {interaction.user.id}"
@@ -331,9 +330,9 @@ class Logging(commands.Cog):
 			f"{traceback.format_exc()}")
 		header = (f"{guild_label}: {interaction.user}: {command_name} "
 		          f"with arguments {arguments}")
-		await self._notify_dev(header, event_id, traceback.format_exc())
+		await self._notify_audit(header, event_id, traceback.format_exc())
 
-		# The developers already have the traceback (Sentry / DEV channel), so keep internals out of the user's view.
+		# The developers already have the traceback (Sentry / AUDIT channel), so keep internals out of the user's view.
 		notice = ("❌ Something went wrong while running this command. The developers have been notified "
 		          "automatically.\nIf it keeps happening, report it with `/support bug`")
 		notice += f" and include this reference: `{event_id}`" if event_id else "."

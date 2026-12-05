@@ -7,7 +7,7 @@ nav_order: 14
 # Configuration reference
 
 This page documents every configuration item defined in
-`data/config/mappings.py`. These are the keys Banwatch recognizes for
+`data/config/mappings.py`. These are the keys BanWatch recognizes for
 **per-server configuration** — the settings a server admin sets with the
 `/config`, `/invite`, `/warnings`, and `/premium` commands. Each value is stored
 in the database against your server and read back through `ConfigData`.
@@ -20,19 +20,19 @@ The file defines four groups: channel settings (`Channels`), warning thresholds
 
 ## Channels
 
-The `Channels` enum lists the channel settings Banwatch keeps for each server.
+The `Channels` enum lists the channel settings BanWatch keeps for each server.
 Each one maps a friendly name to the key stored in the database.
 
 Every channel except the invite channel can also be a thread, both in
 `/config change` and on the dashboard. A thread uses its parent channel's
-permissions, and Banwatch needs **Send Messages in Threads** there instead of
-**Send Messages**. For a private thread, add Banwatch to the thread (mention
+permissions, and BanWatch needs **Send Messages in Threads** there instead of
+**Send Messages**. For a private thread, add BanWatch to the thread (mention
 it there) or give it **Manage Threads**.
 
 | Key                        | Stored value               | Set via                                       | Description                                                                                                                                                                                                                                    |
 |----------------------------|----------------------------|-----------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `MOD_CHANNEL`              | `modchannel`               | `/config change` → *Mod Channel*              | The primary channel where Banwatch posts ban info and moderation logs. Setting it for the first time triggers an initial import of the server's existing bans, so expect a burst of messages. This is the one channel every server should set. |
-| `INVITE`                   | `INVITE_CHANNEL`           | `/invite set_channel`                         | The channel used when Banwatch generates an invite back to a server a user was banned from, so staff can review context.                                                                                                                       |
+| `MOD_CHANNEL`              | `modchannel`               | `/config change` → *Mod Channel*              | The primary channel where BanWatch posts ban info and moderation logs. Setting it for the first time triggers an initial import of the server's existing bans, so expect a burst of messages. This is the one channel every server should set. |
+| `INVITE`                   | `INVITE_CHANNEL`           | `/invite set_channel`                         | The channel used when BanWatch generates an invite back to a server a user was banned from, so staff can review context.                                                                                                                       |
 | `WARNING_EVIDENCE_ARCHIVE` | `WARNING_EVIDENCE_ARCHIVE` | `/config change` → *Warning Evidence Archive* | The channel where evidence attached to warnings is stored.                                                                                                                                                                                     |
 | `WARNING_LOG`              | `WARNING_LOG`              | `/config change` → *Warning Log*              | The channel where issued warnings are recorded.                                                                                                                                                                                                |
 
@@ -64,7 +64,7 @@ when enabling it.
 
 | Key           | Description                                                                                                                                                                               |
 |---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `receive_all` | Receive **every** ban made across the Banwatch network. This is high volume and will flood your server with ban notifications — the confirmation prompt warns about this before enabling. |
+| `receive_all` | Receive **every** ban made across the BanWatch network. This is high volume and will flood your server with ban notifications — the confirmation prompt warns about this before enabling. |
 | `cross_ban`   | Bans made in this server are also applied to the other servers you own. Only the main server needs this enabled.                                                                          |
 
 ---
@@ -76,7 +76,7 @@ relevant `/premium` command.
 
 | Key         | Set via                  | Description                                                                                                                                                                                                                 |
 |-------------|--------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `trap_role` | `/premium bot_trap_role` | A "bot-trap" role. Any user who is assigned this role is automatically banned. Useful for catching self-bots or bad actors that auto-grab roles. This is the one place Banwatch bans automatically, and it is fully opt-in. |
+| `trap_role` | `/premium bot_trap_role` | A "bot-trap" role. Any user who is assigned this role is automatically banned. Useful for catching self-bots or bad actors that auto-grab roles. This is the one place BanWatch bans automatically, and it is fully opt-in. |
 
 ---
 
@@ -92,4 +92,4 @@ A couple of per-server settings are handled outside this file:
 
 ---
 
-*Generated for the Banwatch project.*
+*Generated for the BanWatch project.*

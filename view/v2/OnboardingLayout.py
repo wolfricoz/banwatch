@@ -30,9 +30,9 @@ class OnboardingLayout(discord.ui.LayoutView) :
 		discord.ui.TextDisplay(
 
 
-			content="""## Thank you for inviting Banwatch! Let's get you started.
+			content="""## Thank you for inviting BanWatch! Let's get you started.
 			
-To get started with Banwatch, you need to configure it. There are a few ways to do this:
+To get started with BanWatch, you need to configure it. There are a few ways to do this:
 1. **Automatic Setup**: This will create the necessary channels and roles with default settings. This is recommended for most servers to get up and running quickly.
 2. **Manual Setup**: This allows you to configure the bot manually on Discord using the `/config` command for more granular control.
 3. **Dashboard Setup**: Configure the bot through our web dashboard for an easy-to-use interface.

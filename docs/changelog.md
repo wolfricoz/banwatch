@@ -6,7 +6,7 @@ nav_order: 18
 
 # Changelog
 
-A friendly summary of what's changed in Banwatch. The newest version is at the
+A friendly summary of what's changed in BanWatch. The newest version is at the
 top.
 
 > This page is maintained by hand. When you ship a new build, add a short,
@@ -27,13 +27,13 @@ top.
 
 - Introduced the **evidence management system** for attaching proof to bans. See
   [Evidence](evidence.md).
-- Added **verified bans** — bans reviewed and confirmed by the Banwatch team.
+- Added **verified bans** — bans reviewed and confirmed by the BanWatch team.
 - New sharing choices when you ban someone: *share*, *share with proof*,
   *silent*, and *hide*. See [Bans](bans.md).
 
 ## Earlier
 
-- The core of Banwatch: ban monitoring, cross-network lookups, join-time
+- The core of BanWatch: ban monitoring, cross-network lookups, join-time
   warnings, real-time ban updates, and invites back to a banned user's origin
   server.
 

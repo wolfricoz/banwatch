@@ -8,6 +8,7 @@ from discord_py_utilities.messages import send_message, send_response
 
 from classes import staffcopies
 from classes.access import AccessControl
+from classes.appeal import ban_visibility
 from classes.autocorrect import autocomplete_appeal
 from classes.configdata import ConfigData
 from data.variables.messages import contact_notice
@@ -47,6 +48,10 @@ class Appeals(commands.GroupCog, name="appeal") :
 			await interaction.response.send_message("No bans to appeal", ephemeral=True)
 			return
 		ban_id = interaction.user.id + int(guild)
+		# Hidden bans can be appealed too; the user is still banned in that server.
+		ban = BanTransactions().get(ban_id, override=True)
+		if ban is None or ban.deleted_at is not None :
+			return await send_response(interaction, "We could not find a ban to appeal in that server.", ephemeral=True)
 		appeal = AppealsDbTransactions().exist(ban_id)
 		if appeal :
 			return await send_response(interaction, "You have already appealed to this server.")
@@ -54,19 +59,20 @@ class Appeals(commands.GroupCog, name="appeal") :
 		guild = self.bot.get_guild(int(guild))
 		modchannel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		if AppealsDbTransactions().add(ban_id, reason) is False :
-			return send_message(interaction.channel, f"Entry for {ban_id} already exists; you've likely already applied.")
+			return await send_message(interaction.channel, f"Entry for {ban_id} already exists; you've likely already applied.")
 		embed = discord.Embed(title=f"Ban appeal for {interaction.user}", description=f"{reason}", timestamp=datetime.now())
+		embed.add_field(name="Ban visibility", value=ban_visibility(ban), inline=False)
 		embed.set_footer(text=ban_id)
 		await modchannel.send(embed=embed, view=AppealButtons())
 		await interaction.followup.send(f"Ban appeal sent to moderators of {guild.name}", ephemeral=True)
 
 	# ============================================================
-	@app_commands.command(description="Report a potentially harmful or unjust ban to Banwatch staff.")
+	@app_commands.command(description="Report a potentially harmful or unjust ban to BanWatch staff.")
 	@app_commands.autocomplete(guild=autocomplete_appeal)
 	@AccessControl().check_blacklist()
 	async def report(self, interaction: discord.Interaction, guild: str) :
 		"""
-		Reports a ban to the Banwatch staff for review.
+		Reports a ban to the BanWatch staff for review.
 		This is for bans that may be unjust or harmful.
 		The user must not be on the bot's global blacklist.
 

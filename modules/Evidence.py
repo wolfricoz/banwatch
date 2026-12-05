@@ -83,7 +83,7 @@ class Evidence(commands.GroupCog, name="evidence") :
 		await EvidenceController().send_proof(interaction, entries, user.id)
 
 	# ============================================================
-	# Add a way to manage bans, both for staff of a server as well as the banwatch staff
+	# Add a way to manage bans, both for staff of a server as well as the BanWatch staff
 	@app_commands.command(name="manage", description="View and manage evidence for a user or ban ID in a paginated view.")
 	@app_commands.checks.has_permissions(moderate_members=True)
 	async def manage(self, interaction: discord.Interaction, user: discord.User = None, ban_id: str = None) :

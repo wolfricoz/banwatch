@@ -39,7 +39,7 @@ class ReportButtons(SecureView) :
 			return await send_response(interaction, "The user of this report could not be found.", ephemeral=True)
 		if not await self.check_perms(interaction) :
 			return
-		target = "the banwatch staff" if self.dmChannel else self.user.name
+		target = "the BanWatch staff" if self.dmChannel else self.user.name
 		message = await send_modal(interaction, f"Your response has been delivered to {target}.",
 		                           "What's your message?", 2000, ephemeral=False)
 		if not message :
@@ -48,7 +48,7 @@ class ReportButtons(SecureView) :
 
 	# ============================================================
 	async def check_perms(self, interaction: discord.Interaction) -> bool :
-		"""In DMs only the reporter may respond, in the staff channel only banwatch staff."""
+		"""In DMs only the reporter may respond, in the staff channel only BanWatch staff."""
 		if self.dmChannel :
 			if interaction.user.id != self.user.id :
 				await send_response(interaction, "You can only respond to your own report.", ephemeral=True)
@@ -83,7 +83,7 @@ class ReportButtons(SecureView) :
 		"""Staff stay anonymous towards the reporter, the reporter does not towards staff."""
 		if self.dmChannel :
 			return f"Response from {interaction.user.name} for report: {self.ban_id}"
-		return f"Response from the banwatch staff for report: {self.ban_id}"
+		return f"Response from the BanWatch staff for report: {self.ban_id}"
 
 	# ============================================================
 	async def load_data(self, interaction: discord.Interaction) -> bool :

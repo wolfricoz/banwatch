@@ -5,19 +5,19 @@ nav_order: 16
 ---
 
 <h1 style="text-align: center">Staff Guidelines</h1>
-<h6 style="text-align: center">This part of the documents is only relevant to banwatch staff, but is available to the public for transparency.</h6>
+<h6 style="text-align: center">This part of the documents is only relevant to BanWatch staff, but is available to the public for transparency.</h6>
 
-## What is expected of a banwatch staff member?
+## What is expected of a BanWatch staff member?
 
-A banwatch staff member is often an influential member in the community or a server owner who has volunteered their
+A BanWatch staff member is often an influential member in the community or a server owner who has volunteered their
 time to help ensure that the bans we verify are legitimate and without bias.
 
 We expect:
 
-* A banwatch staff member may not handle bans from their own servers, or when there is a conflict of interest.
-* A banwatch staff member should handle evidence with care to ensure no other users are targeted.
-* A banwatch staff member may investigate claims; even if these are not awaiting verification.
-* A banwatch staff member must ensure that ToS is followed in the servers they visit; as well as ensuring that banwatch
+* A BanWatch staff member may not handle bans from their own servers, or when there is a conflict of interest.
+* A BanWatch staff member should handle evidence with care to ensure no other users are targeted.
+* A BanWatch staff member may investigate claims; even if these are not awaiting verification.
+* A BanWatch staff member must ensure that ToS is followed in the servers they visit; as well as ensuring that banwatch
   follows discord ToS
 
 ## Approving bans
@@ -64,7 +64,7 @@ The information this command returns is: Owner + owner id, bot count, user count
 ### `/staff userinfo user:(user_id or user ping)`
 This command allows staff to view information about an user: User name, id, common servers, the amount of bans, what flags they have, and when their account was created.
 
-This information may not be shared outside of banwatch's staff channels and should strictly be used for investigations.
+This information may not be shared outside of BanWatch's staff channels and should strictly be used for investigations.
 
 ### `/staff banverification ban_id:(ban id) status:(true/false) provide_proof:(true/false)`
 With this command you can toggle a commands verification status, is a ban verified but it shouldn't be? then you run this command with the ban id, status on false and provide proof also on false.

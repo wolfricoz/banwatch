@@ -7,7 +7,7 @@ nav_order: 19
 # Architecture & flow diagrams
 {: .no_toc }
 
-How Banwatch is put together and how a ban travels through it. Every diagram on this page
+How BanWatch is put together and how a ban travels through it. Every diagram on this page
 is generated from the code it describes — file and function names are given underneath each
 one so a diagram can be checked against the source rather than trusted.
 
@@ -22,7 +22,7 @@ one so a diagram can be checked against the source rather than trusted.
 
 ## 1. System overview
 
-Banwatch is a single Python process: a sharded discord.py bot, a FastAPI app, and a
+BanWatch is a single Python process: a sharded discord.py bot, a FastAPI app, and a
 background task queue sharing one MySQL/MariaDB database.
 
 ```mermaid
@@ -32,7 +32,7 @@ flowchart LR
         REST["Discord REST API"]
     end
 
-    subgraph proc["Banwatch process (main.py)"]
+    subgraph proc["BanWatch process (main.py)"]
         LIS["Listeners<br/>listeners/*.py"]
         COGS["Command cogs<br/>modules/*.py"]
         VIEWS["Buttons & views<br/>view/*.py"]
@@ -71,12 +71,12 @@ nearly every path.
 
 ## 2. The ban flow (live ban)
 
-This is the main path: a moderator bans someone in a server that has Banwatch, and
+This is the main path: a moderator bans someone in a server that has BanWatch, and
 `listeners/on_member_ban.py` decides what happens next.
 
 ```mermaid
 flowchart TD
-    START(["on_member_ban<br/>guild, user"]) --> SELF{"Is the user<br/>Banwatch itself?"}
+    START(["on_member_ban<br/>guild, user"]) --> SELF{"Is the user<br/>BanWatch itself?"}
     SELF -->|yes| STOP1(["Log and stop"])
     SELF -->|no| ISBOT{"Is the user<br/>a bot?"}
     ISBOT -->|yes| STOP2(["Log and stop"])
@@ -116,7 +116,7 @@ The full rule set runs later, when a moderator actually presses a button.
 ## 3. Choosing where to post, and what happens when there is nowhere
 
 Every ban message a server sees goes to its configured mod channel. When that channel is
-unset, deleted, or unwritable, Banwatch warns the server in a random channel it *can* post
+unset, deleted, or unwritable, BanWatch warns the server in a random channel it *can* post
 in, rather than failing silently.
 
 ```mermaid
@@ -169,7 +169,7 @@ flowchart TD
     R2 --> R3["check_flagged_terms<br/>block outranks review"]
     R3 --> R4["migrated_ban<br/>reason starts with '[migrated'"]
     R4 --> R5["check_bot<br/>target is a bot account"]
-    R5 --> R6["check_staff<br/>target is Banwatch staff"]
+    R5 --> R6["check_staff<br/>target is BanWatch staff"]
     R6 --> R7["check_word_count<br/>fewer than 4 words"]
     R7 --> R8["check_pii<br/>email / phone / date of birth"]
     R8 --> OUT(["Final status"])
@@ -208,7 +208,7 @@ flowchart LR
     H --> H1["Stored hidden<br/>never shared, never shown"]
     R --> R1{"Bulk sweep?"}
     R1 -->|yes| R2["Stored hidden + evidence request<br/>until proof is supplied"]
-    R1 -->|no| R3["Stored unapproved<br/>queued for Banwatch staff"]
+    R1 -->|no| R3["Stored unapproved<br/>queued for BanWatch staff"]
     S --> S1["Stored unapproved<br/>quality review of short reasons"]
     P --> P1{"Bulk sweep?"}
     P1 -->|yes| P2["Stored approved<br/>broadcast silently"]
@@ -217,7 +217,7 @@ flowchart LR
 ```
 
 `classes/ban/BanChecker.py:evaluate_ban`. "Bulk sweep" is the `server_only=True` flag, set
-when the periodic scan imports a server's existing bans — in that mode Banwatch never asks
+when the periodic scan imports a server's existing bans — in that mode BanWatch never asks
 the server a question it did not expect.
 
 ---
@@ -239,7 +239,7 @@ flowchart TD
 
     FULL["BanChecker.run — full rule set"] --> V{"Verdict"}
     V -->|HIDE| DENY(["Refused: reason contains<br/>blocked content. Stored hidden."])
-    V -->|REVIEW| STAFF(["Stored unapproved →<br/>Banwatch staff approval queue"])
+    V -->|REVIEW| STAFF(["Stored unapproved →<br/>BanWatch staff approval queue"])
     V -->|otherwise| STORE["Stored approved"]
 
     STORE --> SIL{"Log only?"}
@@ -261,11 +261,11 @@ for evidence first.
 ```mermaid
 sequenceDiagram
     participant S as Origin server
-    participant B as Banwatch
+    participant B as BanWatch
     participant DB as Database
     participant O as Other servers
     participant U as Banned user
-    participant A as Banwatch approval channel
+    participant A as BanWatch approval channel
 
     S->>B: Ban approved for sharing
     B->>DB: Store ban (approved)
@@ -286,13 +286,13 @@ sequenceDiagram
 `classes/bans.py:check_guilds`, `inform_server`, `send_to_ban_channel`, `open_thread`.
 
 Recording the message id per server (`ban_messages`) is what makes revocation possible: when
-a ban is lifted, Banwatch knows exactly which message to delete in which server.
+a ban is lifted, BanWatch knows exactly which message to delete in which server.
 
 ---
 
 ## 8. The periodic sweep
 
-Every two hours Banwatch walks every server it is in, imports bans it has not seen, and
+Every two hours BanWatch walks every server it is in, imports bans it has not seen, and
 drops bans that no longer exist.
 
 ```mermaid
@@ -314,7 +314,7 @@ flowchart TD
     NEXT --> SCAN
 
     SCAN --> STALE["Remove bans that are<br/>no longer in the server"]
-    STALE --> GONE["Soft-delete servers<br/>Banwatch was removed from"]
+    STALE --> GONE["Soft-delete servers<br/>BanWatch was removed from"]
     GONE --> CACHE(["Rebuild the ban cache"])
 ```
 
@@ -354,7 +354,7 @@ flowchart TD
     PUB -->|no| SHOW(["Post the record<br/>+ lookup buttons"])
 ```
 
-`listeners/on_join.py`. Banwatch never bans anyone automatically — it reports, the server
+`listeners/on_join.py`. BanWatch never bans anyone automatically — it reports, the server
 decides.
 
 ---
@@ -364,7 +364,7 @@ decides.
 ```mermaid
 sequenceDiagram
     participant U as Banned user
-    participant B as Banwatch
+    participant B as BanWatch
     participant M as Server moderators
     participant DB as Database
 
@@ -388,14 +388,14 @@ only have one open appeal per server.
 
 ```mermaid
 flowchart TD
-    E(["Evidence submitted<br/>/evidence add or a button"]) --> STORE["Mirror the attachments into<br/>the Banwatch evidence channel"]
+    E(["Evidence submitted<br/>/evidence add or a button"]) --> STORE["Mirror the attachments into<br/>the BanWatch evidence channel"]
     STORE --> ROW["Store the text + attachment URLs<br/>against the ban"]
     ROW --> STATE{"Ban state"}
     STATE -->|hidden or unapproved| BACK(["Return it to the staff<br/>approval queue for review"])
     STATE -->|already shared| THREAD(["Add it to the ban's thread<br/>so other servers can see it"])
 ```
 
-`classes/evidence.py`. Attachments are re-uploaded to a Banwatch-controlled channel so the
+`classes/evidence.py`. Attachments are re-uploaded to a BanWatch-controlled channel so the
 evidence survives the original message being deleted; the database stores URLs, not files.
 
 ---
@@ -501,7 +501,7 @@ erDiagram
 why a user can hold only one ban record per server, and why re-banning replaces the old row.
 
 `STAFF` and `FLAGGED_TERMS` are global tables with no server relationship — they belong to
-Banwatch itself rather than to any one server.
+BanWatch itself rather than to any one server.
 
 ---
 

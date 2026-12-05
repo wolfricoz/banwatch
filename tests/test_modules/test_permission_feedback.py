@@ -405,14 +405,14 @@ class NoticeRoleNameTests(Quiet) :
 		embed = PermissionNotice.build_embed(guild, channel=channel, missing=["ban_members"])
 		steps = next(f for f in embed.fields if f.name == "How to fix").value
 		self.assertIn("General Test Bot", steps)
-		self.assertNotIn("**Banwatch**", steps)
+		self.assertNotIn("**BanWatch**", steps)
 
 
 class UnexpectedErrorTests(Quiet) :
 	async def test_notice_hides_internals_and_points_to_support(self) :
 		cog = logs.Logging(MagicMock())
 		cog._capture = MagicMock(return_value="abc123")
-		cog._notify_dev = AsyncMock()
+		cog._notify_audit = AsyncMock()
 		interaction = make_interaction(guild=make_guild())
 		await cog.on_app_command_error(interaction, app_commands.AppCommandError("KeyError: 'secret_internal'"))
 		content = interaction.response.send_message.call_args.kwargs["content"]

@@ -283,7 +283,7 @@ class BanOptionButtons(SecureView) :
 		modchannel = await ConfigData().get_channel(guild, "modchannel", optional=True)
 		supportguild = bot.get_guild(bot.SUPPORTGUILD)
 		support_invite = await Bans().create_invite(bot, supportguild)
-		if word in ["Short ban reason", "Banwatch Staff Member"]:
+		if word in ["Short ban reason", "BanWatch Staff Member"]:
 			if message :
 				await message.edit(content=f"This ban has been submitted to be reviewed, we review short bans to ensure the quality of the shared bans. You don't have to do anything else!", view=None)
 				return

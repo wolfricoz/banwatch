@@ -1,4 +1,4 @@
-"""Resolving the channel Banwatch talks to a server in, and what to do when there isn't one.
+"""Resolving the channel BanWatch talks to a server in, and what to do when there isn't one.
 
 Every ban message a server sees goes to its configured mod channel. When that channel is
 never set, has been deleted, or the bot cannot post in it, the ban flow used to end in a DM
@@ -8,7 +8,7 @@ at all. The server then has no way of knowing that its bans are not being handle
 Instead, we post a warning into a random channel we *can* post in. The fallback channel is
 chosen because it is reachable, not because it is private: it may well be a channel the
 whole server can read. The warning therefore never names the banned user, the ban reason or
-anything else about the ban - it only says that Banwatch has nowhere to talk and how to fix
+anything else about the ban - it only says that BanWatch has nowhere to talk and how to fix
 that. Ban details go to the mod channel or nowhere.
 """
 import logging
@@ -126,11 +126,11 @@ def _fix_steps(problem: str) -> list[str] :
 		steps.append("Run `/config change` and pick **Mod Channel**, then choose the channel your staff use.")
 	else :
 		steps.append(
-			"Give Banwatch **View Channel** and **Send Messages** (and ideally **Embed Links**) in your mod "
+			"Give BanWatch **View Channel** and **Send Messages** (and ideally **Embed Links**) in your mod "
 			"channel, or run `/config change` → **Mod Channel** to point it at a channel it can use.")
-	steps.append("Run `/config permissioncheck` to confirm Banwatch has everything it needs.")
+	steps.append("Run `/config permissioncheck` to confirm BanWatch has everything it needs.")
 	steps.append(
-		"Banwatch rescans every server every couple of hours, so bans made while it had nowhere to post are "
+		"BanWatch rescans every server every couple of hours, so bans made while it had nowhere to post are "
 		"picked up on the next scan once this is fixed.")
 	return steps
 
@@ -138,29 +138,29 @@ def _fix_steps(problem: str) -> list[str] :
 # ============================================================
 def _warning_embed(guild: discord.Guild, problem: str) -> discord.Embed :
 	embed = discord.Embed(
-		title="⚠️ Banwatch has nowhere to post ban information",
+		title="⚠️ BanWatch has nowhere to post ban information",
 		colour=discord.Colour.orange(),
 	)
 	if problem == UNSET :
 		embed.description = (
-			f"**{guild.name}** has no moderation channel set, so Banwatch cannot show ban notifications or ask "
-			"your staff whether a ban should be shared. **Bans made here are not being shared with the Banwatch "
+			f"**{guild.name}** has no moderation channel set, so BanWatch cannot show ban notifications or ask "
+			"your staff whether a ban should be shared. **Bans made here are not being shared with the BanWatch "
 			"network, and bans from other servers are not being reported to you.**"
 		)
 	else :
 		embed.description = (
-			f"Banwatch cannot post in the moderation channel configured for **{guild.name}** - it was either "
-			"deleted or Banwatch is missing permissions there. **Bans made here are not being shared with the "
-			"Banwatch network, and bans from other servers are not being reported to you.**"
+			f"BanWatch cannot post in the moderation channel configured for **{guild.name}** - it was either "
+			"deleted or BanWatch is missing permissions there. **Bans made here are not being shared with the "
+			"BanWatch network, and bans from other servers are not being reported to you.**"
 		)
 	embed.add_field(
 		name="How to fix",
 		value="\n".join(f"{i}. {s}" for i, s in enumerate(_fix_steps(problem), start=1))[:1024],
 		inline=False,
 	)
-	embed.add_field(name="📖 Guide", value=f"[Configuring Banwatch]({CONFIGURATION_DOCS})", inline=False)
+	embed.add_field(name="📖 Guide", value=f"[Configuring BanWatch]({CONFIGURATION_DOCS})", inline=False)
 	embed.timestamp = discord.utils.utcnow()
-	embed.set_footer(text=f"Posted here because Banwatch has no usable moderation channel in {guild.name}.")
+	embed.set_footer(text=f"Posted here because BanWatch has no usable moderation channel in {guild.name}.")
 	return embed
 
 
@@ -169,22 +169,22 @@ def _warning_text(guild: discord.Guild, problem: str) -> str :
 	opening = (
 		f"⚠️ **{guild.name} has no moderation channel set**"
 		if problem == UNSET else
-		f"⚠️ **Banwatch cannot post in the moderation channel configured for {guild.name}**"
+		f"⚠️ **BanWatch cannot post in the moderation channel configured for {guild.name}**"
 	)
 	steps = "\n".join(f"{i}. {s}" for i, s in enumerate(_fix_steps(problem), start=1))
 	return (
 		f"{opening}\n"
-		"Bans made here are not being shared with the Banwatch network, and bans from other servers are not "
+		"Bans made here are not being shared with the BanWatch network, and bans from other servers are not "
 		f"being reported to you.\n{steps}\n"
 		f"Guide: <{CONFIGURATION_DOCS}>\n"
-		f"-# Posted here because Banwatch has no usable moderation channel in {guild.name}."
+		f"-# Posted here because BanWatch has no usable moderation channel in {guild.name}."
 	)
 
 
 # ============================================================
 async def warn_missing_ban_channel(guild: discord.Guild, *, problem: str = UNSET, source: str = "ban",
                                    cooldown: int = DEFAULT_COOLDOWN, exclude=None) -> bool :
-	"""Warn a server, in a random channel, that Banwatch has nowhere to post ban information.
+	"""Warn a server, in a random channel, that BanWatch has nowhere to post ban information.
 
 	:param problem: ``UNSET`` (no mod channel configured) or ``UNREACHABLE`` (configured but
 		deleted / not writable). Only changes the wording.

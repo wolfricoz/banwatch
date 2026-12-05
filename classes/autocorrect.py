@@ -11,7 +11,7 @@ async def autocomplete_appeal(interaction: discord.Interaction, text: str) -> ty
 	app_commands.Choice[str]] :
 	ban: Bans
 	data = []
-	bans = BanTransactions().get_all_user(interaction.user.id)
+	bans = BanTransactions().get_appealable(interaction.user.id)
 	for ban in bans :
 		if ban == "name" :
 			continue

@@ -67,7 +67,7 @@ class BanChecker() :
 
 	# ============================================================
 	async def run(self) :
-		"""Checks if the ban follows the guidelines of banwatch, and if the ban has damaging claims."""
+		"""Checks if the ban follows the guidelines of BanWatch, and if the ban has damaging claims."""
 		await self.auto_hide()
 		logging.info("[BanChecker] Hide check: " + self.status)
 
@@ -229,7 +229,7 @@ class BanChecker() :
 	# ============================================================
 	async def check_staff(self) :
 		if AccessControl().access_all(self.ban.user.id) :
-			self.reason = "Banwatch Staff Member"
+			self.reason = "BanWatch Staff Member"
 			self.status = BanCheckerStatus.REVIEW
 
 	# ============================================================

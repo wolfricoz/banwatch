@@ -259,7 +259,7 @@ class BanApproval(SecureView) :
 		self.update_buttons(action)
 		embed: discord.Embed = interaction.message.embeds[0]
 		embed.set_footer(text=f"action `{action}` was performed by {interaction.user}")
-		embed.add_field(name="Banwatch ID", value=self.wait_id, inline=False)
+		embed.add_field(name="BanWatch ID", value=self.wait_id, inline=False)
 		await interaction.message.edit(embed=interaction.message.embeds[0], view=self)
 
 	# ============================================================
