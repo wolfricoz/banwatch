@@ -1,3 +1,7 @@
+"""/support: reach the developers without leaving your server.
+
+Ask for help, send feedback, report a bug or abuse, or suggest a feature. The ticket is posted in our support
+server and staff replies are sent to the user by direct message, so they need to keep their DMs open."""
 import logging
 import os
 from dataclasses import dataclass
@@ -295,11 +299,7 @@ class TicketControls(discord.ui.View) :
 
 
 class Support(GroupCog, name="support", description="Contact the developers: ask for help, give feedback or report a problem.") :
-	"""
-	Reach the developers without leaving your server.
-	Ask for help, send feedback, report a bug or abuse, or suggest a feature. Your ticket is posted in our support
-	server and staff replies are sent to you by direct message, so keep your DMs open.
-	"""
+	"""Reach the developers: help, feedback, bug or abuse reports, and feature ideas."""
 
 	def __init__(self, bot: Bot) :
 		self.bot = bot
