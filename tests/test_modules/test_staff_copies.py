@@ -48,6 +48,11 @@ class PendingReviews(unittest.TestCase) :
 		# Review queue keeps pending reviews; approved and denied channels are never purged by age.
 		self.assertEqual(staffcopies.purge_targets(make_bot()), [(1, True), (2, False), (3, False)])
 
+	def test_the_audit_channel_is_purged_when_set(self) :
+		bot = make_bot()
+		bot.AUDIT = 5
+		self.assertEqual(staffcopies.purge_targets(bot), [(1, True), (2, False), (3, False), (5, False)])
+
 
 class PurgeChannel(unittest.IsolatedAsyncioTestCase) :
 	def setUp(self) :
