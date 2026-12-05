@@ -6,7 +6,7 @@ nav_order: 12
 
 # Troubleshooting
 
-Most Banwatch issues come down to permissions or the mod channel not being set.
+Most BanWatch issues come down to permissions or the mod channel not being set.
 Work through this page before contacting support — it fixes the large majority
 of problems.
 
@@ -18,27 +18,27 @@ In your server, run:
 /config permissioncheck
 ```
 
-Banwatch replies with a ✅ / ❌ checklist. Any ❌ is very likely your problem.
+BanWatch replies with a ✅ / ❌ checklist. Any ❌ is very likely your problem.
 To fix one:
 
-1. Go to **Server Settings → Roles → Banwatch** and enable the missing
+1. Go to **Server Settings → Roles → BanWatch** and enable the missing
    permission, **and**
 2. Check the mod channel itself — right-click it → **Edit Channel →
-   Permissions**. A channel-level override can block Banwatch even when its role
+   Permissions**. A channel-level override can block BanWatch even when its role
    has the permission.
 
 Then run the check again.
 
 ## Common problems
 
-**Banwatch isn't posting anything.**
+**BanWatch isn't posting anything.**
 Usually the mod channel isn't set, or the bot can't talk in it. Run
 `/config change` → *Mod Channel* to set it, then `/config permissioncheck` and
 look at the "Can message in modchannel" line.
 
 **It says it can't find or access my mod channel.**
-The channel may have been deleted, or Banwatch lost access to it. Set it again
-with `/config change`, choosing a channel Banwatch can clearly see and send
+The channel may have been deleted, or BanWatch lost access to it. Set it again
+with `/config change`, choosing a channel BanWatch can clearly see and send
 messages in.
 
 **My existing bans didn't import.**
@@ -47,7 +47,7 @@ re-run `/config change` → *Mod Channel*. Expect a burst of messages while it
 catches up.
 
 **The bot can't ban, or lookups come back empty.**
-Banwatch needs the **Ban Members** permission to read and apply bans. If it's
+BanWatch needs the **Ban Members** permission to read and apply bans. If it's
 ❌ in the permission check, that's the cause.
 
 **A command says I don't have permission.**
@@ -67,7 +67,7 @@ few minutes and it will drop off.
 
 **A user is abusing appeals / spamming.**
 Open a ticket in the support server. Abuse can lead to blacklisting from
-Banwatch. See [Appeals](appeals.md).
+BanWatch. See [Appeals](appeals.md).
 
 ## Still stuck?
 

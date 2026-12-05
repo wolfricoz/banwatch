@@ -70,7 +70,7 @@ class Pagination(SecureView):
         await interaction.response.defer()
 
         if interaction.guild.id != self.data[self.current_page].ban.gid and not AccessControl().access_all(interaction.user.id):
-            await interaction.followup.send("Evidence may only be removed by the original server or banwatch staff.", ephemeral=True)
+            await interaction.followup.send("Evidence may only be removed by the original server or BanWatch staff.", ephemeral=True)
             return
 
         result = ProofTransactions().delete(self.data[self.current_page].id)

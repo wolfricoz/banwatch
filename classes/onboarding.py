@@ -18,7 +18,7 @@ class Onboarding :
 		"""Posts the welcome layout in the first channel we can reach, else DMs it to the owner.
 
 		A bot invited without channel permissions has nowhere to post, and the welcome is the only
-		place a new owner learns how to set Banwatch up; so the owner DM also says why it came by DM.
+		place a new owner learns how to set BanWatch up; so the owner DM also says why it came by DM.
 		Returns True if the welcome was delivered somewhere. Never raises.
 		"""
 		channel = find_first_accessible_text_channel(guild)

@@ -1,8 +1,8 @@
 {
     "create": "Allows a user to appeal a ban from a server they are banned from.\nThe user must not be on the bot's global blacklist.\n\n**Permissions:**\n- None required for the user.",
-    "report": "Reports a ban to the Banwatch staff for review.\nThis is for bans that may be unjust or harmful.\nThe user must not be on the bot's global blacklist.\n\n**Permissions:**\n- None required for the user.",
+    "report": "Reports a ban to the BanWatch staff for review.\nThis is for bans that may be unjust or harmful.\nThe user must not be on the bot's global blacklist.\n\n**Permissions:**\n- None required for the user.",
     "help": "Provides information about the bot's commands and features.",
-    "change": "Changes server-specific settings for Banwatch.\n\n**Permissions:**\n- `Manage Server`",
+    "change": "Changes server-specific settings for BanWatch.\n\n**Permissions:**\n- `Manage Server`",
     "appeals": "Enables or disables the ban appeal system for this server.\n\n**Permissions:**\n- `Manage Server`",
     "visibility": "Toggles whether this server's bans are visible in public lookups.\n\n**Permissions:**\n- `Manage Server`",
     "permissioncheck": "Checks if the bot has the required permissions in the current channel and server. This is the first step in troubleshooting if the bot is not functioning as expected. Please run this command before contacting support.\n\n**Permissions:**\n- None required for the user.",

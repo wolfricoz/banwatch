@@ -66,12 +66,12 @@ class Appeals(commands.GroupCog, name="appeal") :
 		await interaction.followup.send(f"Ban appeal sent to moderators of {guild.name}", ephemeral=True)
 
 	# ============================================================
-	@app_commands.command(description="Report a potentially harmful or unjust ban to Banwatch staff.")
+	@app_commands.command(description="Report a potentially harmful or unjust ban to BanWatch staff.")
 	@app_commands.autocomplete(guild=autocomplete_appeal)
 	@AccessControl().check_blacklist()
 	async def report(self, interaction: discord.Interaction, guild: str) :
 		"""
-		Reports a ban to the Banwatch staff for review.
+		Reports a ban to the BanWatch staff for review.
 		This is for bans that may be unjust or harmful.
 		The user must not be on the bot's global blacklist.
 

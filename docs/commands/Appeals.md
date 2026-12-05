@@ -28,7 +28,7 @@ The user must not be on the bot's global blacklist.
 
 **Usage:** `/appeals report <guild>`
 
-> Reports a ban to the Banwatch staff for review.
+> Reports a ban to the BanWatch staff for review.
 This is for bans that may be unjust or harmful.
 The user must not be on the bot's global blacklist.
 

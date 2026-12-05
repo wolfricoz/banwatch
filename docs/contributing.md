@@ -4,9 +4,9 @@ title: Contributing
 nav_order: 17
 ---
 
-# Contributing to Banwatch
+# Contributing to BanWatch
 
-Banwatch works because communities look out for one another. You don't need to
+BanWatch works because communities look out for one another. You don't need to
 be a developer to help — here are the ways you can make the network better and
 safer for everyone.
 
@@ -27,19 +27,19 @@ unrelated names so no one becomes a target for harassment. See
 ## Report problems
 
 If you spot a ban that looks false, misleading, or unfair, please report it.
-Join the support server (run `/support info`) and open a ticket. The Banwatch team
+Join the support server (run `/support info`) and open a ticket. The BanWatch team
 reviews reports and can hide or remove bans that don't hold up.
 
 ## Follow the code of conduct
 
-Everyone using Banwatch agrees to a simple set of rules — no harassment, no
+Everyone using BanWatch agrees to a simple set of rules — no harassment, no
 false information, no hate speech, and never pressuring others to ban someone.
 Keeping to these rules is itself a contribution to a healthier network. The full
 list is in the [Ban Guidelines](BanGuidelines.md).
 
 ## Consider joining the staff team
 
-Banwatch staff are trusted community members and server owners who volunteer to
+BanWatch staff are trusted community members and server owners who volunteer to
 review and verify bans. If you'd like to help keep the network accurate and
 fair, mention your interest in the support server. Staff expectations and
 responsibilities are described in the [Staff Guidelines](staff.md).
@@ -52,5 +52,5 @@ next.
 
 ---
 
-*Thank you for helping keep the community safe. Welcome to the Banwatch
+*Thank you for helping keep the community safe. Welcome to the BanWatch
 collective!*

@@ -405,7 +405,7 @@ class NoticeRoleNameTests(Quiet) :
 		embed = PermissionNotice.build_embed(guild, channel=channel, missing=["ban_members"])
 		steps = next(f for f in embed.fields if f.name == "How to fix").value
 		self.assertIn("General Test Bot", steps)
-		self.assertNotIn("**Banwatch**", steps)
+		self.assertNotIn("**BanWatch**", steps)
 
 
 class UnexpectedErrorTests(Quiet) :

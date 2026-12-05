@@ -12,8 +12,8 @@ from view.multiselect.CommandSelect import CommandSelect
 class HelpLayout(discord.ui.LayoutView) :
 	"""This is the 2.0 embed layout for onboarding messages."""
 	content = (
-		"## Banwatch Configuration Guide\n\n"
-		"Welcome to Banwatch! This guide will walk you through setting up the bot on your server.\n\n"
+		"## BanWatch Configuration Guide\n\n"
+		"Welcome to BanWatch! This guide will walk you through setting up the bot on your server.\n\n"
 		"### Setup\n"
 		"Run `/config setup` for a guided setup, or set a moderator channel yourself. "
 		"This is where the bot will post ban information.\n"

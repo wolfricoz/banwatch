@@ -64,7 +64,7 @@ class TestWeeklyReport(unittest.TestCase) :
 		saved += [SavedQuickLeave(f"Other ({i})", "3h 0m", 1, 0, 0, "c.txt") for i in range(5)]
 		text = _text(_report(quick_leaves=saved))
 
-		self.assertIn("**7** server(s) removed Banwatch", text)
+		self.assertIn("**7** server(s) removed BanWatch", text)
 		self.assertIn("Harvester (1): 2h 5m, 9 command(s) · 🔍 8 lookup(s)", text)
 		self.assertIn("Dumper (2): 1h 0m, 2 command(s) · 🔨 40 ban(s) added", text)
 		self.assertIn("…and 2 more", text)

@@ -55,7 +55,7 @@ class BanApproval(SecureView) :
 		owner = guild.owner
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
-		banembed.add_field(name="Banwatch Verified", value="This ban was verified by banwatch staff")
+		banembed.add_field(name="BanWatch Verified", value="This ban was verified by BanWatch staff")
 		banembed.set_footer(text=f"Server Invite: {ban_entry.guild.invite} Server Owner: {owner} ban ID: {self.wait_id}. ")
 		queue().add(send_response(interaction,
 		                          f"Approved `{interaction.message.embeds[0].title}`   with proof by {interaction.user.mention}! {'Silent option was true, ban not broadcast' if self.silent else ''}",
@@ -252,7 +252,7 @@ class BanApproval(SecureView) :
 		self.update_buttons(action)
 		embed: discord.Embed = interaction.message.embeds[0]
 		embed.set_footer(text=f"action `{action}` was performed by {interaction.user}")
-		embed.add_field(name="Banwatch ID", value=self.wait_id, inline=False)
+		embed.add_field(name="BanWatch ID", value=self.wait_id, inline=False)
 		await interaction.message.edit(embed=interaction.message.embeds[0], view=self)
 
 	# ============================================================
