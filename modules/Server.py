@@ -1,3 +1,5 @@
+"""/server commands: for server staff to communicate with BanWatch about bans, and anything related to
+server management and communication. Access is restricted to users with the appropriate permissions."""
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -11,10 +13,7 @@ from view.modals.inputmodal import send_modal
 
 
 class Server(commands.GroupCog, name="server", description="Commands for server staff to communicate regarding bans and server management.") :
-	"""
-	These commands are for server staff to communicate regarding bans, and anything related to server management and communication.
-	Access to these commands is restricted to users with appropriate permissions.
-	"""
+	"""Commands for server staff about bans and server management. Requires the right permissions."""
 
 	def __init__(self, bot: commands.Bot) :
 		self.bot = bot
