@@ -10,7 +10,8 @@ Two mechanisms, decided per channel:
   Deleted by age (purge_channels), daily, Banwatch's own messages only (staff chat stays):
     - review queue (BANS): 90 days, except messages still waiting for a decision (active buttons);
     - stats channel: 90 days;
-    - developer channel: 90 days.
+    - developer channel (DEV, public #status): 90 days;
+    - audit channel (AUDIT, staff only: server joins/leaves, blacklist leaves, error reports): 90 days.
   The approved channel is never purged by age: it holds the evidence of live bans. The denied channel is not
   purged by age either (a decision recorded as an accepted risk in the DPIA).
 """
@@ -110,7 +111,11 @@ def has_active_buttons(message) -> bool :
 # ============================================================
 def purge_targets(bot) -> list[tuple[int, bool]] :
 	"""(channel id, keep messages awaiting a decision) for each channel purged by age."""
-	return [(bot.BANCHANNEL, True), (bot.STATSCHANNEL, False), (bot.DEV, False)]
+	targets = [(bot.BANCHANNEL, True), (bot.STATSCHANNEL, False), (bot.DEV, False)]
+	audit = getattr(bot, "AUDIT", 0)
+	if isinstance(audit, int) and audit :
+		targets.append((audit, False))
+	return targets
 
 
 # ============================================================
