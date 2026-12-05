@@ -3,6 +3,7 @@ from discord import app_commands
 from discord.ext import commands
 from discord_py_utilities.messages import send_response
 
+from classes.access import AccessControl
 from classes.evidence import EvidenceController
 from classes.prompts import ask_for_message
 from classes.queue import queue
@@ -72,12 +73,13 @@ class Evidence(commands.GroupCog, name="evidence") :
 		"""
 		if user is None and ban_id is None :
 			return await send_response(interaction, "Please provide a user or a ban ID.", ephemeral=True)
+		staff = AccessControl().access_all(interaction.user.id)
 		if ban_id :
-			entries = ProofTransactions().get(ban_id=ban_id)
+			entries = ProofTransactions().get(ban_id=ban_id, staff=staff)
 			await EvidenceController().send_proof(interaction, entries, ban_id)
 			return
 		# user goes here
-		entries = ProofTransactions().get(user_id=user.id)
+		entries = ProofTransactions().get(user_id=user.id, staff=staff)
 		await EvidenceController().send_proof(interaction, entries, user.id)
 
 	# ============================================================
@@ -92,15 +94,16 @@ class Evidence(commands.GroupCog, name="evidence") :
 		**Permissions:**
 		- `Moderate Members`
 		"""
+		staff = AccessControl().access_all(interaction.user.id)
 		if ban_id :
-			entries = ProofTransactions().get(ban_id=ban_id)
+			entries = ProofTransactions().get(ban_id=ban_id, staff=staff)
 			if not entries :
 				return await send_response(interaction, "No evidence found for this ban ID.", ephemeral=True)
 			view = Pagination(entries)
 			view.interaction = interaction
 			return await view.send_view()
 		# user goes here
-		entries = ProofTransactions().get(user_id=user.id)
+		entries = ProofTransactions().get(user_id=user.id, staff=staff)
 		view = Pagination(entries)
 		view.interaction = interaction
 		await view.send_view()

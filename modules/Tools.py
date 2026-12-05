@@ -38,7 +38,7 @@ class Tools(commands.Cog, description="Moderation tools for managing bans, kicks
 		- Requires `Ban Members` permission.
 		"""
 		# await interaction.response.defer(ephemeral=True)
-		view = SelectReason()
+		view = SelectReason(guild_id=interaction.guild.id)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()
@@ -64,7 +64,7 @@ class Tools(commands.Cog, description="Moderation tools for managing bans, kicks
 		**Permissions:**
 		- Requires `Ban Members` permission.
 		"""
-		view = SelectReason()
+		view = SelectReason(guild_id=interaction.guild.id)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()

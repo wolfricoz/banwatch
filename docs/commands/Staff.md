@@ -123,3 +123,25 @@ Access to these commands is restricted to authorized staff only.
 
 ---
 
+### `renew_ban`
+
+**Usage:** `/staff renew_ban <ban_id> <reason>`
+
+> Renews a verified ban's retention period once, by 5 years, for cases of harm to people. Verified bans otherwise expire 5 years after Banwatch recorded them; the weekly report lists those expiring within 30 days. The reason is recorded with your name.
+
+**Permissions:**
+- Requires BanWatch Staff access.
+
+---
+
+### `audit_evidence`
+
+**Usage:** `/staff audit_evidence <sample>`
+
+> Checks every evidence text against the flagged terms and the PII heuristics, and picks a random sample of evidence entries, preferring ones with screenshots, for you to review by hand. Read-only. The report quotes evidence, so only you see it.
+
+**Permissions:**
+- Requires BanWatch Staff access.
+
+---
+

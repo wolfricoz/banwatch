@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from discord.ext import commands, tasks
 
+from classes import staffcopies
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 
@@ -28,6 +29,12 @@ class DatabaseTasks(commands.Cog):
             if ban.deleted_at is None:
                 continue
             if ban.deleted_at.replace(tzinfo=UTC)  < datetime.now(tz=UTC) - timedelta(days=30):
+                # Banwatch's own Discord copies go with the record (DPIA action 8). First, while the row still
+                # holds the approved-message id; a Discord failure is logged and must not block the deletion.
+                try:
+                    await staffcopies.delete_copies(self.bot, ban.ban_id, ban.message)
+                except Exception as e:
+                    logging.error(f"Could not delete the staff copies of ban {ban.ban_id}: {e}", exc_info=True)
                 BanTransactions().delete_permanent(ban)
         for server in servers:
             if server.deleted_at.replace(tzinfo=UTC) < datetime.now(tz=UTC) - timedelta(days=30):

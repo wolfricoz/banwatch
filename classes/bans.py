@@ -24,6 +24,7 @@ from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from database.transactions.SuppressionTransactions import SuppressionTransactions
 from view.buttons.baninform import BanInform
 
 # The sweep imports a server's whole existing ban list. Only users banned this recently get the notice DM;
@@ -259,7 +260,7 @@ class Bans(metaclass=Singleton) :
 				text_bans = '\n'.join([f"{ban.jump_url}" for ban in prev_bans])
 				await send_message(thread, f"Previous bans for {user.name}:"
 				                           f"\n{text_bans}")
-			entries = ProofTransactions().get(ban_id=wait_id)
+			entries = ProofTransactions().get(ban_id=wait_id, staff=True)
 			if not entries :
 				return
 			await send_message(thread, f"## __Proof for {wait_id}__")
@@ -337,11 +338,11 @@ class Bans(metaclass=Singleton) :
 		ban_message: BanMessages
 
 		for ban_message in ban_messages :
+			# An uncached guild is one the bot has left: there is no channel to delete from. (This used to call
+			# bot.fetch_guild without await, which handed a coroutine on and raised.)
 			guild = bot.get_guild(ban_message.server_id)
 			if guild is None :
-				guild = bot.fetch_guild(ban_message.server_id)
-			if guild is None :
-				logging.error(f"Guild {ban_message.server_id} not found for ban message {ban_message.message_id}")
+				logging.info(f"Guild {ban_message.server_id} not found for ban message {ban_message.message_id}")
 				continue
 			channel = await ConfigData().get_channel(guild, "modchannel")
 			if channel is None :
@@ -436,6 +437,9 @@ class Bans(metaclass=Singleton) :
 		scan_start = time.perf_counter()
 		# Read from the audit log on the first new ban only, so a sweep that finds nothing costs nothing extra.
 		recent_ids: set[int] | None = None
+		# Bans removed by expiry or erasure must not come back while they stand on Discord (DPIA action 12).
+		suppressed = SuppressionTransactions().get_ids_for_guild(guild.id)
+		seen: set[int] = set()
 
 		async for banentry in guild.bans(limit=None) :
 			scanned += 1
@@ -445,6 +449,10 @@ class Bans(metaclass=Singleton) :
 					f"({time.perf_counter() - scan_start:.1f}s, {count} new)")
 				await asyncio.sleep(0)
 
+			ban_id = banentry.user.id + guild.id
+			seen.add(ban_id)
+			if ban_id in suppressed :
+				continue
 			if banentry.user.bot :
 				continue
 			if server.check_ban(banentry.user.id) :
@@ -460,6 +468,11 @@ class Bans(metaclass=Singleton) :
 			if count % 25 == 0 :
 				logging.info(f"Found {count} new bans so far in {guild.name}({guild.id})")
 				await asyncio.sleep(0)
+
+		# A suppressed ban that is gone from Discord was lifted while we were not watching: clear it, so a later
+		# re-ban creates a fresh record. Only after a complete scan, or a partial list would clear too much.
+		if suppressed :
+			SuppressionTransactions().clear_missing(guild.id, seen)
 
 		missed_targets = server.check_missed_ids()
 		removed = server.remove_missing_ids(missed_targets)
@@ -566,8 +579,63 @@ class Bans(metaclass=Singleton) :
 		return BanTransactions().get_all_user(user_id)
 
 	# ============================================================
-	async def change_ban_reason(self, ban_id: int, reason: str, staff: str | None = "unknown") :
+	async def change_ban_reason(self, ban_id: int, reason: str, staff: str | None = "unknown", bot=None) :
 		"""
-		Alters the ban reason for a ban, this is done to ensure that the ban follows the BanWatch guidelines; only by BanWatch staff!
+		Alters the ban reason for a ban, this is done to ensure that the ban follows the banwatch guidelines; only by banwatch staff!
+		With `bot`, the copies already delivered to servers are updated to the new reason too.
 		"""
 		BanTransactions().update(ban_id, reason=reason, edited=datetime.now(tz=timezone.utc), edited_by=staff)
+		if bot is not None :
+			await self.update_delivered_reason(bot, ban_id, reason)
+
+	# ============================================================
+	async def update_delivered_reason(self, bot, ban_id: int, reason: str) -> int :
+		"""Puts `reason` into every delivered copy of a ban: the embeds in other servers' mod channels (tracked in
+		ban_messages) and Banwatch's own copy in the approval channel (bans.message). Used when a reason is
+		redacted or edited by staff (compliance/04-dpia.md, action 7). The message stays: servers keep the
+		warning, only its text changes. Returns how many edits were queued.
+
+		ban_messages has no channel id, so, like revoke_bans, this looks in each server's current mod channel;
+		a copy in a channel the server has since replaced is skipped and logged."""
+		queued = 0
+		for ban_message in BanMessageTransactions().get_by_ban_id(ban_id=ban_id) :
+			guild = bot.get_guild(ban_message.server_id)
+			if guild is None :
+				logging.info(f"Cannot update ban {ban_id} in server {ban_message.server_id}: server not cached")
+				continue
+			channel = await ConfigData().get_channel(guild, "modchannel")
+			if channel is None :
+				logging.info(f"Cannot update ban {ban_id} in {guild.name}({guild.id}): no mod channel")
+				continue
+			queue().add(self._edit_reason(channel, ban_message.message_id, reason), priority=0)
+			queued += 1
+		ban = BanTransactions().get(ban_id, override=True)
+		approval_channel = bot.get_channel(bot.APPROVALCHANNEL)
+		if ban is not None and ban.message and approval_channel is not None :
+			queue().add(self._edit_reason(approval_channel, ban.message, reason), priority=0)
+			queued += 1
+		return queued
+
+	# ============================================================
+	async def _edit_reason(self, channel, message_id, reason: str) -> bool :
+		"""Replaces the reason (the first embed's description) in one delivered ban message."""
+		try :
+			message = await channel.fetch_message(int(message_id))
+		except discord.NotFound :
+			logging.info(f"Ban message {message_id} in #{channel.name} no longer exists; nothing to update")
+			return False
+		except (discord.Forbidden, discord.HTTPException) as e :
+			logging.warning(f"Could not read ban message {message_id} in #{channel.name}: {e}")
+			return False
+		if not message.embeds :
+			return False
+		embed = message.embeds[0]
+		if embed.description == reason :
+			return True
+		embed.description = reason
+		try :
+			await message.edit(embed=embed)
+		except (discord.Forbidden, discord.HTTPException) as e :
+			logging.warning(f"Could not update ban message {message_id} in #{channel.name}: {e}")
+			return False
+		return True

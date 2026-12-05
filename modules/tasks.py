@@ -6,14 +6,14 @@ import discord
 from discord.ext import commands, tasks
 
 from classes.access import AccessControl
-from classes.ban import recheck
+from classes import staffcopies
+from classes.ban import recheck, redaction, retention
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
 from classes.dashboard.Servers import Servers
 from classes.queue import queue
 from classes.support import quickleaves, weeklyreport
 from classes.tasks import pending_bans
-from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 
 
@@ -27,6 +27,8 @@ class Tasks(commands.Cog) :
 		self.clean_convict_bans.start()
 		self.weekly_report.start()
 		self.recheck_bans.start()
+		self.purge_staff_channels.start()
+		self.apply_retention.start()
 
 	# ============================================================
 	def cog_unload(self) :
@@ -37,6 +39,8 @@ class Tasks(commands.Cog) :
 		self.clean_convict_bans.cancel()
 		self.weekly_report.cancel()
 		self.recheck_bans.cancel()
+		self.purge_staff_channels.cancel()
+		self.apply_retention.cancel()
 
 
 	# ============================================================
@@ -131,18 +135,13 @@ class Tasks(commands.Cog) :
 	# ============================================================
 	@tasks.loop(hours=24)
 	async def clean_convict_bans(self):
-		logging.info(f"Cleaning convict bans from servers")
-		bans = BanTransactions().get_criminal_bans()
-		total_bans = len(bans)
-		current = 0
-
-		for ban in bans:
-			if current % 10 == 0:
-				logging.info(f"Redacting criminal bans: {current}/{total_bans}")
-				await asyncio.sleep(0)
-			BanTransactions().update(ban.ban_id, reason="This account was removed due to a significant breach of Discord’s Terms of Service. Details are not retained or disclosed, please reach out to the server for more information.", edited_by="System")
-			current += 1
-		logging.info(f"Cleaned up {current}/{total_bans} criminal bans from servers")
+		"""Daily backstop: rewrites stored reasons that match a "redact" flagged term (classes/ban/redaction.py).
+		New bans with those terms are held for staff review before they are shared."""
+		try :
+			await redaction.redact_stored_reasons(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Redacting conviction language failed: {e}", exc_info=True)
 
 
 	# ============================================================
@@ -170,6 +169,38 @@ class Tasks(commands.Cog) :
 		except Exception as e :
 			# A failing run must not stop the loop; next week's run tries again.
 			logging.error(f"Ban re-check task failed: {e}", exc_info=True)
+
+	# ============================================================
+	@tasks.loop(time=time(hour=14, tzinfo=timezone.utc))
+	async def purge_staff_channels(self) :
+		"""Daily: deletes Banwatch's own messages older than 90 days from the review-queue, stats and developer
+		channels (classes/staffcopies.py, DPIA action 8). Review messages still awaiting a decision are kept."""
+		try :
+			await staffcopies.purge_channels(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Staff channel purge failed: {e}", exc_info=True)
+
+	# ============================================================
+	@tasks.loop(time=time(hour=15, tzinfo=timezone.utc))
+	async def apply_retention(self) :
+		"""Daily: removes bans past their retention period (classes/ban/retention.py, DPIA action 12). Deletes
+		nothing until the operator has confirmed the first batch with /dev retention_confirm."""
+		try :
+			await retention.apply(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Retention run failed: {e}", exc_info=True)
+
+	# ============================================================
+	@apply_retention.before_loop
+	async def before_apply_retention(self) :
+		await self.bot.wait_until_ready()
+
+	# ============================================================
+	@purge_staff_channels.before_loop
+	async def before_purge_staff_channels(self) :
+		await self.bot.wait_until_ready()
 
 	# ============================================================
 	@recheck_bans.before_loop

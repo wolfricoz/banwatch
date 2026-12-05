@@ -4,6 +4,7 @@ import os
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.configdata import ConfigData
 from database.transactions.BanTransactions import BanTransactions
 from view.base.secureview import SecureView
@@ -30,9 +31,10 @@ class CommunicationButtons(SecureView) :
 	async def report(self, interaction: discord.Interaction, button: discord.ui.Button) :
 		await self.load_data(interaction)
 		staff_channel = self.bot.get_channel(int(os.getenv("BANS")))
-		await send_message(staff_channel, f"Report abuse from {interaction.guild.name} for appeal: {self.ban_id}",
-		                   embed=interaction.message.embeds[0])
-		await send_response(interaction, f"Successfully sent the report to the BanWatch staff!")
+		await staffcopies.track(self.ban_id, await send_message(
+			staff_channel, f"Report abuse from {interaction.guild.name} for appeal: {self.ban_id}",
+			embed=interaction.message.embeds[0]))
+		await send_response(interaction, f"Successfully sent the report to the banwatch staff!")
 
 
 

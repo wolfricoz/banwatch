@@ -104,7 +104,7 @@ class LookUp(SecureView) :
 			embed.add_field(
 				name=f"{guild_name} (ban_id: {ban.ban_id})",
 				value=f"{ban.reason}\n"
-				      f"verified: {'Yes' if ban.verified else 'No'}, Record Created: {created_at if not ban.date_override else ban.date_override}{f', {staff_data}' if override else ''}{edited}",
+				      f"evidence reviewed: {'Yes' if ban.verified else 'No'}, Record Created: {created_at if not ban.date_override else ban.date_override}{f', {staff_data}' if override else ''}{edited}",
 				inline=False
 			)
 

@@ -4,6 +4,7 @@ import time
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.appeal import inform_user
 from classes.ban.ban_channel import UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.bans import Bans
@@ -55,7 +56,10 @@ class BanApproval(SecureView) :
 		owner = guild.owner
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
-		banembed.add_field(name="BanWatch Verified", value="This ban was verified by BanWatch staff")
+		# Worded so it cannot be read as Banwatch vouching for the allegation (compliance/04-dpia.md, action 15).
+		banembed.add_field(name="Evidence reviewed by Banwatch staff",
+		                   value="Staff checked that the evidence supports this reason. Banwatch does not establish what "
+		                         "happened; the ban is the reporting server's decision.")
 		banembed.set_footer(text=f"Server Invite: {ban_entry.guild.invite} Server Owner: {owner} ban ID: {self.wait_id}. ")
 		queue().add(send_response(interaction,
 		                          f"Approved `{interaction.message.embeds[0].title}`   with proof by {interaction.user.mention}! {'Silent option was true, ban not broadcast' if self.silent else ''}",
@@ -134,7 +138,7 @@ class BanApproval(SecureView) :
 		banembed.set_footer(text=f"Ban hidden until evidence is provided: {message}"[:2048])
 		denial_channel = self.bot.get_channel(self.bot.DENIALCHANNEL)
 		if denial_channel :
-			await denial_channel.send(embed=banembed)
+			await staffcopies.track(self.wait_id, await denial_channel.send(embed=banembed))
 
 		mod_channel = await resolve_ban_channel(guild)
 		if mod_channel is None :
@@ -153,7 +157,9 @@ class BanApproval(SecureView) :
 			return
 		await interaction.response.defer(ephemeral=True)
 
-		view = SelectReason()
+		ban_entry = BanTransactions().get(self.wait_id, override=True)
+		# Staff work in the support server; the ⚙️ reasons offered are the origin server's own.
+		view = SelectReason(guild_id=ban_entry.gid if ban_entry else None)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()
@@ -171,7 +177,8 @@ class BanApproval(SecureView) :
 			await self.reply(interaction, "No reason was provided, the ban reason was not changed.")
 			return
 
-		await Bans().change_ban_reason(self.wait_id, reason, interaction.user.global_name)
+		# With the bot, copies already delivered to servers get the new wording too (DPIA action 7).
+		await Bans().change_ban_reason(self.wait_id, reason, interaction.user.global_name, bot=interaction.client)
 		await self.reply(interaction,
 		                 f"You have changed the reason for `{interaction.message.embeds[0].description}` to `{reason}`")
 		# update the embed of the message
@@ -189,7 +196,7 @@ class BanApproval(SecureView) :
 			return
 		guild, user, reason = await self.get_ban_data(ban_entry)
 		user_id = user.id
-		entries = ProofTransactions().get(ban_id=self.wait_id)
+		entries = ProofTransactions().get(ban_id=self.wait_id, staff=True)
 		await EvidenceController().send_proof(interaction, entries, self.wait_id)
 
 	# ============================================================
@@ -217,7 +224,7 @@ class BanApproval(SecureView) :
 		await send_response(interaction,
 		                    f"Hidden `{interaction.message.embeds[0].title}`  with reason `{deny_reason}` by {interaction.user.mention}!",
 		                    ephemeral=False)
-		await denial_channel.send(embed=banembed)
+		await staffcopies.track(self.wait_id, await denial_channel.send(embed=banembed))
 		if mod_channel :
 			ui = EvidenceUI(user, guild, ban_entry.ban_id, reason, staff_reason=deny_reason)
 			await ui.send_embed(mod_channel)
@@ -245,7 +252,7 @@ class BanApproval(SecureView) :
 		await self.update_embed(interaction, "hidesilent")
 		await send_response(interaction,
 		                    f"Silently Hidden `{interaction.message.embeds[0].title}`  by {interaction.user.mention}!")
-		await denial_channel.send(embed=banembed)
+		await staffcopies.track(self.wait_id, await denial_channel.send(embed=banembed))
 
 	# ============================================================
 	async def update_embed(self, interaction, action="verify") :

@@ -1,4 +1,5 @@
 import asyncio
+import io
 import logging
 import os
 import re
@@ -13,6 +14,7 @@ from discord.utils import get
 from discord_py_utilities.messages import send_message, send_response
 
 from classes.access import AccessControl
+from classes.ban import retention
 from classes.bans import Bans
 from classes.configdata import ConfigData
 from classes.configer import Configer
@@ -26,6 +28,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.FlaggedTermsTransactions import FlaggedTermsTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StaffTransactions import StaffTransactions
+from view.buttons.confirm import Confirm
 from view.modals.inputmodal import send_modal
 from view.v2.EvidenceSubmission import EvidenceUI
 
@@ -215,11 +218,21 @@ class DevTools(commands.GroupCog, name="dev") :
 		Choice(name="add", value="add"),
 		Choice(name="remove", value="remove"),
 		Choice(name="list", value="list")
+	], action=[
+		Choice(name="review: hold the ban for staff review", value="review"),
+		Choice(name="block: refuse the ban", value="block"),
+		Choice(name="redact: conviction language, review + daily rewrite", value="redact"),
+		Choice(name="countreview: review at 3+ matches", value="countreview"),
+		Choice(name="countblock: refuse at 3+ matches", value="countblock"),
 	])
+	@app_commands.describe(action="What a match does (add only; default review)",
+	                       regex="Treat the term as a regular expression, e.g. \\bword\\b (add only)")
 	@AccessControl().check_access("dev")
-	async def checklist(self, interaction: discord.Interaction, operation: Choice[str], word: str = None) :
+	async def checklist(self, interaction: discord.Interaction, operation: Choice[str], word: str = None,
+	                    action: Choice[str] = None, regex: bool = False) :
 		"""
-		[DEV] Manages the list of flagged terms for controversial content.
+		[DEV] Manages the list of flagged terms for controversial content. When adding, `action` sets what a match
+		does (default review) and `regex` treats the term as a regular expression.
 
 		**Permissions:**
 		- `Developer`
@@ -227,10 +240,19 @@ class DevTools(commands.GroupCog, name="dev") :
 		if operation.value == "add" :
 			if word is None :
 				return await send_response(interaction, "Please provide a word to add")
-			result = FlaggedTermsTransactions().add(term=word, action='review')
+			term_action = action.value if action else "review"
+			if regex :
+				try :
+					re.compile(word)
+				except re.error as e :
+					return await send_response(interaction, f"That is not a valid regular expression: {e}",
+					                           ephemeral=True)
+			result = FlaggedTermsTransactions().add(term=word, action=term_action, regex=regex)
 			if not result :
 				return await send_response(interaction, f"Failed to add {word} to the checklist")
-			return await send_response(interaction, f"Added {word} to the flagged terms list", ephemeral=True)
+			return await send_response(interaction, f"Added {word} to the flagged terms list "
+			                                        f"(action: {term_action}{', regex' if regex else ''})",
+			                           ephemeral=True)
 
 		if operation.value == "remove" :
 			if word is None :
@@ -689,6 +711,76 @@ class DevTools(commands.GroupCog, name="dev") :
 	async def toolbox(self, interaction: discord.Interaction, tool: Choice['str']) :
 		result = await Toolbox().run(interaction, tool.value)
 		await send_response(interaction, result)
+
+	# ============================================================
+	@app_commands.command(name="erase_ban", description="[DEV] Permanently erase a ban from Banwatch (irreversible)")
+	@app_commands.choices(reason=[
+		Choice(name="Erasure request upheld", value="erasure"),
+		Choice(name="The user is under 18", value="minor"),
+		Choice(name="The record is inaccurate", value="inaccurate"),
+	])
+	@AccessControl().check_access("dev")
+	async def erase_ban(self, interaction: discord.Interaction, ban_id: str, reason: Choice[str]) :
+		"""
+		[DEV] Permanently removes a ban from Banwatch: delivered copies, staff copies, the record, its evidence and appeals. The origin server is told why (for a minor, only that it was removed), and the ban is suppressed so the sweep does not re-import it while it stands on Discord. Irreversible; asks for confirmation.
+
+		**Permissions:**
+		- `Developer`
+		"""
+		ban = BanTransactions().get(int(ban_id), override=True) if ban_id.isdigit() else None
+		if ban is None :
+			return await send_response(interaction, f"Ban `{ban_id}` was not found.", ephemeral=True)
+		if ban.minor_status or reason.value in retention.MINOR_CODES :
+			told = "that the ban was removed, without a reason (minors policy)"
+		else :
+			told = f"*removed from Banwatch: {retention.reason_text(reason.value)}*"
+		if not await Confirm(timeout=120).send_confirm(
+				interaction, f"Erase ban `{ban_id}` from Banwatch? This cannot be undone. The origin server will be "
+				             f"told {told}.") :
+			return
+		await retention.remove_ban(self.bot, int(ban_id), reason.value)
+		logging.info(f"[retention] {interaction.user.id} erased ban {ban_id} ({reason.value})")
+		await interaction.followup.send(f"Ban `{ban_id}` was erased ({reason.name}).", ephemeral=True)
+
+	# ============================================================
+	@app_commands.command(name="retention_confirm",
+	                      description="[DEV] Review what retention would delete, and confirm the first batch once")
+	@AccessControl().check_access("dev")
+	async def retention_confirm(self, interaction: discord.Interaction) :
+		"""
+		[DEV] Shows every ban past its retention period and, after confirmation, starts the automatic deletions: the first batch now, the rest by the daily job. Needed once; until then the daily job only counts.
+
+		**Permissions:**
+		- `Developer`
+		"""
+		# Reading every ban takes longer than Discord's 3-second window.
+		await interaction.response.defer(ephemeral=True, thinking=True)
+		expired = retention.find_expired(await asyncio.to_thread(BanTransactions().get_retention_rows))
+		if retention.is_confirmed() :
+			return await interaction.followup.send(f"Already confirmed; the daily job handles the {len(expired)} expired "
+			                                       f"bans.", ephemeral=True)
+		if not expired :
+			return await interaction.followup.send("No bans are past their retention period yet.", ephemeral=True)
+		by_category = {}
+		for expiry in expired :
+			by_category[expiry.category] = by_category.get(expiry.category, 0) + 1
+		counts = ", ".join(f"{category}: {count}" for category, count in sorted(by_category.items()))
+		content = "ban_id | category | period | expired on\n" + "\n".join(
+			f"{e.ban_id} | {e.category} | {e.period} | {e.expires_at:%Y-%m-%d}" for e in expired) + "\n"
+		view = Confirm(timeout=300)
+		await interaction.followup.send(
+			f"**{len(expired)}** bans are past their retention period ({counts}). Confirming removes them for good: "
+			f"up to {retention.MAX_PER_RUN} now, the rest by the daily job, and every origin server is told. "
+			f"From then on expired bans are removed automatically. Continue?",
+			view=view, ephemeral=True, file=discord.File(io.BytesIO(content.encode("utf-8")), "retention.txt"))
+		await view.wait()
+		if not view.value :
+			return await interaction.followup.send("Retention not started.", ephemeral=True)
+		retention.confirm(BanTransactions.approver(interaction.user))
+		removed = await retention.apply(self.bot)
+		logging.info(f"[retention] {interaction.user.id} confirmed retention; first batch removed {removed}")
+		await interaction.followup.send(f"Retention started: {removed} bans removed now; the daily job continues "
+		                                f"with the rest.", ephemeral=True)
 
 
 

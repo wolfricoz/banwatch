@@ -74,6 +74,14 @@ class Bans(Timestamps, Base) :
 	# says whether it was shared. Set and cleared by BanTransactions; see compliance/04-dpia.md action 2.
 	approved_by: Mapped[str | None] = mapped_column(String(1024, ), nullable=True)
 	approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+	# A verified ban's one-time renewal of its retention period (/staff renew_ban; compliance/04-dpia.md action 12).
+	renewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+	renewed_by: Mapped[str | None] = mapped_column(String(1024, ), nullable=True)
+	renewal_reason: Mapped[str | None] = mapped_column(String(1024, ), nullable=True)
+	# Minors policy (compliance/04-dpia.md, risk 5.6): "age" for an age ban (banned for being underage, or a minor's
+	# lesser conduct converted to one), "serious" for a minor's serious-harm conduct record. Both live 2 years and
+	# their evidence is shown to Banwatch staff only. None for everything else.
+	minor_status: Mapped[str | None] = mapped_column(String(32, ), nullable=True)
 	proof: Mapped[List["Proof"]] = relationship("Proof", back_populates="ban",
 	                                            cascade="all, save-update, merge, delete, delete-orphan")
 	appeals: Mapped[List["Appeals"]] = relationship("Appeals", back_populates="ban",
@@ -185,6 +193,28 @@ class BanMessages(Timestamps,Base) :
 	id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 	server_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("servers.id", ondelete="CASCADE"))
 	ban_id: Mapped[int] = mapped_column(BigInteger)
+	message_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+
+
+class BanSuppressions(Timestamps, Base) :
+	"""Bans removed by expiry or erasure, so the sweep does not re-import them while they stand."""
+	# Cleared when the ban is lifted on Discord, so a later re-ban gets a fresh record (compliance/04-dpia.md,
+	# action 12). Holds no reason text: the ban id, the server, why it was removed, and when.
+	__tablename__ = "ban_suppressions"
+	id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+	ban_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+	guild_id: Mapped[int] = mapped_column(BigInteger, index=True)
+	reason_code: Mapped[str] = mapped_column(String(64))
+
+
+class StaffChannelMessages(Timestamps, Base) :
+	"""Banwatch's own posts about a ban in its staff channels, deleted together with the ban record."""
+	# Review queue and denied channel posts (compliance/04-dpia.md, action 8). No foreign key to bans: the row
+	# must outlive the ban row long enough to delete the messages it points at.
+	__tablename__ = "staff_channel_messages"
+	id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+	ban_id: Mapped[int] = mapped_column(BigInteger, index=True)
+	channel_id: Mapped[int] = mapped_column(BigInteger)
 	message_id: Mapped[int] = mapped_column(BigInteger, unique=True)
 
 

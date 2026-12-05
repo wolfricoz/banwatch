@@ -4,6 +4,7 @@ import discord
 from discord.ext import commands
 
 from classes.bans import Bans
+from database.transactions.SuppressionTransactions import SuppressionTransactions
 
 
 class UnBanEvents(commands.Cog):
@@ -30,6 +31,8 @@ class UnBanEvents(commands.Cog):
             await guild.owner.send(f"Please give me the permission to view audit logs to get the reason for the unban of {user}")
         await Bans().revoke_bans(self.bot, unique_id, reason)
         await Bans().delete_ban(user.id, guild.id)
+        # A ban removed by expiry or erasure stays suppressed only while it stands (DPIA action 12).
+        SuppressionTransactions().clear(unique_id)
         # await Bans().update(self.bot)
         logging.info("List updated")
 

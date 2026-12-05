@@ -1,0 +1,225 @@
+"""Tests for ban retention and suppression (compliance/04-dpia.md, action 12).
+
+Lifetimes from created_at: hidden 90 days, verified 5 years (+5 once by renewal), everything else 3 years.
+Removal is complete (delivered copies, staff copies, record, notice to the origin server with the reason) and
+leaves a suppression row so the sweep does not re-import the ban while it stands. Nothing is deleted until the
+operator confirms the first batch once.
+"""
+import logging
+import os
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from classes.ban import retention
+from database.current import create_bot_database, drop_bot_database
+from database.transactions.BanTransactions import BanTransactions
+from database.transactions.ServerTransactions import ServerTransactions
+from database.transactions.SuppressionTransactions import SuppressionTransactions
+
+NOW = datetime(2030, 6, 1, tzinfo=timezone.utc)
+GUILD = 395614061393477632
+
+
+def row(ban_id=1, created=None, verified=False, hidden=False, approved=True, renewed_at=None, message=None) :
+	return SimpleNamespace(ban_id=ban_id, uid=ban_id, gid=GUILD, created_at=created or NOW, verified=verified,
+	                       hidden=hidden, approved=approved, renewed_at=renewed_at, message=message)
+
+
+class Lifetimes(unittest.TestCase) :
+	def test_each_category_gets_its_period(self) :
+		created = datetime(2025, 3, 10, tzinfo=timezone.utc)
+		cases = [
+			(row(created=created, hidden=True, verified=True), "hidden", datetime(2025, 6, 8, tzinfo=timezone.utc)),
+			(row(created=created, verified=True), "verified", datetime(2030, 3, 10, tzinfo=timezone.utc)),
+			(row(created=created, verified=True, renewed_at=NOW), "verified (renewed)", datetime(2035, 3, 10, tzinfo=timezone.utc)),
+			(row(created=created), "regular", datetime(2028, 3, 10, tzinfo=timezone.utc)),
+			(row(created=created, approved=False), "regular", datetime(2028, 3, 10, tzinfo=timezone.utc)),  # pending
+		]
+		for ban, category, expires in cases :
+			with self.subTest(category=category) :
+				expiry = retention.expiry_of(ban)
+				self.assertEqual((expiry.category, expiry.expires_at), (category, expires))
+
+	def test_leap_day_and_naive_dates(self) :
+		self.assertEqual(retention.expiry_of(row(created=datetime(2024, 2, 29))).expires_at,
+		                 datetime(2027, 2, 28, tzinfo=timezone.utc))
+
+	def test_find_expired_is_oldest_first(self) :
+		rows = [row(1, NOW - timedelta(days=4 * 365)), row(2, NOW - timedelta(days=100)), row(3, NOW - timedelta(days=100), hidden=True),
+		        row(4, NOW - timedelta(days=5 * 365))]
+		self.assertEqual([e.ban_id for e in retention.find_expired(rows, NOW)], [4, 1, 3])
+
+	def test_heads_up_lists_renewable_verified_bans_only(self) :
+		almost = NOW.replace(year=NOW.year - 5) + timedelta(days=10)
+		rows = [row(1, almost, verified=True), row(2, almost, verified=True, renewed_at=NOW), row(3, almost),
+		        row(4, NOW - timedelta(days=30), verified=True)]
+		self.assertEqual([e.ban_id for e in retention.expiring_soon(rows, NOW)], [1])
+
+	def test_the_notice_states_the_reason(self) :
+		self.assertEqual(retention.reason_text("expired", "3 years"), "it passed Banwatch's retention period (3 years)")
+		self.assertEqual(retention.reason_text("minor"), "the user is under 18")
+
+
+class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
+	def setUp(self) :
+		logging.disable(logging.CRITICAL)
+		self.addCleanup(logging.disable, logging.NOTSET)
+		create_bot_database()
+		ServerTransactions().add(GUILD, "owner", "server", 100, "invite")
+		self.bans = BanTransactions()
+		self.bans.add(1, GUILD, "Raided the server repeatedly", "staff", approved=True, approved_by="t", verified=True)
+		self.bans.add(2, GUILD, "Spammed invites", "staff", approved=True, approved_by="t")
+		folder = tempfile.TemporaryDirectory()
+		self.addCleanup(folder.cleanup)
+		marker = patch.object(retention, "CONFIRM_MARKER", os.path.join(folder.name, "settings", "confirmed"))
+		marker.start()
+		self.addCleanup(marker.stop)
+
+	def tearDown(self) :
+		drop_bot_database()
+
+	def test_renewal_is_once_and_verified_only(self) :
+		self.assertIsNone(self.bans.renew(1 + GUILD, "staffer (5)", "Groomed members over months, still relevant"))
+		ban = self.bans.get(1 + GUILD, override=True)
+		self.assertEqual((ban.renewed_by, ban.renewal_reason[:7]), ("staffer (5)", "Groomed"))
+		self.assertEqual(self.bans.renew(1 + GUILD, "x", "again"), "this ban has already been renewed once")
+		self.assertEqual(self.bans.renew(2 + GUILD, "x", "not verified"), "only verified bans can be renewed")
+		self.assertEqual(self.bans.renew(999, "x", "missing"), "ban not found")
+
+	def test_retention_rows_skip_soft_deleted_bans(self) :
+		self.bans.delete_soft(2 + GUILD)
+		self.assertEqual([r.ban_id for r in self.bans.get_retention_rows()], [1 + GUILD])
+
+	def test_suppression_table(self) :
+		rows = SuppressionTransactions()
+		rows.add(10, GUILD, "expired")
+		rows.add(11, GUILD, "minor")
+		rows.add(12, 7, "erasure")
+		self.assertTrue(rows.exists(10))
+		self.assertEqual(rows.get_ids_for_guild(GUILD), {10, 11})
+		self.assertEqual(rows.clear_missing(GUILD, still_banned={11}), 1)
+		self.assertEqual(rows.get_ids_for_guild(GUILD), {11})
+		self.assertTrue(rows.clear(11))
+		self.assertFalse(rows.clear(11))
+		self.assertEqual(rows.count(), 1)
+
+	async def _remove(self, failing=False, reason_code="erasure") :
+		revoke = AsyncMock(side_effect=RuntimeError("discord down") if failing else None)
+		with patch("classes.bans.Bans.revoke_bans", new=revoke), \
+				patch.object(retention.staffcopies, "delete_copies", new=AsyncMock()) as copies, \
+				patch.object(retention, "_notify_origin", new=AsyncMock()) as notify :
+			removed = await retention.remove_ban(MagicMock(), 2 + GUILD, reason_code)
+		return removed, revoke, copies, notify
+
+	async def test_remove_ban_is_complete_and_suppresses(self) :
+		removed, revoke, copies, notify = await self._remove()
+		self.assertTrue(removed)
+		revoke.assert_awaited_once()
+		copies.assert_awaited_once()
+		self.assertEqual(notify.await_args.args[-1], "the user's erasure request was upheld")
+		self.assertIsNone(self.bans.get(2 + GUILD, override=True))
+		self.assertTrue(SuppressionTransactions().exists(2 + GUILD))
+
+	async def test_a_minor_removal_gives_the_origin_no_reason(self) :
+		removed, revoke, _, notify = await self._remove(reason_code="minor")
+		self.assertTrue(removed)
+		self.assertIsNone(notify.await_args.args[-1])
+		self.assertTrue(SuppressionTransactions().exists(2 + GUILD))
+
+	async def test_a_discord_failure_does_not_stop_the_removal(self) :
+		removed, *_ = await self._remove(failing=True)
+		self.assertTrue(removed)
+		self.assertIsNone(self.bans.get(2 + GUILD, override=True))
+		self.assertTrue(SuppressionTransactions().exists(2 + GUILD))
+
+	async def test_nothing_is_deleted_before_the_confirmation(self) :
+		later = datetime.now(tz=timezone.utc) + timedelta(days=11 * 365)
+		with patch.object(retention, "remove_ban", new=AsyncMock(return_value=True)) as remove :
+			self.assertEqual(await retention.apply(MagicMock(), later), 0)
+			remove.assert_not_awaited()
+			retention.confirm("operator (1)")
+			self.assertTrue(retention.is_confirmed())
+			self.assertEqual(await retention.apply(MagicMock(), later), 2)
+		self.assertEqual({c.args[1] for c in remove.await_args_list}, {1 + GUILD, 2 + GUILD})
+
+
+class _Bans :
+	def __init__(self, entries) :
+		self.entries = entries
+
+	def __call__(self, **kwargs) :
+		return self
+
+	def __aiter__(self) :
+		return self._iterate()
+
+	async def _iterate(self) :
+		for entry in self.entries :
+			yield entry
+
+
+class SweepSuppression(unittest.IsolatedAsyncioTestCase) :
+	async def test_suppressed_bans_are_skipped_and_lifted_ones_cleared(self) :
+		from classes.bans import Bans
+		logging.disable(logging.CRITICAL)
+		self.addCleanup(logging.disable, logging.NOTSET)
+		entries = [SimpleNamespace(user=SimpleNamespace(id=uid, bot=False), reason="raiding") for uid in (1, 2)]
+		guild = MagicMock(id=GUILD, bans=_Bans(entries))
+		guild.name = "server"
+		guild.me.guild_permissions.ban_members = True
+		with patch("classes.bans.ServerTransactions") as servers, \
+				patch("classes.bans.resolve_ban_channel", new=AsyncMock(return_value=MagicMock())), \
+				patch("classes.bans.Server") as server, \
+				patch("classes.bans.recently_banned_ids", new=AsyncMock(return_value=set())), \
+				patch("classes.bans.SuppressionTransactions") as suppressions, \
+				patch("classes.ban.BanChecker.BanChecker") as checker :
+			servers.return_value.get.return_value = MagicMock(hidden=False)
+			server.return_value.check_ban.return_value = False
+			server.return_value.check_missed_ids.return_value = []
+			suppressions.return_value.get_ids_for_guild.return_value = {1 + GUILD, 99}
+			checker.return_value.run = AsyncMock()
+			checker.return_value.evaluate_ban = AsyncMock()
+			await Bans().check_guild_bans(MagicMock(), guild)
+		# User 1 is suppressed, so only user 2 is evaluated.
+		self.assertEqual([c.args[1].user.id for c in checker.call_args_list], [2])
+		suppressions.return_value.clear_missing.assert_called_once_with(GUILD, {1 + GUILD, 2 + GUILD})
+
+
+class LiftingClearsSuppression(unittest.IsolatedAsyncioTestCase) :
+	async def test_unban_clears_it(self) :
+		from listeners.on_member_unban import UnBanEvents
+		guild = MagicMock(id=GUILD)
+		guild.audit_logs = _Bans([])
+		user = MagicMock(id=5)
+		with patch("listeners.on_member_unban.Bans") as bans, \
+				patch("listeners.on_member_unban.SuppressionTransactions") as suppressions :
+			bans.return_value.revoke_bans = AsyncMock()
+			bans.return_value.delete_ban = AsyncMock()
+			cog = UnBanEvents.__new__(UnBanEvents)
+			cog.bot = MagicMock()
+			await UnBanEvents.on_member_unban(cog, guild, user)
+		suppressions.return_value.clear.assert_called_once_with(5 + GUILD)
+
+
+class WeeklyHeadsUp(unittest.TestCase) :
+	def test_the_report_shows_expiring_bans_and_the_pending_confirmation(self) :
+		from classes.support import weeklyreport
+		from test_modules.test_weekly_report import _report
+		report = _report(retention={"expiring_soon" : [(42, NOW)], "awaiting_confirmation" : 7})
+		fields = {f.name : f.value for embed in weeklyreport.build_embeds(report) for f in embed.fields}
+		self.assertIn("`42` on 2030-06-01", fields["Retention"])
+		self.assertIn("**7** expired bans await the one-time confirmation", fields["Retention"])
+
+	def test_once_confirmed_only_the_heads_up_remains(self) :
+		from classes.support import weeklyreport
+		from test_modules.test_weekly_report import _report
+		report = _report(retention={"expiring_soon" : [], "awaiting_confirmation" : None})
+		fields = {f.name : f.value for embed in weeklyreport.build_embeds(report) for f in embed.fields}
+		self.assertNotIn("retention_confirm", fields["Retention"])
+
+
+if __name__ == "__main__" :
+	unittest.main()

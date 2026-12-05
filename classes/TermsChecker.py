@@ -39,6 +39,15 @@ class TermsChecker:
 
 
 	# ============================================================
+	def redact(self):
+		"""Conviction-type language (compliance/04-dpia.md, action 6). At vetting time it is a review hit, so the
+		ban is held for staff before it is shared; the daily clean_convict_bans task rewrites matching reasons
+		that are already stored. Hence result "review", not a separate verdict."""
+		self.checkTerms(first_stop=True)
+		if len(self.found) > 0:
+			self.result = "review"
+
+	# ============================================================
 	def block(self):
 		self.checkTerms(first_stop=True)
 		if len(self.found) > 0 :

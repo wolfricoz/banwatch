@@ -1,9 +1,16 @@
+"""Two-way communication between the reporting user and the banwatch staff (ReportButtons).
+
+The report itself is posted in the staff channel, staff respond with the button which DMs the
+reporter. That DM carries the same view, allowing the reporter to respond back to the staff
+channel. The ban id in the embed footer is what keeps the conversation routed.
+"""
 import logging
 import os
 
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.access import AccessControl
 from database.transactions.BanTransactions import BanTransactions
 from view.base.secureview import SecureView
@@ -11,12 +18,7 @@ from view.modals.inputmodal import send_modal
 
 
 class ReportButtons(SecureView) :
-	"""Two way communication between the reporting user and the BanWatch staff.
-
-	The report itself is posted in the staff channel, staff respond with the button which DMs the
-	reporter. That DM carries the same view, allowing the reporter to respond back to the staff
-	channel. The ban id in the embed footer is what keeps the conversation routed.
-	"""
+	"""Two-way conversation between a reporting user and Banwatch staff; see the module docstring."""
 	bot = None
 
 	def __init__(self) :
@@ -66,8 +68,8 @@ class ReportButtons(SecureView) :
 			staff_channel = self.bot.get_channel(int(os.getenv("BANS")))
 			if staff_channel is None :
 				return await send_message(interaction.channel,
-				                          "Unable to deliver your response, please contact the BanWatch staff directly.")
-			await send_message(staff_channel, " ", embed=embed, view=ReportButtons())
+				                          "Unable to deliver your response, please contact the banwatch staff directly.")
+			await staffcopies.track(self.ban_id, await send_message(staff_channel, " ", embed=embed, view=ReportButtons()))
 			return
 		try :
 			await send_message(self.user, " ", embed=embed, view=ReportButtons())

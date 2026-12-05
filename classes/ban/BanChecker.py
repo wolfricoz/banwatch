@@ -32,8 +32,9 @@ _LEADING_TAG = re.compile(r"[\[(]\s*(" + "|".join(map(re.escape, REASON_TAGS)) +
 _EDGE_PUNCTUATION = " .,!?;:'\"`*_~()[]{}<>-"
 # "cross-ban from X", "Cross banned from X", "crossban: X", "[Cross-ban] from X", "cross-ban - X" or just
 # "cross-ban". Anchored at the start, so a reason that merely mentions a cross-ban is left alone.
-# The flagged_terms actions check_flagged_terms runs, each through its own TermsChecker.
-TERM_ACTIONS = ("review", "countreview", "block", "countblock")
+# The flagged_terms actions check_flagged_terms runs, each through its own TermsChecker. "redact" (conviction
+# language) counts as a review hit at vetting time; see TermsChecker.redact.
+TERM_ACTIONS = ("review", "countreview", "redact", "block", "countblock")
 _CROSS_BAN = re.compile(r"cross[\s_-]*ban(?:ned)?[\])}>\"'`*_]*(?:\s+from\s+\S|\s*[:|-]\s*\S|$)")
 
 
@@ -294,6 +295,7 @@ class BanChecker() :
 		checks = {
 			"reviewCheck"      : checker("review"),
 			"countReviewCheck" : checker("countreview"),
+			"redactCheck"      : checker("redact"),
 			"blockCheck"       : checker("block"),
 			"blockReviewCheck" : checker("countblock"),
 		}

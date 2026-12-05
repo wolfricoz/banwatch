@@ -6,6 +6,9 @@ from discord_py_utilities.messages import send_response
 
 from classes.ConfigSetup import ConfigSetup
 from database.transactions.ServerTransactions import ServerTransactions
+from project.data import DOCUMENTATION, TERMS_OF_SERVICE
+
+BAN_GUIDELINES = f"{DOCUMENTATION}BanGuidelines"
 
 
 class OnboardingLayout(discord.ui.LayoutView) :
@@ -35,6 +38,8 @@ To get started with BanWatch, you need to configure it. There are a few ways to 
 3. **Dashboard Setup**: Configure the bot through our web dashboard for an easy-to-use interface.
 
 Please select one of the setup methods below to begin.
+
+-# By using Banwatch, your server agrees to the [Terms of Service](""" + TERMS_OF_SERVICE + """) and the [Ban Guidelines](""" + BAN_GUIDELINES + """).
 """
 		),
 		discord.ui.Separator(visible=True),
@@ -81,6 +86,8 @@ Please select one of the setup methods below to begin.
 	links = discord.ui.ActionRow()
 	links.add_item(discord.ui.Button(label="Dashboard Setup", style=discord.ButtonStyle.link, url=os.getenv("DASHBOARD_URL")))
 	links.add_item(discord.ui.Button(label="Documentation", style=discord.ButtonStyle.link, url="https://wolfricoz.github.io/banwatch/"))
+	# Accepted by use; existing servers are told by announcement (compliance/04-dpia.md, action 14).
+	links.add_item(discord.ui.Button(label="Terms of Service", style=discord.ButtonStyle.link, url=TERMS_OF_SERVICE))
 	if support_server is not None:
 		links.add_item(discord.ui.Button(label="Support Server", style=discord.ButtonStyle.link, url=support_server.invite))
 

@@ -6,6 +6,7 @@ import discord
 import requests
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import staffcopies
 from classes.bans import Bans
 from classes.queue import queue
 from database.current import Proof
@@ -43,10 +44,10 @@ class EvidenceController() :
 			from view.buttons.banapproval import BanApproval
 			BanTransactions().update(ban_id, hidden=False, approved=False, verified=False)
 			view = BanApproval(interaction.client, ban_id)
-			queue().add(send_message(channel,
+			queue().add(staffcopies.send_tracked(ban_id, send_message(channel,
 			                         f"Ban ID {ban_id} has been updated with new evidence:\n"
 			                         f"{result.proof}\n\n"
-			                         f"{'-# This ban has been returned to the queue for review.' if ban.hidden else ''}", files=attachments, embed=embed, view=view))
+			                         f"{'-# This ban has been returned to the queue for review.' if ban.hidden else ''}", files=attachments, embed=embed, view=view)))
 			return
 		if ban_entry is None :
 			logging.info(f"pre-banwatch ban {ban_id} added evidence: {result.id}")
@@ -85,10 +86,10 @@ class EvidenceController() :
 
 			view = BanApproval(interaction.client, ban_id)
 
-			queue().add(send_message(channel,
+			queue().add(staffcopies.send_tracked(ban_id, send_message(channel,
 			                         f"Ban ID {ban_id} has been updated with new evidence:\n"
 			                         f"{result.proof}\n\n"
-			                         f"{'**This ban is currently hidden, use /staff banvisibility ban_id: hide: if you wish to edit visibility status**' if ban.hidden else ''}", files=attachments, embed=embed, view=view))
+			                         f"{'**This ban is currently hidden, use /staff banvisibility ban_id: hide: if you wish to edit visibility status**' if ban.hidden else ''}", files=attachments, embed=embed, view=view)))
 			return
 		if ban_entry is None :
 			logging.info(f"pre-banwatch ban {ban_id} added evidence: {result.id}")

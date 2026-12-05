@@ -6,119 +6,146 @@ nav_order: 15
 
 # Privacy Policy
 
-Last updated: 22-10-2025
+Last updated: 29-11-2026
 
-## Introduction
+This policy explains what Banwatch does with personal data, why, who receives it, how long it is kept, and what you can do about it. "Servers" means Discord servers (called guilds in Discord's API).
 
-This privacy policy outlines how Ban Watch (“we,” “our,” or “us”) collects, uses, and protects your (the end user) personal data when you interact with the Ban Watch bot. By using Ban Watch, you agree to the terms and conditions of this policy.
+## Short version
 
-References in this document may refer to servers as guilds, as that is the terminology used within Discord's API.
+Banwatch shares bans between Discord servers, so moderators can see whether someone joining their server was banned elsewhere and why. To do that it stores your Discord user ID, the server that banned you, the ban reason, and any evidence that server added, and shows them to the moderators of other participating servers. Records are deleted after a fixed time. You can ask for a copy of your record, ask us to correct or delete it, or object to it, at any time, by emailing **rico@strykerdevelopment.com**. That is separate from appeals, and a blacklist never blocks it.
 
-## Short Version
+## Who is responsible
 
-All the data collected by Ban Watch is strictly used to inform other server owners of potential threats to their servers. We do not sell or distribute any data to third parties. Any data we collect is provided by Discord's API and may be stored long-term to improve the bot’s functionality. If you have any questions or concerns, please contact us in our support Discord.
+Banwatch is run by **Stryker Development** (sole proprietorship, Netherlands), the controller for the data described here.
 
-BanWatch complies with all GDPR guidelines and regulations, particularly as we do not store any personal identifying information (PII) beyond Discord-provided data.
+Contact: **rico@strykerdevelopment.com**. You can also reach us in our support Discord (link on the bot's profile), but you never need Discord to contact us.
 
-## What Data Do We Collect?
+## What we collect, and where it comes from
 
-We collect the following data, categorized by the primary database tables:
+Almost everything comes from the servers that use Banwatch, not from you.
 
-### Bans
+**Bans** (from the server that banned you)
+- Your Discord user ID, and your username when a message about the ban is shown
+- The server that banned you, and the moderator's name
+- The ban reason, as the server wrote it or as chosen from Banwatch's list of standard reasons
+- Evidence the server added: text, and screenshots or other files
+- Status: whether the ban was approved for sharing, whether Banwatch staff reviewed its evidence ("verified"), or whether it is hidden, and who decided that and when
+- The dates the record was created, changed, or renewed
+- Which Discord messages show the ban, so they can be updated or removed
 
-- Ban ID  
-- User ID of the banned user  
-- Guild ID where the ban was issued  
-- Ban reason  
-- Related message ID (if applicable)  
-- Approval and verification status of the ban  
-- Visibility status (hidden or not)  
-- Date the ban was created  
-- Staff notes (added by the server owner or moderators)  
-- Proof associated with the ban (details stored in the Proof table)  
-- Appeal records (stored in the Appeals table)  
-- Deletion date (if the ban is marked as removed)  
+**Appeals and reports** (from you)
+- Messages you send when you appeal a ban or report it to Banwatch staff, and staff replies
 
-### Staff
+**Servers** (from Discord and the server)
+- Server ID and name, member count, the owner's name and ID, the invite link, and Banwatch settings
 
-- User ID of staff members  
-- Role or title of staff members  
+**Banwatch staff**
+- Staff members' Discord user IDs and roles
 
-### Proof
+**Warnings** (a server-only feature)
+- If a server uses Banwatch's warnings, the warned user's ID, the reason, and evidence. Only that server can see them.
 
-- Proof ID (unique identifier)  
-- Ban ID (linked to the Bans table)  
-- User ID of the person submitting the proof  
-- Proof description (details or evidence supporting the ban)  
-- Attachments, such as images or other files relevant to the proof  
+**Technical data**
+- Log files with user IDs, usernames and commands used, for running and fixing the bot
+- Error reports with technical details, which can include user IDs or usernames from warning messages, but no ban reasons, IP addresses or message content
 
-### Servers
+We do **not** receive your email address, IP address, payment details or private messages with other people; Discord does not share these with bots. If you message the bot directly, it can read that message.
 
-- Server ID (Guild ID)  
-- Owner's information (username or ID)  
-- Server name and member count  
-- Server visibility status (hidden or not)  
-- Invite link (if provided)  
-- Last updated timestamp  
-- Deletion timestamp (if the server entry is marked as removed)  
+## Why we use it, and on what basis
 
-### Appeals
+- **To help servers protect their communities.** Sharing bans lets moderators make informed decisions about who they admit. The legal basis is legitimate interests (Art. 6(1)(f) GDPR): the interest of Discord communities in preventing harassment, scams, raids and other harm. We have weighed that against your interests, and limit what is shared (see below) to keep the balance fair.
+- **To handle appeals, reports and requests**, also on the basis of legitimate interests.
+- **To keep Banwatch running and secure** (logs, error reports, abuse prevention), on the basis of legitimate interests.
 
-- Appeal ID  
-- Ban ID (linked to the Bans table)  
-- Appeal message submitted by the user  
-- Appeal status (approved, pending, or denied)  
+You can object to any of this at any time; see "Your rights".
 
-## How Do We Use This Data?
+### What we do to keep this fair
 
-The data we collect from Discord through Ban Watch is used solely to inform other server owners of potential threats to their servers.
+- **Ban reasons describe behaviour, not crimes.** Banwatch does not carry criminal allegations. Reasons that accuse someone of a crime are held for staff review and, if shared, replaced with a neutral statement. If a reason is replaced later, the copies already sent to servers are updated too.
+- **Serious claims need evidence.** Banwatch staff review flagged bans before they are shared, and can hide a ban until evidence is provided.
+- **Personal details are kept out.** Reasons that look like they contain contact details or dates of birth are held for review; servers are asked to blur personal information in evidence.
+- **Minors.** If there is a credible indication that you are under 18, Banwatch shares as little as it can: most bans are reduced to a standard age reason, only serious harm (threats, doxxing, targeted harassment, scams) with evidence reviewed by staff keeps its reason, the record is kept for 2 years instead of 3 or 5, and its evidence is seen by Banwatch staff only. The server that banned you is never told your age.
+- **Inaccurate or abusive bans** can be reported and are investigated; servers that misuse Banwatch can be removed from it.
 
-We do not sell or distribute data to third parties. Ban information is stored long-term in our database to ensure consistency, efficiency, and improved access for server owners. This data is kept secure and used only within the scope of BanWatch's purpose.
+## Who receives your data
 
-User messages are not stored. The `message_content` intent is used for a few commands that provide context about bans, with relevant information stored only within the corresponding ban entry to assist with ban verification.
+- **Moderators of participating servers.** A shared ban is shown in a server's private moderation channel when you join that server, when its moderators look you up, or when the server has chosen to receive all bans. Bans stored as "log only" are not announced, but are still shown on join and in lookups. Hidden bans are not shown to other servers.
+- **AgeVerifier**, another bot run by Stryker Development, can look up a user's shared bans (how many, and their IDs) when that user goes through age verification in a server using it.
+- **Banwatch staff**, a small team of volunteers who review bans, evidence and appeals.
+- **Our service providers**, who process data only on our instructions:
+  - Hetzner Online GmbH: hosting of the bot and database (Germany/Finland)
+  - Functional Software, Inc. (Sentry): error monitoring, EU data region (Germany)
+- **Discord**, the platform Banwatch runs on, which processes everything shown in Discord under its own privacy policy.
 
-## Consenting to the Data Collection
+We do not sell your data or use it for advertising.
 
-By running specific commands that require the `message_content` intent, you consent to data collection and storage. These commands include:
+## Transfers outside the EU
 
-- `/evidence add`
+Banwatch stores and processes data in the EU. Moderators who see a shared ban can be anywhere in the world, and Discord itself processes data in the United States under its own safeguards.
 
-## How Can I Request My Data to Be Removed?
+## How long we keep it
 
-If you would like data about you to be removed, please contact the server owner who issued the ban. BanWatch automatically removes the corresponding record once the original ban is deleted from that server.
+A ban record is deleted automatically when one of these comes first:
 
-BanWatch processes limited information, such as Discord user IDs and ban details, for the purpose of maintaining safer online communities. This processing is based on legitimate interests under Article 6(1)(f) of the GDPR — specifically, the interest of Discord communities in preventing disruptive or harmful behavior and supporting effective moderation.
+| Record | Kept for at most |
+|--------|------------------|
+| Shared or pending ban | 3 years after Banwatch recorded it |
+| Verified ban (evidence reviewed by staff) | 5 years after Banwatch recorded it; staff can renew it once, for 5 more years, for cases of harm to people |
+| Ban about a minor | 2 years after Banwatch recorded it; a serious-harm record can be renewed once, for 2 more years |
+| Hidden ban | 90 days |
+| Ban that the server lifted (unban) | 30 days after the unban |
 
-BanWatch only stores the minimum data necessary to serve this purpose. If any additional personal data (for example, screenshots or text containing personally identifiable information) is included as evidence, BanWatch administrators will request that the submitting server re-submit the evidence with such data redacted.
+When a record is deleted, its evidence, appeals and the messages about it in Banwatch's own staff channels go with it, and the messages in other servers are removed. The server that banned you is told the record was removed. So that a deleted ban is not imported again while it still stands, we keep a minimal entry (the ban's ID, the reason it was removed, and the date) until the server lifts the ban.
 
-If you believe BanWatch has been misused — for example, if a ban contains false, misleading, or defamatory information — you may contact the BanWatch Administrators to have the report reviewed or hidden. You can do this by joining our support server. BanWatch verifies most bans with serious reasons to reduce the risk of misuse.
+Other data:
 
-## Q&A
+- Banwatch's own messages in its staff channels: at most 90 days, or until the ban record is deleted
+- Server records: 30 days after Banwatch leaves the server
+- Warnings: until the server deletes them, or 30 days after Banwatch leaves the server
+- Log files: 7 days. Extracts kept to investigate servers that misuse Banwatch: 90 days
+- Error reports: Sentry's standard retention period
+- Database backups: about 30 days
 
-**Q: Can the bot read my messages?**  
-A: While the bot has permission to read PUBLIC messages, it does not read them as server moderation is outside of BanWatch's scope. The bot only reads messages when a command is run that requires the `message_content` intent.
+## Notification
 
-**Q: Can the bot read my DMs?**  
-A: If you DM the bot, the bot can read your messages. The bot does not have access to your private DMs with other users.
+When your ban is shared through Banwatch, the bot sends you a direct message (if your settings allow it) explaining what happened and how to appeal, report, or use your rights. Bans that Banwatch imports from a server's existing ban list are only notified if they are recent (the last 30 days).
 
-**Q: Can the bot see my IP address?**  
-A: No, the bot does not have access to your IP address; Discord hides this information from bots.
+## Automated decisions
 
-**Q: Can the bot see my email address?**  
-A: No, the bot does not have access to your email address; Discord hides this information from bots.
+Banwatch does not decide on its own whether you may join a server: moderators do. Banwatch sorts bans automatically (for example, hiding bans without a useful reason, or holding flagged ones for review). One premium feature lets a server owner automatically apply their own ban to their other servers; that decision comes from the owner's own moderation.
 
-**Q: Can the bot see my credit card information?**  
-A: No, the bot does not have access to your credit card information; Discord hides this information from bots.
+## Your rights
 
-**Q: How are fraudulent or misleading bans handled?**  
-A: If we are informed about a fraudulent/misleading ban, the administration team will investigate the claims. If these claims are determined to lack merit, we will hide the bans, and take actions against the offending server as deemed required, up to and including removing the Ban Watch bot from that server.
+You can, at any time:
 
-**Q: Is Ban Watch a spy bot?**  
-A: No, Ban Watch is not a spy bot. Ban Watch is a bot that helps server owners keep their servers safe by informing them of potential threats to their server.
+- get a copy of your record (access)
+- have inaccurate information corrected (rectification)
+- have your record deleted (erasure)
+- object to the processing, including the sharing of your ban
+- ask us to restrict processing while a dispute is looked at
 
-**Q: Is Ban Watch verified?**  
-A: Yes, Ban Watch is verified by Discord. You can see this by the checkmark next to the bot's name. This means that Discord has looked at the bot and has verified that it is safe to use.
+Email **rico@strykerdevelopment.com**. You do not need to appeal first, and being blacklisted from the bot does not affect these rights. We may ask you to confirm you control the Discord account concerned. We reply within one month.
 
-## What If I Have More Questions?
+We look at objections and erasure requests individually. We erase records that are inaccurate, have passed their retention period, or carry criminal allegations; a record about a minor that does not concern serious harm is reduced to the standard age reason, and erased when keeping even that is not justified. Where a ban is substantiated and still relevant to the safety of other communities, we may keep it, and we will tell you why. Often hiding a record or rewording its reason is enough.
 
-If you have any questions or concerns, please contact the developers in our support Discord. You can join the support server by clicking the link on the bot's profile
+**Appeals and reports are different.** If you think a ban is unfair, you can appeal it with `/appeal create` (if the server accepts appeals) and report it to Banwatch staff with `/appeal report`. Reports are for inaccurate bans; deliberately false reports can lead to a blacklist, which never affects your data rights.
+
+If you are not satisfied with how we handle your data, you can complain to the Dutch data protection authority, the **Autoriteit Persoonsgegevens** (autoriteitpersoonsgegevens.nl), or the authority where you live.
+
+## Security
+
+Data is stored on EU servers that only the operator can administer, with two-factor authentication on every account that can reach it. Backups are encrypted. Staff channels are visible to Banwatch staff only. Ban details are only posted in servers' private moderation channels, never in public channels.
+
+## Changes
+
+We update this policy when Banwatch changes what it does with personal data. The date at the top shows the latest version.
+
+## Questions
+
+**Can the bot read my messages?** Only messages you send it directly, and messages a moderator explicitly submits as evidence. It does not read server conversations.
+
+**Can the bot see my IP address, email address or payment details?** No. Discord does not share these with bots.
+
+**Is Banwatch a spy bot?** No. It only handles bans that servers choose to record, and shows them to other servers' moderators.
+
+**What happens if a ban about me is false?** Report it with `/appeal report` or email us. If the claims lack merit, the ban is hidden or erased, and servers that abuse Banwatch can be removed from it.

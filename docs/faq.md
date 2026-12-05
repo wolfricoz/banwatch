@@ -66,9 +66,10 @@ Serious ban reasons can be backed by evidence (text or attachments). Add it with
 `/evidence manage`. BanWatch staff may request evidence for serious allegations
 to keep the network accurate.
 
-**What is a "verified" ban?**
-A ban that BanWatch staff have reviewed and confirmed. Verification helps other
-servers trust the accuracy of a ban record.
+**What does "evidence reviewed" mean on a ban?**
+Banwatch staff checked that the evidence supports the ban reason as written.
+Banwatch does not establish what happened: the ban remains the reporting
+server's decision, and other servers make their own.
 
 **Can I hide my server's bans from public lookups?**
 Yes. Run `/config visibility` and set it to hidden. Note your bans may still
