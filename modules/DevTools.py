@@ -13,6 +13,7 @@ from discord.ext import commands
 from discord.utils import get
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import announcements
 from classes.access import AccessControl
 from classes.ban import retention
 from classes.bans import Bans
@@ -105,7 +106,7 @@ class DevTools(commands.GroupCog, name="dev") :
 	@AccessControl().check_access("dev")
 	async def announce(self, interaction: discord.Interaction) :
 		"""
-		[DEV] Sends an announcement to the designated mod channel of every server the bot is in.
+		[DEV] Sends an announcement to the designated mod channel of every server the bot is in. Servers that already got the same announcement today (in the mod channel, or the owner's DMs) are skipped, so a stopped run can be started again.
 
 		**Permissions:**
 		- `Developer`
@@ -116,24 +117,44 @@ class DevTools(commands.GroupCog, name="dev") :
 		bot = self.bot
 		supportguild = bot.get_guild(bot.SUPPORTGUILD)
 		support_invite = await Bans().create_invite(bot, supportguild)
-		announcement = (f"## BanWatch Announcement"
+		announcement = (f"{announcements.HEADER}"
 		                f"\n{message}"
 		                f"\n-# You can join our support server by [clicking here to join]({support_invite}). If you have any questions, errors or concerns, please open a ticket in the support server.")
+		since = announcements.start_of_day()
+		sent = skipped = failed = 0
 
 		for guild in self.bot.guilds :
+			channel = None
+			try :
+				channel = self.bot.get_channel(int(ConfigData().get_key(guild.id, "modchannel")))
+			except Exception :
+				pass
+			done = await announcements.already_sent(channel, bot.user.id, message, since)
+			if not done and guild.owner is not None :
+				# The fallback when the mod channel failed last time. After a restart the DM channel isn't cached.
+				try :
+					owner_dm = guild.owner.dm_channel or await guild.owner.create_dm()
+					done = await announcements.already_sent(owner_dm, bot.user.id, message, since)
+				except Exception :
+					pass
+			if done :
+				skipped += 1
+				continue
 			await asyncio.sleep(1)
 			try :
-				config = ConfigData().get_key(guild.id, "modchannel")
-				configid = int(config)
-				channel = self.bot.get_channel(configid)
 				await channel.send(announcement)
+				sent += 1
 			except Exception as e :
 				try :
 					await guild.owner.send(
 						f"BanWatch could not send the announcement to your modchannel in {guild.name}, please check the mod channel settings. You can setup your modchannel with: ```/Config change option:Mod channel channel:```")
 					await guild.owner.send(announcement)
+					sent += 1
 				except Exception as e :
+					failed += 1
 					await interaction.channel.send(f"Error sending to {guild}({guild.owner}): {e}")
+		await interaction.channel.send(f"Announcement done: sent to {sent} servers, skipped {skipped} that already "
+		                               f"had it today, {failed} failed.")
 
 	# ============================================================
 	@app_commands.command(name="leave_server", description="[DEV] Forces the bot to leave a specified server.")
