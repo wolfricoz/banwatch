@@ -12,10 +12,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import discord
 
 from classes.ban import recheck
+from view.buttons import recheckbuttons
+from view.buttons.recheckbuttons import RecheckActions
 
 
-def ban_row(ban_id, reason, guild="Guild", verified=False, edited_by=None) :
-	row = MagicMock(ban_id=ban_id, gid=ban_id * 10, reason=reason, verified=verified, edited_by=edited_by)
+def ban_row(ban_id, reason, guild="Guild", verified=False, edited_by=None, approved_by=None) :
+	row = MagicMock(ban_id=ban_id, gid=ban_id * 10, reason=reason, verified=verified, edited_by=edited_by,
+	                approved_by=approved_by)
 	row.guild.name = guild
 	return row
 
@@ -53,7 +56,7 @@ class BuildReport(unittest.TestCase) :
 		message, content = recheck.build_report(self._flagged(40), scanned=1000)
 		self.assertLessEqual(len(message), 2000)
 		self.assertIn("40 of 1000", message)
-		self.assertIn("Nothing has been hidden", message)
+		self.assertIn("Nothing has been changed", message)
 		self.assertIn("Cross ban: 20", message)
 		self.assertIn("Low Value Ban: 20", message)
 		self.assertIn("30 more", message)
@@ -95,7 +98,15 @@ class Send(unittest.IsolatedAsyncioTestCase) :
 		self.assertEqual([f.ban_id for f in flagged], [1])
 		self.channel.send.assert_awaited_once()
 		self.assertIsNotNone(self.channel.send.await_args.kwargs.get("file"))
+		self.assertIsInstance(self.channel.send.await_args.kwargs.get("view"), RecheckActions)
 		transactions.return_value.update.assert_not_called()
+
+	# ============================================================
+	async def test_silent_when_only_staff_approved_review_hits_fail(self) :
+		terms = {"block" : [], "review" : [term("scammer")], "countreview" : [], "countblock" : []}
+		_, flagged = await self._send([ban_row(1, "Known scammer, took money", approved_by="mod (1)")], terms)
+		self.assertEqual(len(flagged), 1)
+		self.channel.send.assert_not_awaited()
 
 	# ============================================================
 	async def test_silent_when_everything_passes(self) :
@@ -170,6 +181,107 @@ class ContentRules(unittest.IsolatedAsyncioTestCase) :
 		self.assertIn("never hides them", message)
 		self.assertLess(content.index("# Would be hidden"), content.index("# Would go to staff review"))
 		self.assertIn("Review term (scammer)", content)
+
+
+class StaffApproved(unittest.IsolatedAsyncioTestCase) :
+	"""A review hit on a ban a person already approved by hand is not listed for review again."""
+	TERMS = {"block" : [], "review" : [term("scammer")], "countreview" : [], "countblock" : []}
+
+	async def _flag(self, *approvers) :
+		rows = [ban_row(i, "Known scammer, took money", approved_by=approver) for i, approver in enumerate(approvers, 1)]
+		return await recheck.find_flagged(rows, self.TERMS)
+
+	async def test_only_bans_no_person_approved_need_review(self) :
+		flagged = await self._flag("mod (1)", "system: ban sweep", None, "unknown", "mod (2) via /staff approve_pending")
+		self.assertEqual([b.ban_id for b in recheck.needs_review(flagged)], [2, 3, 4])
+		self.assertEqual([b.ban_id for b in recheck.already_reviewed(flagged)], [1, 5])
+
+	async def test_report_counts_them_apart(self) :
+		flagged = await self._flag("mod (1)", None)
+		message, content = recheck.build_report(flagged, scanned=10)
+		self.assertIn("**Ban re-check:** 1 of 10", message)
+		self.assertIn("1 would go to staff review today", message)
+		self.assertIn("1 more review-term or PII hits are on bans staff already", message)
+		self.assertIn("approved by mod (1)", content.split("# Review hits staff already")[1])
+
+	async def test_auto_hide_failures_ignore_who_approved(self) :
+		row = ban_row(1, "cross-ban from X", approved_by="mod (1)")
+		flagged = await recheck.find_flagged([row])
+		self.assertEqual([b.ban_id for b in recheck.select(flagged)[0]], [1])
+
+
+class Queue(unittest.IsolatedAsyncioTestCase) :
+	def setUp(self) :
+		self.flagged = [
+			recheck.FlaggedBan(1, "G", "Cross ban", "r", verified=False, edited_by=None, uid=10),
+			recheck.FlaggedBan(2, "G", "Cross ban", "r", verified=True, edited_by=None, uid=20),
+			recheck.FlaggedBan(3, "G", "Review term", "r", verified=False, edited_by=None, uid=30, action=recheck.REVIEW),
+			recheck.FlaggedBan(4, "G", "Review term", "r", verified=True, edited_by=None, uid=40, action=recheck.REVIEW),
+			recheck.FlaggedBan(5, "G", "Possible PII", "r", verified=False, edited_by=None, uid=50, action=recheck.REVIEW,
+			                   approved_by="mod (1)"),
+		]
+
+	def test_queueable_leaves_out_verified_edited_and_staff_approved(self) :
+		self.assertEqual([b.ban_id for b in recheck.queueable(self.flagged)], [3])
+		self.assertEqual([b.ban_id for b in recheck.queueable(self.flagged, include_hide=True)], [1, 3])
+
+	async def test_return_to_queue_queues_each_ban(self) :
+		bot = MagicMock()
+		with patch("classes.queue.queue") as queue, patch("classes.bans.Bans") as bans :
+			self.assertEqual(await recheck.return_to_queue(bot, self.flagged[:2]), 2)
+		self.assertEqual(queue.return_value.add.call_count, 2)
+		self.assertEqual([c.args for c in bans.return_value.return_to_queue.call_args_list], [(bot, 1), (bot, 2)])
+
+	def test_button_plans(self) :
+		self.assertEqual([b.ban_id for b in recheckbuttons.plan(self.flagged, "hide")[0]], [1])
+		self.assertEqual([b.ban_id for b in recheckbuttons.plan(self.flagged, "queue_review")[0]], [3])
+		self.assertEqual([b.ban_id for b in recheckbuttons.plan(self.flagged, "queue_all")[0]], [1, 3])
+
+
+class Buttons(unittest.IsolatedAsyncioTestCase) :
+	def setUp(self) :
+		logging.disable(logging.CRITICAL)
+		self.addCleanup(logging.disable, logging.NOTSET)
+		self.flagged = [recheck.FlaggedBan(1, "G", "Review term", "r", verified=False, edited_by=None, uid=10,
+		                                   action=recheck.REVIEW)]
+		self.interaction = MagicMock()
+		self.interaction.response.defer = AsyncMock()
+		self.interaction.followup.send = AsyncMock()
+		self.interaction.channel.send = AsyncMock()
+
+	async def _press(self, confirmed) :
+		confirm = MagicMock(value=confirmed, wait=AsyncMock())
+		with patch.object(recheck, "scan", AsyncMock(return_value=(self.flagged, 100))), \
+				patch.object(recheckbuttons, "Confirm", return_value=confirm), \
+				patch.object(recheck, "return_to_queue", AsyncMock(return_value=1)) as queued :
+			await RecheckActions()._run(self.interaction, "queue_review")
+		return queued
+
+	async def test_nothing_changes_without_confirmation(self) :
+		queued = await self._press(False)
+		queued.assert_not_awaited()
+		self.interaction.channel.send.assert_not_awaited()
+
+	async def test_confirmed_press_queues_and_tells_the_channel(self) :
+		queued = await self._press(True)
+		queued.assert_awaited_once_with(self.interaction.client, self.flagged)
+		self.assertIn("sent back to the review queue", self.interaction.channel.send.await_args.args[0])
+
+	async def test_only_developers_can_press(self) :
+		self.interaction.response.send_message = AsyncMock()
+		with patch.object(recheckbuttons, "AccessControl") as access :
+			access.return_value.access_dev.return_value = False
+			access.return_value.access_all.return_value = True   # a rep: staff, but not a developer
+			self.assertFalse(await RecheckActions().interaction_check(self.interaction))
+			self.interaction.response.send_message.assert_awaited_once()
+			access.return_value.access_dev.return_value = True
+			self.assertTrue(await RecheckActions().interaction_check(self.interaction))
+
+	def test_persistent(self) :
+		view = RecheckActions()
+		self.assertIsNone(view.timeout)
+		self.assertTrue(all(item.custom_id for item in view.children))
+		self.assertLessEqual(len(RecheckActions.__doc__), 100)
 
 
 class SelectAndHide(unittest.TestCase) :
