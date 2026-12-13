@@ -2,15 +2,18 @@
 subject request (compliance/06 §4).
 
 The export must include hidden and soft-deleted bans, find suppression rows and staff-channel posts whose ban row is
-already gone, keep Discord ids exact, and leave other users' records out.
+already gone, keep Discord ids exact, and leave other users' records out. It reads the settings files without
+creating or changing them, and downloads evidence attachments from Discord's hosts only, one folder per ban.
 """
 import csv
 import io
 import json
 import logging
+import os
+import tempfile
 import unittest
 import zipfile
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from classes.support import subject_export
 from database.current import Warnings, create_bot_database, drop_bot_database
@@ -28,6 +31,35 @@ OTHER_GUILD = 512000000000000000
 ERASED_GUILD = 733000000000000000
 USER = 1081004946872352958
 SOMEONE_ELSE = 917000000000000000
+
+
+def settings_folder(test, current=None, old=None, legacy=None) :
+	"""A temporary settings folder with the given files, and the export pointed at it."""
+	folder = tempfile.TemporaryDirectory()
+	test.addCleanup(folder.cleanup)
+	config = os.path.join(folder.name, "Config.json")
+	old_config = os.path.join(folder.name, "old", "config.json")  # a separate folder: Windows ignores case
+	appeals = os.path.join(folder.name, "appeals.json")
+	if current is not None :
+		with open(config, "w") as f :
+			json.dump({"user_blacklist" : current, "blacklist" : [], "checklist" : []}, f)
+	if old is not None :
+		os.makedirs(os.path.dirname(old_config))
+		with open(old_config, "w") as f :
+			json.dump({"user_blacklist" : old}, f)
+	if legacy is not None :
+		with open(appeals, "w") as f :
+			json.dump({str(USER) : legacy}, f)
+	for name, path in (("CONFIG_PATH", config), ("OLD_CONFIG_PATH", old_config), ("APPEALS_PATH", appeals)) :
+		patcher = patch.object(subject_export, name, path)
+		patcher.start()
+		test.addCleanup(patcher.stop)
+	return folder.name, appeals
+
+
+async def build_with_settings(test, **files) :
+	settings_folder(test, **files)
+	return await subject_export.build(USER)
 
 
 class Export(unittest.IsolatedAsyncioTestCase) :
@@ -58,9 +90,7 @@ class Export(unittest.IsolatedAsyncioTestCase) :
 		drop_bot_database()
 
 	async def _build(self, blacklisted=True, legacy=None) :
-		with patch.object(subject_export.Configer, "is_user_blacklisted", new=AsyncMock(return_value=blacklisted)), \
-				patch.object(subject_export.Configer, "get_user_appeals", new=AsyncMock(return_value=legacy)) :
-			return await subject_export.build(USER)
+		return await build_with_settings(self, current=[USER] if blacklisted else [], legacy=legacy)
 
 	async def test_every_section_finds_the_users_records_only(self) :
 		sections = (await self._build(legacy={str(GUILD) : {"reason" : "old", "status" : "denied"}}))["sections"]
@@ -77,7 +107,7 @@ class Export(unittest.IsolatedAsyncioTestCase) :
 		self.assertEqual(sections["appeal_messages"][0]["message"], "Please look again")
 		self.assertEqual(sections["warnings"][0]["reason"], "Spamming")
 		self.assertEqual(sections["legacy_appeals"], [{"server_id" : str(GUILD), "reason" : "old", "status" : "denied"}])
-		self.assertEqual(sections["blacklist"], [{"blacklisted" : True}])
+		self.assertEqual([row["listed"] for row in sections["blacklist"]], [True])
 
 	async def test_records_of_an_erased_ban_are_still_found(self) :
 		sections = (await self._build())["sections"]
@@ -100,6 +130,99 @@ class Export(unittest.IsolatedAsyncioTestCase) :
 
 	def test_filename(self) :
 		self.assertTrue(subject_export.filename(USER).startswith(f"banwatch-export-{USER}-"))
+
+
+class Settings(unittest.TestCase) :
+	def test_the_obsolete_blacklist_file_is_reported(self) :
+		settings_folder(self, current=[], old=[USER])
+		rows = subject_export.blacklist_rows(USER)
+		self.assertEqual([(row["status"].split(":")[0], row["listed"]) for row in rows],
+		                 [("in use", False), ("obsolete", True)])
+
+	def test_ids_stored_as_text_still_match(self) :
+		settings_folder(self, current=[str(USER)])
+		self.assertTrue(subject_export.blacklist_rows(USER)[0]["listed"])
+
+	def test_missing_files_are_not_created(self) :
+		folder, appeals = settings_folder(self)
+		self.assertEqual(subject_export.legacy_appeal_rows(USER), [])
+		self.assertEqual([row["listed"] for row in subject_export.blacklist_rows(USER)], [False])
+		self.assertEqual(os.listdir(folder), [])
+
+
+def evidence_export(*attachments) :
+	return {"sections" : {"evidence" : [{"ban_id" : str(USER + GUILD), "id" : n, "attachments" : raw}
+	                                    for n, raw in enumerate(attachments, start=1)]}}
+
+
+class Evidence(unittest.IsolatedAsyncioTestCase) :
+	def test_links_from_json_lists_and_old_free_text(self) :
+		self.assertEqual(subject_export.attachment_links('["https://cdn.discordapp.com/a/1/x.png"]'),
+		                 ["https://cdn.discordapp.com/a/1/x.png"])
+		self.assertEqual(subject_export.attachment_links("see https://cdn.discordapp.com/a/2/y.png and more"),
+		                 ["https://cdn.discordapp.com/a/2/y.png"])
+		self.assertEqual(subject_export.attachment_links("[]"), [])
+		self.assertEqual(subject_export.attachment_links(None), [])
+
+	def test_one_folder_per_ban(self) :
+		files = subject_export.evidence_files(evidence_export(
+			'["https://cdn.discordapp.com/attachments/1/2/shot one.png?ex=1&is=2&hm=3", '
+			'"https://cdn.discordapp.com/attachments/1/3/b.jpg"]'))
+		self.assertEqual([f.path for f in files],
+		                 [f"evidence/{USER + GUILD}/1-1-shot_one.png", f"evidence/{USER + GUILD}/1-2-b.jpg"])
+
+	async def test_refreshes_then_downloads_discord_links_only(self) :
+		files = subject_export.evidence_files(evidence_export(
+			'["https://cdn.discordapp.com/a/old.png", "https://evil.example/x.png", '
+			'"https://media.discordapp.net/a/gone.png"]'))
+		fetched = []
+
+		async def refresh(links) :
+			self.assertNotIn("https://evil.example/x.png", links)
+			return {"https://cdn.discordapp.com/a/old.png" : "https://cdn.discordapp.com/a/new.png"}
+
+		async def download(link, limit) :
+			fetched.append(link)
+			if "gone" in link :
+				raise subject_export.DownloadError("HTTP 404")
+			return b"image"
+
+		contents = await subject_export.fetch_evidence(files, refresh, download)
+		self.assertEqual(fetched, ["https://cdn.discordapp.com/a/new.png", "https://media.discordapp.net/a/gone.png"])
+		self.assertEqual(list(contents.values()), [b"image"])
+		self.assertEqual([f.status.split(":")[0] for f in files], ["downloaded", "not downloaded", "not downloaded"])
+		self.assertIn("HTTP 404", files[2].status)
+
+	async def test_a_failed_refresh_falls_back_to_the_stored_links(self) :
+		files = subject_export.evidence_files(evidence_export('["https://cdn.discordapp.com/a/x.png"]'))
+
+		async def refresh(links) :
+			raise RuntimeError("discord down")
+
+		async def download(link, limit) :
+			return b"data"
+
+		await subject_export.fetch_evidence(files, refresh, download)
+		self.assertEqual(files[0].status, "downloaded")
+
+	def test_packing_splits_under_the_limit_and_keeps_folders(self) :
+		limit = subject_export.ZIP_MARGIN + 1000
+		contents = {f"evidence/1/{n}.png" : os.urandom(400) for n in range(5)}
+		zips = subject_export.pack_evidence(contents, limit)
+		self.assertGreater(len(zips), 1)
+		names = [name for data in zips for name in zipfile.ZipFile(io.BytesIO(data)).namelist()]
+		self.assertEqual(sorted(names), sorted(contents))
+		self.assertTrue(all(len(data) <= limit for data in zips))
+		self.assertEqual(subject_export.pack_evidence({}, limit), [])
+
+	def test_the_manifest_is_in_the_data_zip(self) :
+		export = {"user_id" : str(USER), "generated_at" : "now",
+		          "sections" : {name : [] for name in subject_export.SECTIONS}}
+		files = [subject_export.EvidenceFile("1", "2", "https://x", "evidence/1/2-1-x", "not downloaded: test")]
+		archive = zipfile.ZipFile(io.BytesIO(subject_export.to_zip(export, files)))
+		manifest = list(csv.reader(io.StringIO(archive.read("evidence/manifest.csv").decode())))
+		self.assertEqual(manifest[1][:4], ["1", "2", "evidence/1/2-1-x", "not downloaded: test"])
+		self.assertIn("0 of 1 downloaded", archive.read("README.txt").decode())
 
 
 if __name__ == "__main__" :

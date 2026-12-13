@@ -769,7 +769,7 @@ class DevTools(commands.GroupCog, name="dev") :
 	@AccessControl().check_access("dev")
 	async def export_user(self, interaction: discord.Interaction, user_id: str) :
 		"""
-		[DEV] For a data subject request: collects every record BanWatch stores about one user (bans of every status, evidence, appeals, warnings, delivered copies, suppressions, staff-channel posts, blacklist) into a zip of JSON and CSV files, shown only to you. Read-only. The export also holds other people's data: redact it before sending anything on (compliance/06).
+		[DEV] For a data subject request: collects every record BanWatch stores about one user (bans of every status, evidence, appeals, warnings, delivered copies, suppressions, staff-channel posts, blacklist) into a zip of JSON and CSV files, and downloads the evidence attachments into separate zips with one folder per ban. Shown only to you. Read-only. The export also holds other people's data: redact it before sending anything on (compliance/06).
 
 		**Permissions:**
 		- `Developer`
@@ -779,13 +779,25 @@ class DevTools(commands.GroupCog, name="dev") :
 			return await send_response(interaction, "Give the user's Discord ID (digits only).", ephemeral=True)
 		await interaction.response.defer(ephemeral=True, thinking=True)
 		export = await subject_export.build(int(user_id))
-		data = await asyncio.to_thread(subject_export.to_zip, export)
+		limit = interaction.guild.filesize_limit if interaction.guild else 10 * 1024 * 1024
+		files = subject_export.evidence_files(export)
+		contents = await subject_export.download_evidence(
+			self.bot, files, min(subject_export.MAX_FILE_BYTES, limit - subject_export.ZIP_MARGIN))
+		data = await asyncio.to_thread(subject_export.to_zip, export, files)
+		evidence_zips = await asyncio.to_thread(subject_export.pack_evidence, contents, limit)
+		attachments = [discord.File(io.BytesIO(data), subject_export.filename(int(user_id)))]
+		attachments += [discord.File(io.BytesIO(part), subject_export.filename(int(user_id), part=number))
+		                for number, part in enumerate(evidence_zips, start=1)]
 		counts = ", ".join(f"{name} {len(rows)}" for name, rows in export["sections"].items() if rows) or "nothing"
+		downloaded = sum(1 for file in files if file.status == "downloaded")
 		logging.info(f"[export] {interaction.user.id} exported the data of user {user_id}")
-		await interaction.followup.send(
-			f"Export for `{user_id}`: {counts}. Internal working copy: it holds other people's data too, so redact "
-			f"before sending anything on. Evidence links expire; download what you need now.",
-			file=discord.File(io.BytesIO(data), subject_export.filename(int(user_id))), ephemeral=True)
+		missing = (f" {len(files) - downloaded} could not be fetched: see evidence/manifest.csv."
+		           if downloaded < len(files) else "")
+		for start in range(0, len(attachments), 10) :  # Discord allows 10 files per message
+			content = (f"Export for `{user_id}`: {counts}. Evidence attachments: {downloaded} of {len(files)} "
+			           f"downloaded.{missing} Internal working copy: it holds other people's data too, so redact "
+			           f"before sending anything on.") if start == 0 else "Export, continued."
+			await interaction.followup.send(content, files=attachments[start :start + 10], ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="retention_confirm",

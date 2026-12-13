@@ -1,8 +1,14 @@
 """Everything BanWatch stores about one Discord user, for a data subject request (compliance/06, §4 and §9).
 
 /dev export_user runs it and gives the operator a zip with one JSON file holding every section and one CSV per
-section. collect() only reads the database; build() adds the two JSON settings files (user blacklist, legacy
-appeals); to_zip() packs the result. Nothing is changed, deleted or sent anywhere else.
+section, plus the evidence attachments in separate zips, one folder per ban (evidence/<ban_id>/). collect() only
+reads the database; build() adds the settings files (user blacklist, legacy appeals), read without creating or
+changing them; evidence_files() and fetch_evidence() download the attachments; to_zip() and pack_evidence() pack it.
+Nothing is changed, deleted or sent anywhere else.
+
+Evidence attachments are stored as Discord CDN links, which expire. Before downloading, the bot asks Discord for
+fresh links (POST /attachments/refresh-urls, up to 50 per call). Only Discord's own hosts are fetched; any other
+link is listed in evidence/manifest.csv and left alone.
 
 The export is an internal working copy, not something to forward as it is: it holds data about other people too
 (moderators and staff in staff/approved_by/edited_by/renewed_by, other users in evidence and appeal messages), which
@@ -18,16 +24,34 @@ import asyncio
 import csv
 import io
 import json
+import logging
+import os
+import re
 import zipfile
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from urllib.parse import urlsplit
 
+import aiohttp
+import discord
 from sqlalchemy import inspect, or_, select
 
 from classes.ban import retention
-from classes.configer import Configer
 from database.current import (AppealMsgs, Appeals, BanMessages, BanSuppressions, Bans, Proof, Servers, Staff,
                               StaffChannelMessages, WarningEvidence, Warnings)
 from database.transactions.DatabaseController import DatabaseTransactions
+
+CONFIG_PATH = os.path.join("settings", "Config.json")
+# Read by the bot until commit 5be5fd2 (2026-01-27) renamed it; on a case-sensitive file system the old file stayed
+# behind, unused, with the blacklist as it was then. Reported so an access request covers it too.
+OLD_CONFIG_PATH = os.path.join("settings", "config.json")
+APPEALS_PATH = os.path.join("settings", "appeals.json")
+
+DISCORD_HOSTS = {"cdn.discordapp.com", "media.discordapp.net"}
+MAX_FILE_BYTES = 25 * 1024 * 1024
+REFRESH_BATCH = 50
+# Room for the zip's own headers when packing evidence under Discord's upload limit.
+ZIP_MARGIN = 256 * 1024
 
 # JavaScript, spreadsheets and some JSON readers lose precision above 2**53, which every Discord id exceeds.
 SAFE_INTEGER = 2 ** 53
@@ -37,8 +61,8 @@ SECTIONS = {
 	"bans"                : "Every ban record about the user: hidden, pending and soft-deleted ones included, with the "
 	                        "origin server's name and when retention would remove it",
 	"delivered_copies"    : "Servers that received a copy of one of those bans (Art. 19 recipients)",
-	"evidence"            : "Evidence for those bans, or filed against the user. Attachments are Discord CDN links "
-	                        "that expire: download what you need now",
+	"evidence"            : "Evidence for those bans, or filed against the user. The attachments are in the "
+	                        "separate evidence zips; evidence/manifest.csv says which file belongs to which row",
 	"appeals"             : "Appeals against those bans",
 	"appeal_messages"     : "The appeal conversations, and any appeal message the user sent or received",
 	"legacy_appeals"      : "Appeals in the old settings/appeals.json file",
@@ -48,7 +72,8 @@ SECTIONS = {
 	"staff_channel_posts" : "Where BanWatch's own staff-channel posts about those bans are (review queue, denied)",
 	"servers_owned"       : "Servers in BanWatch that the user owns",
 	"staff_role"          : "The user's BanWatch staff role, if any",
-	"blacklist"           : "Whether the user is on BanWatch's user blacklist",
+	"blacklist"           : "Whether the user is on the user blacklist, in the file in use and in the obsolete "
+	                        "settings/config.json left behind by the rename of 2026-01-27",
 }
 
 
@@ -131,19 +156,207 @@ def collect(user_id: int) -> dict[str, list[dict]] :
 
 
 # ============================================================
+def _read_json(path: str) -> dict :
+	"""A settings file, or {} when it is missing or unreadable. Never creates or changes it."""
+	if not os.path.exists(path) :
+		return {}
+	try :
+		with open(path, encoding="utf-8") as f :
+			data = json.load(f)
+	except (OSError, ValueError) as e :
+		logging.warning(f"Export: could not read {path}: {e}")
+		return {}
+	return data if isinstance(data, dict) else {}
+
+
+# ============================================================
+def _same_file(a: str, b: str) -> bool :
+	try :
+		return os.path.samefile(a, b)
+	except OSError :
+		return False
+
+
+# ============================================================
+def blacklist_rows(user_id: int) -> list[dict] :
+	"""Whether the user is listed in the blacklist file in use and, where it exists, in the obsolete one."""
+	def listed(path) :
+		entries = _read_json(path).get("user_blacklist", [])
+		return any(str(entry) == str(user_id) for entry in entries)
+
+	rows = [{"file" : CONFIG_PATH, "status" : "in use", "listed" : listed(CONFIG_PATH)}]
+	if os.path.exists(OLD_CONFIG_PATH) and not _same_file(OLD_CONFIG_PATH, CONFIG_PATH) :
+		rows.append({"file"   : OLD_CONFIG_PATH, "status" : "obsolete: not read since the rename of 2026-01-27",
+		             "listed" : listed(OLD_CONFIG_PATH)})
+	return rows
+
+
+# ============================================================
+def legacy_appeal_rows(user_id: int) -> list[dict] :
+	entries = _read_json(APPEALS_PATH).get(str(user_id)) or {}
+	if not isinstance(entries, dict) :
+		return [{"value" : entries}]
+	return [{"server_id" : server_id, **(entry if isinstance(entry, dict) else {"value" : entry})}
+	        for server_id, entry in entries.items()]
+
+
+# ============================================================
 async def build(user_id: int) -> dict :
 	"""The full export: the database sections, the blacklist and legacy appeals, and when it was made."""
 	sections = await asyncio.to_thread(collect, user_id)
-	legacy = await Configer.get_user_appeals(user_id) or {}
-	sections["legacy_appeals"] = [{"server_id" : server_id, **(entry if isinstance(entry, dict) else {"value" : entry})}
-	                              for server_id, entry in legacy.items()]
-	sections["blacklist"] = [{"blacklisted" : bool(await Configer.is_user_blacklisted(user_id))}]
+	sections["legacy_appeals"] = legacy_appeal_rows(user_id)
+	sections["blacklist"] = blacklist_rows(user_id)
 	ordered = {name : sections[name] for name in SECTIONS}
 	return {
 		"user_id"      : str(user_id),
 		"generated_at" : datetime.now(tz=timezone.utc).isoformat(),
 		"sections"     : ordered,
 	}
+
+
+# ============================================================
+class DownloadError(Exception) :
+	"""An evidence attachment could not be downloaded; the message says why."""
+
+
+# ============================================================
+@dataclass
+class EvidenceFile :
+	"""One attachment of an evidence row, where it goes in the export, and what became of it."""
+	ban_id: str
+	evidence_id: str
+	link: str
+	path: str
+	status: str = "not tried"
+
+
+# ============================================================
+def attachment_links(raw) -> list[str] :
+	"""The links in a proof.attachments value: a JSON list (ProofTransactions.add), or older free text."""
+	if not raw :
+		return []
+	try :
+		data = json.loads(raw)
+	except (TypeError, ValueError) :
+		data = None
+	if isinstance(data, list) :
+		items = [str(item) for item in data]
+	elif isinstance(data, str) :
+		items = [data]
+	else :
+		items = re.findall(r"https?://\S+", str(raw))
+	return [item.strip() for item in items if item and item.strip()]
+
+
+# ============================================================
+def _file_name(link: str) -> str :
+	name = os.path.basename(urlsplit(link).path) or "attachment"
+	return re.sub(r"[^A-Za-z0-9._-]", "_", name)[-80 :]
+
+
+# ============================================================
+def evidence_files(export: dict) -> list[EvidenceFile] :
+	"""Every attachment of the export's evidence rows, each with its path: evidence/<ban_id>/<row>-<n>-<name>."""
+	files = []
+	for row in export["sections"]["evidence"] :
+		for number, link in enumerate(attachment_links(row.get("attachments")), start=1) :
+			ban_id, evidence_id = str(row.get("ban_id")), str(row.get("id"))
+			files.append(EvidenceFile(ban_id, evidence_id, link,
+			                          f"evidence/{ban_id}/{evidence_id}-{number}-{_file_name(link)}"))
+	return files
+
+
+# ============================================================
+def _is_discord(link: str) -> bool :
+	return urlsplit(link).hostname in DISCORD_HOSTS and urlsplit(link).scheme == "https"
+
+
+# ============================================================
+async def fetch_evidence(files: list[EvidenceFile], refresh, download, max_bytes: int = MAX_FILE_BYTES) -> dict :
+	"""Downloads the Discord-hosted attachments: {path: bytes}. Sets each file's status.
+
+	refresh(links) -> {old link: fresh link} and download(link, max_bytes) -> bytes are passed in, so this runs
+	without Discord in tests. A failed refresh falls back to the stored links, which may still work."""
+	wanted = []
+	for file in files :
+		if _is_discord(file.link) :
+			wanted.append(file)
+		else :
+			file.status = "not downloaded: not a Discord attachment link"
+	fresh = {}
+	links = list(dict.fromkeys(file.link for file in wanted))
+	for start in range(0, len(links), REFRESH_BATCH) :
+		try :
+			fresh.update(await refresh(links[start :start + REFRESH_BATCH]) or {})
+		except Exception as e :
+			logging.warning(f"Export: refreshing attachment links failed: {e}")
+	contents = {}
+	for file in wanted :
+		link = fresh.get(file.link, file.link)
+		if not _is_discord(link) :
+			file.status = "not downloaded: the refreshed link is not a Discord attachment link"
+			continue
+		try :
+			contents[file.path] = await download(link, max_bytes)
+			file.status = "downloaded"
+		except DownloadError as e :
+			file.status = f"not downloaded: {e}"
+		except Exception as e :
+			file.status = f"not downloaded: {type(e).__name__}"
+	return contents
+
+
+# ============================================================
+async def download_evidence(bot, files: list[EvidenceFile], max_bytes: int = MAX_FILE_BYTES) -> dict :
+	"""fetch_evidence with the bot's own Discord session for fresh links and a plain HTTP client for the files."""
+	async def refresh(links) :
+		route = discord.http.Route("POST", "/attachments/refresh-urls")
+		data = await bot.http.request(route, json={"attachment_urls" : links})
+		return {item["original"] : item["refreshed"] for item in (data or {}).get("refreshed_urls", [])}
+
+	async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session :
+		async def download(link, limit) :
+			async with session.get(link) as response :
+				if response.status != 200 :
+					raise DownloadError(f"HTTP {response.status} (the link may have expired; get it from the message "
+					                    f"in Discord)")
+				data = await response.content.read(limit + 1)
+				if len(data) > limit :
+					raise DownloadError(f"larger than {limit // (1024 * 1024)} MB; get it from the message in Discord")
+				return data
+
+		return await fetch_evidence(files, refresh, download, max_bytes)
+
+
+# ============================================================
+def pack_evidence(contents: dict, limit: int) -> list[bytes] :
+	"""The downloaded files in as few zips as fit under limit bytes each, keeping their evidence/<ban_id>/ paths."""
+	zips, buffer, archive, used = [], None, None, 0
+	for path in sorted(contents) :
+		data = contents[path]
+		if archive is not None and used + len(data) > limit - ZIP_MARGIN :
+			archive.close()
+			zips.append(buffer.getvalue())
+			archive = None
+		if archive is None :
+			buffer, used = io.BytesIO(), 0
+			archive = zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED)
+		archive.writestr(path, data)
+		used += len(data)
+	if archive is not None :
+		archive.close()
+		zips.append(buffer.getvalue())
+	return zips
+
+
+# ============================================================
+def manifest_csv(files: list[EvidenceFile]) -> str :
+	out = io.StringIO()
+	writer = csv.writer(out)
+	writer.writerow(["ban_id", "evidence_id", "file", "status", "link"])
+	for file in files :
+		writer.writerow([file.ban_id, file.evidence_id, file.path, file.status, file.link])
+	return out.getvalue()
 
 
 # ============================================================
@@ -161,8 +374,10 @@ def _csv(rows: list[dict]) -> str :
 
 
 # ============================================================
-def readme(export: dict) -> str :
+def readme(export: dict, files: list[EvidenceFile] | None = None) -> str :
 	sections = export["sections"]
+	files = files or []
+	downloaded = sum(1 for file in files if file.status == "downloaded")
 	lines = [
 		f"BanWatch data export for Discord user {export['user_id']}",
 		f"Made {export['generated_at']} by /dev export_user.",
@@ -173,6 +388,10 @@ def readme(export: dict) -> str :
 		"",
 		"export.json holds every section; each CSV holds one. Ids are written as text so spreadsheets keep every",
 		"digit: import the CSVs with all columns as text.",
+		"",
+		f"Evidence attachments: {downloaded} of {len(files)} downloaded, in the separate -evidence-N.zip files under",
+		"evidence/<ban_id>/. evidence/manifest.csv in this zip lists every attachment, its file and, for any that",
+		"failed, why; fetch those from the message in Discord. Redact other people in the images before sending.",
 		"",
 		"Sections (rows):",
 	]
@@ -188,11 +407,13 @@ def readme(export: dict) -> str :
 
 
 # ============================================================
-def to_zip(export: dict) -> bytes :
-	"""export.json, one CSV per non-empty section, and README.txt."""
+def to_zip(export: dict, files: list[EvidenceFile] | None = None) -> bytes :
+	"""export.json, one CSV per non-empty section, evidence/manifest.csv when there are attachments, README.txt."""
 	buffer = io.BytesIO()
 	with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive :
-		archive.writestr("README.txt", readme(export))
+		archive.writestr("README.txt", readme(export, files))
+		if files :
+			archive.writestr("evidence/manifest.csv", manifest_csv(files))
 		archive.writestr("export.json", json.dumps(export, indent=2, ensure_ascii=False))
 		for name, rows in export["sections"].items() :
 			if rows :
@@ -201,6 +422,8 @@ def to_zip(export: dict) -> bytes :
 
 
 # ============================================================
-def filename(user_id: int, now: datetime | None = None) -> str :
+def filename(user_id: int, now: datetime | None = None, part: int | None = None) -> str :
+	"""The data zip's name, or with part the name of evidence zip number part."""
 	now = now or datetime.now(tz=timezone.utc)
-	return f"banwatch-export-{user_id}-{now:%Y-%m-%d}.zip"
+	suffix = f"-evidence-{part}" if part else ""
+	return f"banwatch-export-{user_id}-{now:%Y-%m-%d}{suffix}.zip"
