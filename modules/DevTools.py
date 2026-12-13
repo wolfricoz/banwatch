@@ -15,7 +15,7 @@ from discord_py_utilities.messages import send_message, send_response
 
 from classes import announcements
 from classes.access import AccessControl
-from classes.ban import retention
+from classes.ban import migrated, retention
 from classes.bans import Bans
 from classes.configdata import ConfigData
 from classes.configer import Configer
@@ -845,6 +845,40 @@ class DevTools(commands.GroupCog, name="dev") :
 		await interaction.followup.send(f"Retention started: {removed} bans removed now; the daily job continues "
 		                                f"with the rest.", ephemeral=True)
 
+
+	# ============================================================
+	@app_commands.command(name="fix_migrated",
+	                      description="[DEV] List the /copy_bans copies today's ban rules would hide, then hide them")
+	@AccessControl().check_access("dev")
+	async def fix_migrated(self, interaction: discord.Interaction) :
+		"""
+		[DEV] One-off clean-up for bans copied with /copy_bans before copies were vetted on their original reason. Lists every visible copy with its source record and verdict (dry run, attached as a file), and hides the ones that fail only after confirmation: a copy whose original reason is a cross-ban or has no value, or whose source record is hidden, pending, deleted or not found. Delivered messages are left alone, as with /staff hide_flagged.
+
+		**Permissions:**
+		- `Developer`
+		"""
+		await interaction.response.defer(ephemeral=True, thinking=True)
+		plan = await migrated.find_copies()
+		targets = migrated.to_hide(plan)
+		file = discord.File(io.BytesIO(migrated.report(plan).encode("utf-8")), "fix-migrated.txt")
+		if not targets :
+			return await interaction.followup.send(
+				f"Nothing to hide: {len(plan)} visible migrated bans, none fail today's rules.", ephemeral=True,
+				file=file)
+		by_verdict = {}
+		for copy in targets :
+			by_verdict[copy.verdict] = by_verdict.get(copy.verdict, 0) + 1
+		counts = ", ".join(f"{verdict}: {count}" for verdict, count in sorted(by_verdict.items()))
+		view = Confirm(timeout=300)
+		await interaction.followup.send(
+			f"Dry run: **{len(targets)}** of {len(plan)} visible migrated bans would be hidden ({counts}). Nothing "
+			f"has changed yet; the attached file lists them. Hide them?", view=view, ephemeral=True, file=file)
+		await view.wait()
+		if not view.value :
+			return await interaction.followup.send("Nothing was hidden.", ephemeral=True)
+		hidden = await migrated.hide(targets)
+		logging.info(f"[fix_migrated] {interaction.user.id} hid {hidden} migrated bans")
+		await interaction.followup.send(f"Hid {hidden} migrated bans.", ephemeral=True)
 
 
 async def setup(bot: commands.Bot) :

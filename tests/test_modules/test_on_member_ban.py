@@ -173,7 +173,8 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		self.ServerTransactions.return_value.is_hidden.return_value = True
 		self.BanChecker.auto_hide_verdict.return_value = "Cross ban"
 		await self.cog.on_member_ban(self.guild, self.user)
-		self.BanChecker.auto_hide_verdict.assert_awaited_once_with(FakeBan().reason)
+		# The uid lets a /copy_bans copy be checked against its source server's record.
+		self.BanChecker.auto_hide_verdict.assert_awaited_once_with(FakeBan().reason, uid=self.user.id)
 		self.assertTrue(self.Bans.return_value.add_ban.await_args.kwargs.get("hidden"))
 		self.checker.send_review_prompt.assert_not_awaited()
 

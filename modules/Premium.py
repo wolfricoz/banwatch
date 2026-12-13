@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import os
 import re
@@ -8,12 +7,11 @@ import discord
 from discord import Interaction, app_commands
 from discord.app_commands import Choice
 from discord.ext.commands import Bot, GroupCog
-from discord_py_utilities.bans import ban_user
 from discord_py_utilities.messages import send_message, send_response
 
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
-from classes.bans import Bans
+from classes.ban.BanChecker import BanChecker
 from classes.config.utils import ConfigUtils
 from classes.queue import queue
 from data.config.mappings import premium_toggles
@@ -21,6 +19,30 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ConfigTransactions import ConfigTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from view.buttons.bottrap import bottrap
+
+
+# ============================================================
+async def copy_ban(target: discord.Guild, source, user, reason, skip_ids: set[int]) -> bool :
+	"""Bans `user` in `target` as a copy of their ban in `source` (/copy_bans). Returns whether it banned.
+
+	Only the Discord ban happens here. The BanWatch record is written by on_member_ban, or by the ban sweep if
+	that event is missed, and both run the ban rules first: on the original reason, and with the copy never
+	more visible than the source server's record (BanChecker.migrated_ban). This used to go through ban_user,
+	which first stored the raw "[Migrated from X]None" as a visible pending ban, and the sweep then skipped
+	the user because a record existed.
+
+	skip_ids: users never banned here: the server owner, the moderator running the command and the bot."""
+	if user.id in skip_ids :
+		return False
+	try :
+		await target.ban(user, reason=BanChecker.migrated_reason(source, reason), delete_message_days=0)
+	except discord.Forbidden :
+		logging.info(f"[copy_bans] Missing permission to ban {user.id} in {target.id}")
+		return False
+	except discord.HTTPException as e :
+		logging.info(f"[copy_bans] Could not ban {user.id} in {target.id}: {e}")
+		return False
+	return True
 
 
 class Premium(GroupCog, name="premium") :
@@ -245,7 +267,7 @@ class Premium(GroupCog, name="premium") :
 	@AccessControl().check_premium()
 	async def copy_bans(self, interaction: discord.Interaction, guild: str) :
 		"""
-		Copies all bans from a specified source server to the current server. This is designed for server owners to synchronize ban lists between servers they manage.
+		Copies all bans from a specified source server to the current server. This is designed for server owners to synchronize ban lists between servers they manage. Each copy goes through BanWatch's ban rules on its original reason, and is never shared more widely than the original ban's BanWatch record.
 
 		**Permissions:**
 		- Requires `Ban Members` permission.
@@ -253,22 +275,19 @@ class Premium(GroupCog, name="premium") :
 		- Premium feature.
 		"""
 
-		guild = interaction.client.get_guild(int(guild))
+		guild = interaction.client.get_guild(int(guild)) if str(guild).isdigit() else None
+		if guild is None :
+			return await send_response(interaction, "I could not find that server.")
 		if interaction.guild.owner_id != guild.owner_id :
 			return await send_response(interaction, "You can only copy bans between servers you own.")
 		current_bans = [ban.user.id async for ban in interaction.guild.bans(limit=None)]
 		bans = [ban async for ban in guild.bans(limit=None) if ban.user.id not in current_bans]
 		await send_response(interaction,
 		                    f"Copying {len(bans)} bans, this may take a while! Expected time: {len(bans) * 1} seconds")
+		skip_ids = {interaction.guild.owner_id, interaction.user.id, interaction.client.user.id}
 		for ban in bans :
-			user = interaction.client.get_user(ban.user.id)
-			if user is None :
-				await asyncio.sleep(1)
-				user = await interaction.client.fetch_user(ban.user.id)
-
-			queue().add(ban_user(interaction, user, ban_type="",
-			                     reason_modal=f"[Migrated from {guild.name}]{ban.reason}", inform=False, clean=False,
-			                     ban_class=Bans()))
+			# ban.user is enough to ban by id; no fetch_user per ban.
+			queue().add(copy_ban(interaction.guild, guild, ban.user, ban.reason, skip_ids))
 
 
 async def setup(bot: Bot) :

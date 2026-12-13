@@ -15,6 +15,7 @@ from classes.ban.ban_channel import UNREACHABLE, UNSET, resolve_ban_channel, war
 from classes.configdata import ConfigData
 from classes.queue import queue
 from data.config.mappings import Channels
+from database.transactions.BanTransactions import BanTransactions
 from database.transactions.FlaggedTermsTransactions import FlaggedTermsTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 
@@ -27,7 +28,13 @@ _INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u2060\ufeff"), Non
 # Hyphen lookalikes (hyphen, non-breaking hyphen, figure/en/em dash, minus) that NFKC leaves alone.
 _DASHES = re.compile("[\u2010-\u2015\u2212]")
 # A leading "[silent]" / "(hidden)" tag; /ban and /reban prepend them with no space after.
-_LEADING_TAG = re.compile(r"[\[(]\s*(" + "|".join(map(re.escape, REASON_TAGS)) + r")\s*[\])]\s*")
+_LEADING_TAG = re.compile(r"[\[(]\s*(" + "|".join(map(re.escape, REASON_TAGS)) + r")\s*[\])]\s*", re.IGNORECASE)
+# The prefix /copy_bans puts in front of a copied ban: "[Migrated from <server> (<server id>)]". The id names the
+# source server, whose record for the same user caps how visible the copy may be (see migrated_ban). Copies made
+# before the id was added read "[Migrated from <server>]", and older ones "[migrated]"; those have no source to
+# check. The first form ends at "(<id>)]", so a "]" in the server name does not cut it short.
+_MIGRATED = re.compile(
+	r"\[\s*migrated\b(?:\s+from\s+.*?\s*\((?P<gid>\d{15,21})\)\s*\]|[^\]]*\])\s*", re.IGNORECASE)
 # Stripped from both ends before comparing against IGNORED_REASONS, so "None.", "(n/a)" and "`test`" match.
 _EDGE_PUNCTUATION = " .,!?;:'\"`*_~()[]{}<>-"
 # "cross-ban from X", "Cross banned from X", "crossban: X", "[Cross-ban] from X", "cross-ban - X" or just
@@ -71,11 +78,13 @@ class BanChecker() :
 		await self.auto_hide()
 		logging.info("[BanChecker] Hide check: " + self.status)
 
-		await self.perform_action(self.check_flagged_terms(self.ban.reason))
-		logging.info("[BanChecker] Final check: " + self.status)
-
+		# Before the flagged terms: a review hit would put a copy of an unshared ban in the staff queue, where
+		# approving it would share it before the source.
 		await self.perform_action(self.migrated_ban())
-		logging.info("[BanChecker] Check: " + self.status)
+		logging.info("[BanChecker] Migrated check: " + self.status)
+
+		await self.perform_action(self.check_flagged_terms(self.original_reason(self.ban.reason)))
+		logging.info("[BanChecker] Final check: " + self.status)
 
 		await self.perform_action(self.check_bot())
 		logging.info("[BanChecker] bot Check: " + self.status)
@@ -123,23 +132,81 @@ class BanChecker() :
 	# ============================================================
 	@classmethod
 	def split_reason(cls, reason) -> tuple[set[str], str] :
-		"""Normalises the reason and peels the leading [silent]/[hidden] tags off it. Returns the tags
-		found and the rest of the reason, which is what the rules judge."""
-		text = cls.normalise_reason(reason)
-		tags = set()
-		while match := _LEADING_TAG.match(text) :
-			tags.add(match.group(1))
-			text = text[match.end():]
+		"""Normalises the reason and peels the leading [silent]/[hidden] tags and the /copy_bans prefix off it
+		("migrated" among the tags). Returns the tags found and the rest of the reason, which is what the rules
+		judge: for a copy that is the original reason, so "[Migrated from X]None" is a ban without a reason."""
+		tags, _, text = cls._peel(cls.normalise_reason(reason))
 		return tags, text
 
 	# ============================================================
+	@staticmethod
+	def _peel(text: str, keep_tags: bool = False) -> tuple[set[str], int | None, str] :
+		"""Strips the leading tags and the migrated prefix, in any order. Returns the tags, the source server id
+		from the first migrated prefix (None when it has none) and the rest; with keep_tags, the rest still starts
+		with the [silent]/[hidden] tags as written."""
+		tags, source_gid, kept, pos = set(), None, "", 0
+		while True :
+			if match := _LEADING_TAG.match(text, pos) :
+				tags.add(match.group(1).lower())
+				kept += text[pos:match.end()]
+			elif match := _MIGRATED.match(text, pos) :
+				if "migrated" not in tags and match.group("gid") :
+					source_gid = int(match.group("gid"))
+				tags.add("migrated")
+			else :
+				break
+			pos = match.end()
+		return tags, source_gid, (kept if keep_tags else "") + text[pos:]
+
+	# ============================================================
 	@classmethod
-	async def auto_hide_verdict(cls, reason) -> str | None :
-		"""Runs the string-only auto-hide rules (the ones short_run() runs) on a bare reason, for
-		callers that hold a ban ROW rather than a discord.BanEntry: the bulk approval and the
-		periodic re-check. Returns why the reason should be hidden ("Cross ban", "Low Value Ban",
-		"Migrated ban"), or None when it passes."""
-		checker = cls(None, SimpleNamespace(reason=reason, user=None))
+	def migrated_source(cls, reason) -> tuple[bool, int | None] :
+		"""Whether the reason carries the /copy_bans prefix, and the source server id in it (None for copies
+		made before the id was added)."""
+		tags, source_gid, _ = cls._peel(cls.normalise_reason(reason))
+		return "migrated" in tags, source_gid
+
+	# ============================================================
+	@classmethod
+	def original_reason(cls, reason) :
+		"""The reason as written, without the /copy_bans prefix: what the content rules (flagged terms, PII)
+		judge, so a server name or id in the prefix is not mistaken for part of the reason. Leading
+		[silent]/[hidden] tags stay. A reason without the prefix is returned unchanged, None included."""
+		if reason is None :
+			return None
+		text = str(reason)
+		start = len(text) - len(text.lstrip())
+		tags, _, rest = cls._peel(text[start:], keep_tags=True)
+		return rest if "migrated" in tags else reason
+
+	# ============================================================
+	@staticmethod
+	def migrated_reason(source, reason) -> str :
+		"""The Discord ban reason /copy_bans gives a copy of `source`'s ban: the prefix, then the original reason.
+		A ban without a reason gets the prefix alone, never the text "None"."""
+		original = str(reason).strip() if reason is not None else ""
+		prefix = f"[Migrated from {source.name} ({source.id})]"
+		return f"{prefix} {original}" if original else prefix
+
+	# ============================================================
+	@staticmethod
+	def source_shared(uid: int, source_gid: int) -> bool :
+		"""True when the source server's record of this user's ban is approved and visible: not hidden, not
+		deleted and not in a hidden or deleted server (get() without override filters those out)."""
+		source = BanTransactions().get(uid + source_gid)
+		return source is not None and bool(source.approved)
+
+	# ============================================================
+	@classmethod
+	async def auto_hide_verdict(cls, reason, uid: int | None = None) -> str | None :
+		"""Runs the auto-hide rules (the ones short_run() runs) on a bare reason, for callers that hold a
+		ban ROW rather than a discord.BanEntry: the bulk approval and the periodic re-check. Returns why
+		the reason should be hidden ("Cross ban", "Low Value Ban", "Migrated ban"), or None when it passes.
+
+		uid: the banned user, so a /copy_bans copy can be checked against its source server's record.
+		Without it a copy is always "Migrated ban"."""
+		user = SimpleNamespace(id=uid) if uid is not None else None
+		checker = cls(None, SimpleNamespace(reason=reason, user=user))
 		await checker.short_run()
 		return checker.reason if checker.status == BanCheckerStatus.HIDE else None
 
@@ -153,7 +220,9 @@ class BanChecker() :
 		  REVIEW, "Possible PII", ""                 - likewise
 		None when the reason passes.
 
-		terms: from load_terms(), so the re-check reads the flagged terms once rather than per ban."""
+		terms: from load_terms(), so the re-check reads the flagged terms once rather than per ban.
+		A /copy_bans prefix is left out: the rules judge the original reason."""
+		reason = cls.original_reason(reason)
 		checker = cls(None, SimpleNamespace(reason=reason, user=None))
 		await checker.check_flagged_terms(reason or "", terms=terms)
 		if checker.status == BanCheckerStatus.HIDE :
@@ -181,13 +250,19 @@ class BanChecker() :
 
 	# ============================================================
 	async def migrated_ban(self) :
-		"""Checks if the ban is a migrated ban, and if it is, approves it without prompting."""
-		_, body = self.split_reason(self.ban.reason)
-		if body.startswith('[migrated') :
-			logging.info("Migrated ban, not prompting")
-			self.status = BanCheckerStatus.HIDE
-			self.reason = "Migrated ban"
+		"""A ban /copy_bans copied from another server of the same owner is never more visible than the source
+		server's record of it. The other rules already judged the original reason (split_reason drops the
+		prefix); this hides the copy unless the source record is approved and visible. A hidden, pending or
+		missing source, an old copy without a source id, or no user to look up all hide it."""
+		migrated, source_gid = self.migrated_source(self.ban.reason)
+		if not migrated :
 			return
+		uid = getattr(self.ban.user, "id", None)
+		if source_gid is not None and uid is not None and self.source_shared(uid, source_gid) :
+			return
+		logging.info("Migrated ban whose source is not shared, hiding it")
+		self.status = BanCheckerStatus.HIDE
+		self.reason = "Migrated ban"
 
 	# ============================================================
 	async def check_cross_ban(self) :
@@ -325,11 +400,11 @@ class BanChecker() :
 		email_regex = r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
 		phone_regex = r"\b\d{3}[-.]?\d{3}[-.]?\d{4}\b"
 		dob_regex = r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b"
-		if self.ban.reason is None :
+		reason = self.original_reason(self.ban.reason)
+		if reason is None :
 			return
 
-		if re.search(email_regex, self.ban.reason) or re.search(phone_regex, self.ban.reason) or re.search(
-				dob_regex, self.ban.reason) :
+		if re.search(email_regex, reason) or re.search(phone_regex, reason) or re.search(dob_regex, reason) :
 			self.reason = "Ban reason may contain personally identifiable information."
 			self.status = BanCheckerStatus.REVIEW
 
