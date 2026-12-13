@@ -21,7 +21,7 @@ from classes.configdata import ConfigData
 from classes.configer import Configer
 from classes.evidence import EvidenceController
 from classes.queue import queue
-from classes.support import weeklyreport
+from classes.support import subject_export, weeklyreport
 from classes.tasks import pending_bans
 from classes.tools.toolbox import Toolbox
 from database.transactions.BanMessageTransactions import BanMessageTransactions
@@ -762,6 +762,30 @@ class DevTools(commands.GroupCog, name="dev") :
 		await retention.remove_ban(self.bot, int(ban_id), reason.value)
 		logging.info(f"[retention] {interaction.user.id} erased ban {ban_id} ({reason.value})")
 		await interaction.followup.send(f"Ban `{ban_id}` was erased ({reason.name}).", ephemeral=True)
+
+	# ============================================================
+	@app_commands.command(name="export_user",
+	                      description="[DEV] Export everything BanWatch stores about a user (JSON and CSV)")
+	@AccessControl().check_access("dev")
+	async def export_user(self, interaction: discord.Interaction, user_id: str) :
+		"""
+		[DEV] For a data subject request: collects every record BanWatch stores about one user (bans of every status, evidence, appeals, warnings, delivered copies, suppressions, staff-channel posts, blacklist) into a zip of JSON and CSV files, shown only to you. Read-only. The export also holds other people's data: redact it before sending anything on (compliance/06).
+
+		**Permissions:**
+		- `Developer`
+		"""
+		user_id = user_id.strip()
+		if not user_id.isdigit() :
+			return await send_response(interaction, "Give the user's Discord ID (digits only).", ephemeral=True)
+		await interaction.response.defer(ephemeral=True, thinking=True)
+		export = await subject_export.build(int(user_id))
+		data = await asyncio.to_thread(subject_export.to_zip, export)
+		counts = ", ".join(f"{name} {len(rows)}" for name, rows in export["sections"].items() if rows) or "nothing"
+		logging.info(f"[export] {interaction.user.id} exported the data of user {user_id}")
+		await interaction.followup.send(
+			f"Export for `{user_id}`: {counts}. Internal working copy: it holds other people's data too, so redact "
+			f"before sending anything on. Evidence links expire; download what you need now.",
+			file=discord.File(io.BytesIO(data), subject_export.filename(int(user_id))), ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="retention_confirm",
