@@ -1,10 +1,11 @@
 """Everything BanWatch stores about one Discord user, for a data subject request (compliance/06, §4 and §9).
 
 /dev export_user runs it and gives the operator a zip with one JSON file holding every section and one CSV per
-section, plus the evidence attachments in separate zips, one folder per ban (evidence/<ban_id>/). collect() only
-reads the database; build() adds the settings files (user blacklist, legacy appeals), read without creating or
-changing them; evidence_files() and fetch_evidence() download the attachments; to_zip() and pack_evidence() pack it.
-Nothing is changed, deleted or sent anywhere else.
+section, and the evidence attachments in the same zip, one folder per ban (evidence/<ban_id>/). Always one zip,
+never split. collect() only reads the database; build() adds the settings files (user blacklist, legacy appeals),
+read without creating or changing them; evidence_files() and fetch_evidence() download the attachments; to_zip()
+packs it all; upload() hands it to the operator's own download service (the one ThreadWeaver uses): a one-time,
+password-protected link instead of a Discord attachment. Nothing in BanWatch is changed or deleted.
 
 Evidence attachments are stored as Discord CDN links, which expire. Before downloading, the bot asks Discord for
 fresh links (POST /attachments/refresh-urls, up to 50 per call). Only Discord's own hosts are fetched; any other
@@ -22,6 +23,8 @@ can still be traced to the user.
 """
 import asyncio
 import csv
+import secrets
+import string
 import io
 import json
 import logging
@@ -50,8 +53,6 @@ APPEALS_PATH = os.path.join("settings", "appeals.json")
 DISCORD_HOSTS = {"cdn.discordapp.com", "media.discordapp.net"}
 MAX_FILE_BYTES = 25 * 1024 * 1024
 REFRESH_BATCH = 50
-# Room for the zip's own headers when packing evidence under Discord's upload limit.
-ZIP_MARGIN = 256 * 1024
 
 # JavaScript, spreadsheets and some JSON readers lose precision above 2**53, which every Discord id exceeds.
 SAFE_INTEGER = 2 ** 53
@@ -61,8 +62,8 @@ SECTIONS = {
 	"bans"                : "Every ban record about the user: hidden, pending and soft-deleted ones included, with the "
 	                        "origin server's name and when retention would remove it",
 	"delivered_copies"    : "Servers that received a copy of one of those bans (Art. 19 recipients)",
-	"evidence"            : "Evidence for those bans, or filed against the user. The attachments are in the "
-	                        "separate evidence zips; evidence/manifest.csv says which file belongs to which row",
+	"evidence"            : "Evidence for those bans, or filed against the user. The attachments are in "
+	                        "evidence/<ban_id>/; evidence/manifest.csv says which file belongs to which row",
 	"appeals"             : "Appeals against those bans",
 	"appeal_messages"     : "The appeal conversations, and any appeal message the user sent or received",
 	"legacy_appeals"      : "Appeals in the old settings/appeals.json file",
@@ -307,6 +308,26 @@ async def fetch_evidence(files: list[EvidenceFile], refresh, download, max_bytes
 
 
 # ============================================================
+async def read_body(response, limit: int) -> bytes :
+	"""The whole body of an HTTP response, refusing more than limit bytes and anything cut short.
+
+	Reads chunk by chunk until the end: response.content.read(n) returns only what has arrived so far, which cut
+	images off after their first chunk (they opened as black)."""
+	if response.status != 200 :
+		raise DownloadError(f"HTTP {response.status} (the link may have expired; get it from the message in Discord)")
+	chunks, size = [], 0
+	async for chunk in response.content.iter_chunked(64 * 1024) :
+		size += len(chunk)
+		if size > limit :
+			raise DownloadError(f"larger than {limit // (1024 * 1024)} MB; get it from the message in Discord")
+		chunks.append(chunk)
+	expected = response.headers.get("Content-Length")
+	if expected and expected.isdigit() and int(expected) != size :
+		raise DownloadError(f"incomplete: got {size} of {expected} bytes; get it from the message in Discord")
+	return b"".join(chunks)
+
+
+# ============================================================
 async def download_evidence(bot, files: list[EvidenceFile], max_bytes: int = MAX_FILE_BYTES) -> dict :
 	"""fetch_evidence with the bot's own Discord session for fresh links and a plain HTTP client for the files."""
 	async def refresh(links) :
@@ -317,36 +338,9 @@ async def download_evidence(bot, files: list[EvidenceFile], max_bytes: int = MAX
 	async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session :
 		async def download(link, limit) :
 			async with session.get(link) as response :
-				if response.status != 200 :
-					raise DownloadError(f"HTTP {response.status} (the link may have expired; get it from the message "
-					                    f"in Discord)")
-				data = await response.content.read(limit + 1)
-				if len(data) > limit :
-					raise DownloadError(f"larger than {limit // (1024 * 1024)} MB; get it from the message in Discord")
-				return data
+				return await read_body(response, limit)
 
 		return await fetch_evidence(files, refresh, download, max_bytes)
-
-
-# ============================================================
-def pack_evidence(contents: dict, limit: int) -> list[bytes] :
-	"""The downloaded files in as few zips as fit under limit bytes each, keeping their evidence/<ban_id>/ paths."""
-	zips, buffer, archive, used = [], None, None, 0
-	for path in sorted(contents) :
-		data = contents[path]
-		if archive is not None and used + len(data) > limit - ZIP_MARGIN :
-			archive.close()
-			zips.append(buffer.getvalue())
-			archive = None
-		if archive is None :
-			buffer, used = io.BytesIO(), 0
-			archive = zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED)
-		archive.writestr(path, data)
-		used += len(data)
-	if archive is not None :
-		archive.close()
-		zips.append(buffer.getvalue())
-	return zips
 
 
 # ============================================================
@@ -389,9 +383,9 @@ def readme(export: dict, files: list[EvidenceFile] | None = None) -> str :
 		"export.json holds every section; each CSV holds one. Ids are written as text so spreadsheets keep every",
 		"digit: import the CSVs with all columns as text.",
 		"",
-		f"Evidence attachments: {downloaded} of {len(files)} downloaded, in the separate -evidence-N.zip files under",
-		"evidence/<ban_id>/. evidence/manifest.csv in this zip lists every attachment, its file and, for any that",
-		"failed, why; fetch those from the message in Discord. Redact other people in the images before sending.",
+		f"Evidence attachments: {downloaded} of {len(files)} downloaded, in evidence/<ban_id>/. evidence/manifest.csv",
+		"lists every attachment, its file and, for any that failed, why; fetch those from the message in Discord.",
+		"Redact other people in the images before sending.",
 		"",
 		"Sections (rows):",
 	]
@@ -407,13 +401,16 @@ def readme(export: dict, files: list[EvidenceFile] | None = None) -> str :
 
 
 # ============================================================
-def to_zip(export: dict, files: list[EvidenceFile] | None = None) -> bytes :
-	"""export.json, one CSV per non-empty section, evidence/manifest.csv when there are attachments, README.txt."""
+def to_zip(export: dict, files: list[EvidenceFile] | None = None, contents: dict | None = None) -> bytes :
+	"""The one export zip: README.txt, export.json, one CSV per non-empty section, and when there are attachments
+	evidence/manifest.csv plus the downloaded files (contents: {path: bytes}) in evidence/<ban_id>/."""
 	buffer = io.BytesIO()
 	with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive :
 		archive.writestr("README.txt", readme(export, files))
 		if files :
 			archive.writestr("evidence/manifest.csv", manifest_csv(files))
+		for path in sorted(contents or {}) :
+			archive.writestr(path, contents[path])
 		archive.writestr("export.json", json.dumps(export, indent=2, ensure_ascii=False))
 		for name, rows in export["sections"].items() :
 			if rows :
@@ -422,8 +419,47 @@ def to_zip(export: dict, files: list[EvidenceFile] | None = None) -> bytes :
 
 
 # ============================================================
-def filename(user_id: int, now: datetime | None = None, part: int | None = None) -> str :
-	"""The data zip's name, or with part the name of evidence zip number part."""
+def filename(user_id: int, now: datetime | None = None) -> str :
 	now = now or datetime.now(tz=timezone.utc)
-	suffix = f"-evidence-{part}" if part else ""
-	return f"banwatch-export-{user_id}-{now:%Y-%m-%d}{suffix}.zip"
+	return f"banwatch-export-{user_id}-{now:%Y-%m-%d}.zip"
+
+
+# ============================================================
+def upload_configured() -> bool :
+	return all(os.getenv(name) for name in ("DOWNLOAD_URL_BACKEND", "DOWNLOAD_URL_FRONTEND", "DOWNLOAD_API"))
+
+
+# ============================================================
+async def upload(data: bytes, guild_id: int, now: datetime | None = None) -> dict | None :
+	"""Hands the zip to the download service: {"link", "password"} for one download, or None when the service is not
+	configured or the upload failed (logged). Same API as ThreadWeaver (classes/support/ThreadArchive.py).
+
+	The service gets the zip but not the user id: the file is named by date only, and the reference is generic."""
+	if not upload_configured() :
+		return None
+	now = now or datetime.now(tz=timezone.utc)
+	password = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
+	payload = aiohttp.FormData()
+	payload.add_field("name", f"banwatch-export-{now:%Y-%m-%d}.zip")
+	payload.add_field("password", password)
+	payload.add_field("max_downloads", "1")
+	payload.add_field("reference", "banwatch-subject-export")
+	payload.add_field("file", data, filename=f"banwatch-export-{now:%Y-%m-%d}.zip", content_type="application/zip")
+	url = f"{os.getenv('DOWNLOAD_URL_BACKEND')}/register/{guild_id}"
+	headers = {"Authorization" : f"Bearer {os.getenv('DOWNLOAD_API')}"}
+	try :
+		async with aiohttp.ClientSession() as session :
+			async with session.post(url, headers=headers, data=payload,
+			                        timeout=aiohttp.ClientTimeout(total=300)) as response :
+				if not response.ok :
+					logging.error(f"Export upload failed: HTTP {response.status}")
+					return None
+				guid = (await response.json()).get("guid")
+	except Exception as e :
+		logging.error(f"Export upload failed: {type(e).__name__}: {e}")
+		return None
+	if not guid :
+		logging.error("Export upload failed: the download service returned no guid")
+		return None
+	return {"link"     : f"{os.getenv('DOWNLOAD_URL_FRONTEND')}/download/{guild_id}/{guid}",
+	        "password" : password}

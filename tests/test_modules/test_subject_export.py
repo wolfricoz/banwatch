@@ -132,6 +132,58 @@ class Export(unittest.IsolatedAsyncioTestCase) :
 		self.assertTrue(subject_export.filename(USER).startswith(f"banwatch-export-{USER}-"))
 
 
+class FakeUpload :
+	"""Stands in for aiohttp.ClientSession: records the request and answers like the download service."""
+
+	def __init__(self, status=200, body=None) :
+		self.status, self.ok, self.body, self.calls = status, status == 200, body, []
+
+	def __call__(self, *args, **kwargs) :
+		return self
+
+	async def __aenter__(self) :
+		return self
+
+	async def __aexit__(self, *exc) :
+		return False
+
+	def post(self, url, headers=None, data=None, timeout=None) :
+		self.calls.append((url, headers, data))
+		return self
+
+	async def json(self) :
+		return self.body
+
+
+class Upload(unittest.IsolatedAsyncioTestCase) :
+	ENV = {"DOWNLOAD_URL_BACKEND" : "https://api.example", "DOWNLOAD_URL_FRONTEND" : "https://dl.example",
+	       "DOWNLOAD_API" : "key"}
+
+	async def _upload(self, fake, env=None) :
+		with patch.dict(os.environ, env if env is not None else self.ENV), \
+				patch.object(subject_export.aiohttp, "ClientSession", new=fake) :
+			return await subject_export.upload(b"zip", 42)
+
+	async def test_a_one_time_password_link_without_the_user_id(self) :
+		fake = FakeUpload(body={"guid" : "abc"})
+		result = await self._upload(fake)
+		self.assertEqual(result["link"], "https://dl.example/download/42/abc")
+		self.assertEqual(len(result["password"]), 8)
+		url, headers, form = fake.calls[0]
+		self.assertEqual((url, headers), ("https://api.example/register/42", {"Authorization" : "Bearer key"}))
+		fields = {field[0]["name"] : field[2] for field in form._fields}
+		self.assertEqual(fields["max_downloads"], "1")
+		self.assertNotIn(str(USER), " ".join(str(value) for value in fields.values()))
+
+	async def test_no_service_or_a_failure_gives_none(self) :
+		with patch.dict(os.environ, {}, clear=False) :
+			for name in self.ENV :
+				os.environ.pop(name, None)
+			self.assertIsNone(await subject_export.upload(b"zip", 42))
+		self.assertIsNone(await self._upload(FakeUpload(status=500)))
+		self.assertIsNone(await self._upload(FakeUpload(body={})))
+
+
 class Settings(unittest.TestCase) :
 	def test_the_obsolete_blacklist_file_is_reported(self) :
 		settings_folder(self, current=[], old=[USER])
@@ -153,6 +205,20 @@ class Settings(unittest.TestCase) :
 def evidence_export(*attachments) :
 	return {"sections" : {"evidence" : [{"ban_id" : str(USER + GUILD), "id" : n, "attachments" : raw}
 	                                    for n, raw in enumerate(attachments, start=1)]}}
+
+
+class FakeResponse :
+	"""Serves its body in small chunks, the way aiohttp delivers a download over the network."""
+
+	def __init__(self, body: bytes, status=200, length=None) :
+		self.status = status
+		self.headers = {"Content-Length" : str(len(body) if length is None else length)}
+		self.content = self
+		self._body = body
+
+	async def iter_chunked(self, size) :
+		for start in range(0, len(self._body), 16 * 1024) :
+			yield self._body[start :start + 16 * 1024]
 
 
 class Evidence(unittest.IsolatedAsyncioTestCase) :
@@ -205,15 +271,27 @@ class Evidence(unittest.IsolatedAsyncioTestCase) :
 		await subject_export.fetch_evidence(files, refresh, download)
 		self.assertEqual(files[0].status, "downloaded")
 
-	def test_packing_splits_under_the_limit_and_keeps_folders(self) :
-		limit = subject_export.ZIP_MARGIN + 1000
-		contents = {f"evidence/1/{n}.png" : os.urandom(400) for n in range(5)}
-		zips = subject_export.pack_evidence(contents, limit)
-		self.assertGreater(len(zips), 1)
-		names = [name for data in zips for name in zipfile.ZipFile(io.BytesIO(data)).namelist()]
-		self.assertEqual(sorted(names), sorted(contents))
-		self.assertTrue(all(len(data) <= limit for data in zips))
-		self.assertEqual(subject_export.pack_evidence({}, limit), [])
+	async def test_the_whole_body_is_read_not_just_the_first_chunk(self) :
+		body = os.urandom(300 * 1024)
+		self.assertEqual(await subject_export.read_body(FakeResponse(body), len(body)), body)
+
+	async def test_oversized_cut_short_and_failed_downloads_are_refused(self) :
+		body = os.urandom(200 * 1024)
+		with self.assertRaisesRegex(subject_export.DownloadError, "larger than") :
+			await subject_export.read_body(FakeResponse(body), len(body) - 1)
+		with self.assertRaisesRegex(subject_export.DownloadError, "incomplete") :
+			await subject_export.read_body(FakeResponse(body[:1000], length=len(body)), len(body))
+		with self.assertRaisesRegex(subject_export.DownloadError, "HTTP 404") :
+			await subject_export.read_body(FakeResponse(b"", status=404), 10)
+
+	def test_one_zip_holds_the_data_and_the_evidence_folders(self) :
+		export = {"user_id" : str(USER), "generated_at" : "now",
+		          "sections" : {name : [] for name in subject_export.SECTIONS}}
+		files = [subject_export.EvidenceFile("7", "2", "https://x", "evidence/7/2-1-a.png", "downloaded")]
+		archive = zipfile.ZipFile(io.BytesIO(subject_export.to_zip(export, files, {"evidence/7/2-1-a.png" : b"png"})))
+		self.assertEqual(archive.read("evidence/7/2-1-a.png"), b"png")
+		self.assertIn("export.json", archive.namelist())
+		self.assertIn("evidence/manifest.csv", archive.namelist())
 
 	def test_the_manifest_is_in_the_data_zip(self) :
 		export = {"user_id" : str(USER), "generated_at" : "now",
