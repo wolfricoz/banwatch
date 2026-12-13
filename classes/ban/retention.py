@@ -43,8 +43,9 @@ REGULAR_YEARS = 3
 MINOR_YEARS = 2
 MINOR_RENEWAL_YEARS = 2
 HEADS_UP_DAYS = 30
-# Removals per daily run. Each one queues Discord deletions, so a large backlog is worked off over several days.
-MAX_PER_RUN = 200
+# Removals per daily run. Each one deletes its staff copies inline and queues its delivered copies on the
+# low-priority queue, so a large backlog is still worked off over several days rather than in one burst.
+MAX_PER_RUN = 2000
 CONFIRM_MARKER = os.path.join("settings", "retention-confirmed")
 
 EXPIRED = "expired"
