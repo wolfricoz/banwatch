@@ -17,6 +17,17 @@ from view.base.secureview import SecureView
 from view.multiselect.selectban import SelectBan
 
 
+# ============================================================
+def record_date(ban) -> str :
+	"""The date part of a lookup line. created_at is when BanWatch recorded the ban, not when the server banned
+	(Discord gives no ban date), so the label says so. A ban without a broadcast message is pre-BanWatch.
+	date_override, when set, replaces it (classes/ban/import_dates.py explains the April 2026 overrides)."""
+	if ban.date_override :
+		return f"Date: {ban.date_override}"
+	if not ban.message :
+		return "Date: pre-BanWatch, please check with the server owner."
+	return f"Recorded by BanWatch on {ban.created_at.strftime('%m/%d/%Y')}"
+
 class LookUp(SecureView) :
 	bot = None
 
@@ -99,12 +110,10 @@ class LookUp(SecureView) :
 
 			staff_data = f"approved: {ban.approved}, hidden: {ban.hidden}"
 			edited = f", edited: {ban.edited.strftime('%m/%d/%Y')}" if ban.edited else ""
-			created_at = ban.created_at.strftime(
-				'%m/%d/%Y') if ban.message else 'pre-banwatch, please check with server owner.'
 			embed.add_field(
 				name=f"{guild_name} (ban_id: {ban.ban_id})",
 				value=f"{ban.reason}\n"
-				      f"evidence reviewed: {'Yes' if ban.verified else 'No'}, Record Created: {created_at if not ban.date_override else ban.date_override}{f', {staff_data}' if override else ''}{edited}",
+				      f"evidence reviewed: {'Yes' if ban.verified else 'No'}, {record_date(ban)}{f', {staff_data}' if override else ''}{edited}",
 				inline=False
 			)
 

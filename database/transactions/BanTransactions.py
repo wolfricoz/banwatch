@@ -396,6 +396,29 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			self.local_cache.pop(str(ban.uid), None)
 
 	# ============================================================
+	def get_date_overrides(self, prefix: str) -> list :
+		"""Every ban, soft-deleted included, whose date_override starts with prefix, as plain rows:
+		ban_id, message, created_at, date_override (classes/ban/import_dates.py)."""
+		with self.createsession() as session :
+			return session.execute(select(Bans.ban_id, Bans.message, Bans.created_at, Bans.date_override)
+			                       .where(Bans.date_override.like(f"{prefix}%"))
+			                       .order_by(Bans.ban_id)).all()
+
+	# ============================================================
+	def set_date_overrides(self, values: dict[int, str | None], only_if_empty: bool = False) -> int :
+		"""Sets date_override per ban id in one transaction; None clears it (update() can't, it skips None).
+		only_if_empty leaves bans that have an override again untouched. Returns how many rows changed."""
+		changed = 0
+		with self.createsession() as session :
+			for ban_id, value in values.items() :
+				query = update(Bans).where(Bans.ban_id == ban_id).values(date_override=value)
+				if only_if_empty :
+					query = query.where(Bans.date_override.is_(None))
+				changed += session.execute(query).rowcount
+			self.commit(session)
+		return changed
+
+	# ============================================================
 	def get_deleted_bans(self) -> list[type[Bans]] :
 		with self.createsession() as session :
 			return session.query(Bans).filter(Bans.deleted_at.isnot(None)).all()
