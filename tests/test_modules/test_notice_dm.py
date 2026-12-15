@@ -115,6 +115,10 @@ class SilentBroadcastNotice(unittest.IsolatedAsyncioTestCase) :
 			patcher = patch.object(Bans, name, new=AsyncMock() if name == "change_ban_approval_status" else MagicMock())
 			patcher.start()
 			self.addCleanup(patcher.stop)
+		# check_guilds reads the stored hidden flag; these bans are visible.
+		patcher = patch.object(Bans, "is_hidden", return_value=False)
+		patcher.start()
+		self.addCleanup(patcher.stop)
 
 	async def _broadcast(self, **kwargs) :
 		await Bans().check_guilds(None, MagicMock(guilds=[]), MagicMock(id=1), MagicMock(), MagicMock(), 99, **kwargs)
