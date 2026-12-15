@@ -264,7 +264,7 @@ async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = No
 			logging.error(f"Removing ban {ban_id}: {step} failed: {e}", exc_info=True)
 	SuppressionTransactions().add(ban_id, ban.gid, reason_code)
 	BanTransactions().drop_from_cache(ban)
-	BanTransactions().delete_permanent(ban_id)
+	BanTransactions().delete_permanent(ban_id, reason=f"removed from BanWatch: {reason_code}")
 	logging.info(f"Removed ban {ban_id} from BanWatch ({reason_code})")
 	if is_minor or reason_code != EXPIRED or category not in SERVER_TYPES :
 		return Removal(ban_id, ban.uid, ban.gid)

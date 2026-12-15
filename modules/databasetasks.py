@@ -35,7 +35,8 @@ class DatabaseTasks(commands.Cog):
                     await staffcopies.delete_copies(self.bot, ban.ban_id, ban.message)
                 except Exception as e:
                     logging.error(f"Could not delete the staff copies of ban {ban.ban_id}: {e}", exc_info=True)
-                BanTransactions().delete_permanent(ban)
+                BanTransactions().delete_permanent(
+                    ban, reason=f"30 days after the unban; soft-deleted {ban.deleted_at:%Y-%m-%d %H:%M %z}")
         for server in servers:
             if server.deleted_at.replace(tzinfo=UTC) < datetime.now(tz=UTC) - timedelta(days=30):
                 try:

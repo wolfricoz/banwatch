@@ -562,7 +562,7 @@ class Bans(metaclass=Singleton) :
 		"""Removes a ban from the database"""
 
 		if permanent :
-			BanTransactions().delete_permanent(user_id + guild_id)
+			BanTransactions().delete_permanent(user_id + guild_id, reason="delete_ban(permanent=True)")
 		BanTransactions().delete_soft(user_id + guild_id)
 
 	# ============================================================
