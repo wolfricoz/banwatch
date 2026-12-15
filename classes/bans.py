@@ -347,13 +347,23 @@ class Bans(metaclass=Singleton) :
 		"""Pulls the copies of a ban delivered to other servers' mod channels; with staff=True it also
 		returns the ban to the review queue (see return_to_queue).
 
+		reason is posted as a reply to each copy before it goes; that reply quotes the copy's title, which
+		names the user. Pass reason=None to delete without a reply.
+
 		:return: the number of delivered copies queued for deletion.
 		"""
 		ban_messages = BanMessageTransactions().get_by_ban_id(ban_id=ban_id)
 		ban_message: BanMessages
 		queued = 0
+		staff_copy = self.staff_copy_id(ban_id)
 
 		for ban_message in ban_messages :
+			if staff_copy is not None and int(ban_message.message_id) == staff_copy :
+				# BanWatch's own copy in the staff approved channel, recorded under the origin (or support)
+				# server's id. It is not in that server's mod channel, so there is nothing to delete there;
+				# staffcopies removes it with the record. Only the stale row goes.
+				BanMessageTransactions().delete_bm(staff_copy)
+				continue
 			# An uncached guild is one the bot has left: there is no channel to delete from. (This used to call
 			# bot.fetch_guild without await, which handed a coroutine on and raised.)
 			guild = bot.get_guild(ban_message.server_id)
@@ -390,6 +400,17 @@ class Bans(metaclass=Singleton) :
 		if not BanTransactions().update(ban_id, hidden=True) :
 			return None
 		return await self.revoke_bans(bot, ban_id, reason)
+
+	# ============================================================
+	@staticmethod
+	def staff_copy_id(ban_id) -> int | None :
+		"""The message id of BanWatch's own copy of the ban in the staff approved channel, if it has one."""
+		try :
+			ban = BanTransactions().get(int(ban_id), override=True)
+		except (TypeError, ValueError) :
+			return None
+		message = getattr(ban, "message", None)
+		return message if isinstance(message, int) else None
 
 	# ============================================================
 	@staticmethod

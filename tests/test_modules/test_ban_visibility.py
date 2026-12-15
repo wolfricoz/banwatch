@@ -151,19 +151,38 @@ class HideAndRevoke(unittest.IsolatedAsyncioTestCase) :
 
 
 class RevokeCount(unittest.IsolatedAsyncioTestCase) :
-	async def test_counts_only_copies_queued_for_deletion(self) :
+	def setUp(self) :
 		logging.disable(logging.CRITICAL)
 		self.addCleanup(logging.disable, logging.NOTSET)
-		messages = [MagicMock(message_id=1, server_id=1), MagicMock(message_id=2, server_id=2),
-		            MagicMock(message_id=3, server_id=3)]
-		bot = MagicMock()
+		stack = ExitStack()
+		self.addCleanup(stack.close)
+		self.bm = stack.enter_context(patch("classes.bans.BanMessageTransactions")).return_value
+		self.transactions = stack.enter_context(patch("classes.bans.BanTransactions")).return_value
+		config = stack.enter_context(patch("classes.bans.ConfigData"))
+		config.return_value.get_channel = AsyncMock(return_value=MagicMock())
+		self.queue = stack.enter_context(patch("classes.bans.queue")).return_value
+		self.delete = stack.enter_context(patch.object(Bans, "delete_message", new=MagicMock()))
+		self.transactions.get.return_value = MagicMock(message=None)
+		self.bot = MagicMock()
 		# Server 3 is not cached (the bot left it): nothing to delete there.
-		bot.get_guild.side_effect = lambda gid : None if gid == 3 else MagicMock(id=gid)
-		with patch("classes.bans.BanMessageTransactions") as bm, patch("classes.bans.ConfigData") as config, \
-				patch("classes.bans.queue"), patch.object(Bans, "delete_message", new=MagicMock()) :
-			bm.return_value.get_by_ban_id.return_value = messages
-			config.return_value.get_channel = AsyncMock(return_value=MagicMock())
-			self.assertEqual(await Bans().revoke_bans(bot, 99, "why"), 2)
+		self.bot.get_guild.side_effect = lambda gid : None if gid == 3 else MagicMock(id=gid)
+		self.bm.get_by_ban_id.return_value = [MagicMock(message_id=i, server_id=i) for i in (1, 2, 3)]
+
+	async def test_counts_only_copies_queued_for_deletion(self) :
+		self.assertEqual(await Bans().revoke_bans(self.bot, 99, "why"), 2)
+
+	async def test_the_staff_channel_copy_is_not_deleted_from_a_mod_channel(self) :
+		# send_to_ban_channel records the approved-channel copy under the origin server's id; looking for it
+		# in that server's mod channel only ever found nothing.
+		self.transactions.get.return_value = MagicMock(message=2)
+		self.assertEqual(await Bans().revoke_bans(self.bot, 99, "why"), 1)
+		self.assertEqual([c.args[1] for c in self.delete.call_args_list], [1])
+		# Its stale row still goes, with the delivered copy's.
+		self.assertEqual(sorted(c.args[0] for c in self.bm.delete_bm.call_args_list), [1, 2])
+
+	async def test_no_reason_means_no_reply_note(self) :
+		await Bans().revoke_bans(self.bot, 99, None)
+		self.assertTrue(all(c.kwargs["reason"] is None for c in self.delete.call_args_list))
 
 
 class HiddenBansAreNotShared(unittest.IsolatedAsyncioTestCase) :
