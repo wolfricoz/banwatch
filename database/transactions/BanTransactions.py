@@ -383,9 +383,10 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			changed = [field for field, value in updates.items() if value is not None and field != 'updated_at']
 			logging.info(f"Updated {ban.ban_id}: {', '.join(changed)}")
 			self.commit(session)
-			if hidden is True :
+			if hidden is True or approved is False :
 				# /user checkall reads the cache, not the database, and it is only rebuilt on the
-				# full ban sweep. Without this a freshly hidden ban keeps being reported until then.
+				# full ban sweep. Without this a freshly hidden ban, or one sent back to the review
+				# queue, keeps being reported until then (the cache holds approved, visible bans only).
 				self.drop_from_cache(ban)
 			return ban
 
