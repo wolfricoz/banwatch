@@ -140,8 +140,14 @@ class Bans(metaclass=Singleton) :
 		# return
 
 		approved_channel = bot.get_channel(bot.APPROVALCHANNEL)
+		# A hidden ban is never shared, whoever approves it: staff may hide (and pull) a ban while its
+		# review message is still open, or after the sweep re-adds it as approved. The approval is
+		# still recorded below; only the copies to other servers' mod channels are skipped.
+		hidden = self.is_hidden(wait_id)
+		if hidden :
+			logging.info(f"Ban {wait_id} is hidden: approval recorded, not shared with other servers.")
 		count = 0
-		for guilds in bot.guilds :
+		for guilds in ([] if hidden else bot.guilds) :
 			count += 1
 			if count % 5 == 0 :
 				# To prevent locking up the event loop for too long, we yield control every 5 iterations to allow other tasks to run.
@@ -200,13 +206,17 @@ class Bans(metaclass=Singleton) :
 		check_guilds - which is what actually flips approved and fans the ban out to the network.
 
 		:param ban: a Bans row with its guild relationship eagerly loaded (the invite is read here).
-		:return: True when the ban was queued for broadcast, False when its guild or user could not
-		         be resolved or its reason fails the auto-hide rules, in which case the ban stays pending.
+		:return: True when the ban was queued for broadcast, False when it is hidden, its guild or user could
+		         not be resolved or its reason fails the auto-hide rules, in which case the ban stays pending.
 		"""
 		# Pending rows are not guaranteed to have been vetted: the hidden-server path and the
 		# pre-ban row ban_member writes store the raw reason, and the rules may have tightened since.
 		# A bulk approval matches on a word, so a cross-ban or low-value reason containing that word
 		# would otherwise be broadcast with the rest.
+		if ban.hidden is True :
+			# A hidden ban is not shared; approving it here would also tell the origin server it was broadcast.
+			logging.warning(f"Skipping approval of {ban.ban_id}: the ban is hidden.")
+			return False
 		from classes.ban.BanChecker import BanChecker
 		verdict = await BanChecker.auto_hide_verdict(ban.reason)
 		if verdict :
@@ -333,11 +343,27 @@ class Bans(metaclass=Singleton) :
 		return None, None
 
 	# ============================================================
-	async def revoke_bans(self, bot: commands.Bot, ban_id, reason, staff=False) :
+	async def revoke_bans(self, bot: commands.Bot, ban_id, reason, staff=False) -> int :
+		"""Pulls the copies of a ban delivered to other servers' mod channels; with staff=True it also
+		returns the ban to the review queue (see return_to_queue).
+
+		reason is posted as a reply to each copy before it goes; that reply quotes the copy's title, which
+		names the user. Pass reason=None to delete without a reply.
+
+		:return: the number of delivered copies queued for deletion.
+		"""
 		ban_messages = BanMessageTransactions().get_by_ban_id(ban_id=ban_id)
 		ban_message: BanMessages
+		queued = 0
+		staff_copy = self.staff_copy_id(ban_id)
 
 		for ban_message in ban_messages :
+			if staff_copy is not None and int(ban_message.message_id) == staff_copy :
+				# BanWatch's own copy in the staff approved channel, recorded under the origin (or support)
+				# server's id. It is not in that server's mod channel, so there is nothing to delete there;
+				# staffcopies removes it with the record. Only the stale row goes.
+				BanMessageTransactions().delete_bm(staff_copy)
+				continue
 			# An uncached guild is one the bot has left: there is no channel to delete from. (This used to call
 			# bot.fetch_guild without await, which handed a coroutine on and raised.)
 			guild = bot.get_guild(ban_message.server_id)
@@ -351,6 +377,7 @@ class Bans(metaclass=Singleton) :
 
 			queue().add(self.delete_message(channel, ban_message.message_id, reason=reason), priority=0)
 			BanMessageTransactions().delete_bm(int(ban_message.message_id))
+			queued += 1
 
 		if staff :
 			# A staff revoke retracts the whole verdict, not just the broadcast, so the ban goes
@@ -360,6 +387,40 @@ class Bans(metaclass=Singleton) :
 			# flag and never returned to the queue. The non-staff callers (unban, and the hide
 			# buttons, which have just set hidden=True) only want the messages pulled.
 			await self.return_to_queue(bot, int(ban_id))
+		return queued
+
+	# ============================================================
+	async def hide_and_revoke(self, bot: commands.Bot, ban_id: int, reason: str | None) -> int | None :
+		"""Hides a ban and pulls the copies already delivered to other servers, in that order, so the
+		ban is never visible or pending in between. Unlike a staff revoke it keeps approved and verified
+		and does not return the ban to the review queue.
+
+		:return: the number of copies queued for deletion, or None when the ban does not exist.
+		"""
+		if not BanTransactions().update(ban_id, hidden=True) :
+			return None
+		return await self.revoke_bans(bot, ban_id, reason)
+
+	# ============================================================
+	@staticmethod
+	def staff_copy_id(ban_id) -> int | None :
+		"""The message id of BanWatch's own copy of the ban in the staff approved channel, if it has one."""
+		try :
+			ban = BanTransactions().get(int(ban_id), override=True)
+		except (TypeError, ValueError) :
+			return None
+		message = getattr(ban, "message", None)
+		return message if isinstance(message, int) else None
+
+	# ============================================================
+	@staticmethod
+	def is_hidden(ban_id) -> bool :
+		"""True when the stored ban is hidden; a missing ban or an unreadable id counts as not hidden."""
+		try :
+			ban = BanTransactions().get(int(ban_id), override=True)
+		except (TypeError, ValueError) :
+			return False
+		return ban is not None and ban.hidden is True
 
 	# ============================================================
 	async def return_to_queue(self, bot: commands.Bot, ban_id: int) -> bool :

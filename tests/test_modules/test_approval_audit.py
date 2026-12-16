@@ -111,6 +111,10 @@ class ControllerPassesTheApprover(unittest.IsolatedAsyncioTestCase) :
 		patcher = patch.object(BanController, "send_to_ban_channel", new=MagicMock())
 		patcher.start()
 		self.addCleanup(patcher.stop)
+		# check_guilds reads the stored hidden flag; these bans are visible.
+		patcher = patch.object(BanController, "is_hidden", return_value=False)
+		patcher.start()
+		self.addCleanup(patcher.stop)
 		self.change = patch.object(BanController, "change_ban_approval_status", new=AsyncMock())
 		self.change_mock = self.change.start()
 		self.addCleanup(self.change.stop)

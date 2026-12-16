@@ -1,6 +1,7 @@
 import asyncio
 import io
 import logging
+import math
 import os
 from datetime import datetime, timezone
 
@@ -22,12 +23,90 @@ from classes.prompts import ask_for_message
 from classes.queue import queue
 from data.variables.messages import evidence_message_template
 from database.current import Bans as BanTable
+from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE, MINOR_SERIOUS
 from view.buttons.confirm import Confirm
 
 GUILD = int(os.getenv("GUILD"))
+# Neutral wording for the note left where /staff banvisibility deletes a shared copy of a ban.
+WITHDRAW_REASON = "Record withdrawn after review"
+
+
+def parse_ban_ids(raw: str) -> list[str] :
+	"""Splits a comma-separated list of ban IDs, dropping blanks and repeats but keeping the order."""
+	return list(dict.fromkeys(part.strip() for part in raw.split(",") if part.strip()))
+
+
+async def set_ban_visibility(bot, raw_id: str, hide: bool, revoke: bool, reason: str | None) -> str :
+	"""Hides or shows one ban for /staff banvisibility; with hide and revoke it also pulls the copies
+	already shared (Bans.hide_and_revoke). Returns one line saying what happened to it."""
+	try :
+		ban_id = int(raw_id)
+	except ValueError :
+		return f"`{raw_id[:30]}`: not a valid ban ID"
+	if not BanTransactions().get(ban_id, override=True) :
+		return f"`{ban_id}`: not found"
+	if hide and revoke :
+		copies = await Bans().hide_and_revoke(bot, ban_id, reason)
+		if copies is None :
+			return f"`{ban_id}`: not found"
+		return f"`{ban_id}`: hidden, {copies} shared {'copy' if copies == 1 else 'copies'} queued for deletion"
+	if not BanTransactions().update(ban_id, hidden=hide) :
+		return f"`{ban_id}`: not found"
+	return f"`{ban_id}`: {'hidden' if hide else 'visible'}"
+
+
+def hidden_copies_report(bot, copies: dict[int, list[tuple[int, int]]]) -> tuple[str, str] :
+	"""The preview message and file for /staff pull_hidden_copies. Ban IDs and counts only: no reasons, no names."""
+	total = sum(len(rows) for rows in copies.values())
+	left = {ban_id : sum(1 for server_id, _ in rows if bot.get_guild(server_id) is None) for ban_id, rows in copies.items()}
+	unreachable = sum(left.values())
+	servers = len({server_id for rows in copies.values() for server_id, _ in rows})
+	reachable = total - unreachable
+	message = (f"**{len(copies)}** hidden ban(s) still have **{total}** copies on record in {servers} other servers' mod "
+	           f"channels. BanWatch's own staff-channel copy is not counted.")
+	if unreachable :
+		message += (f"\n{unreachable} of those are in servers BanWatch has left: they cannot be deleted and stay on "
+		            f"record.")
+	message += (f"\nOn confirm, up to {reachable} copies are deleted through the low-priority queue (about "
+	            f"{math.ceil(reachable * 0.4 / 60)} min), without a reply note. The bans stay hidden and do not go "
+	            f"back to the review queue. Continue?")
+	lines = ["ban_id\tcopies\tin_servers_left", *(f"{ban_id}\t{len(rows)}\t{left[ban_id]}" for ban_id, rows in copies.items())]
+	return message, "\n".join(lines) + "\n"
+
+
+async def pull_copies_of_hidden_bans(bot, ban_ids) -> tuple[int, int, int] :
+	"""Pulls the delivered copies of each ban that is still hidden, without a reply note and without
+	returning it to the review queue. Returns (bans handled, copies queued for deletion, bans skipped because
+	they were made visible in the meantime)."""
+	handled = queued = skipped = 0
+	for count, ban_id in enumerate(ban_ids, 1) :
+		if count % 25 == 0 :
+			await asyncio.sleep(0)
+		if not Bans.is_hidden(ban_id) :
+			skipped += 1
+			continue
+		# reason=None: the reply note quotes the copy's title, which names the user (see Bans.revoke_bans).
+		queued += await Bans().revoke_bans(bot, ban_id, None)
+		handled += 1
+	return handled, queued, skipped
+
+
+def chunk_lines(lines: list[str], limit: int = 2000) -> list[str] :
+	"""Joins lines into as few messages as fit under Discord's message length limit."""
+	chunks, current = [], ""
+	for line in lines :
+		line = line[:limit]
+		if current and len(current) + 1 + len(line) > limit :
+			chunks.append(current)
+			current = line
+		else :
+			current = f"{current}\n{line}" if current else line
+	if current :
+		chunks.append(current)
+	return chunks
 
 
 class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch staff members.") :
@@ -161,21 +240,42 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		await send_response(interaction, f"{ban_id} verified status changed to {status} by {interaction.user.mention}")
 
 	# ============================================================
-	@app_commands.command(name="banvisibility", description="[staff] Change if a ban is hidden or not.")
+	@app_commands.command(name="banvisibility",
+	                      description="[staff] Hide or show bans; optionally delete the copies already shared.")
+	@app_commands.describe(
+		ban_id="One ban ID, or several separated by commas",
+		hide="True hides the ban(s), False makes them visible again",
+		revoke="With hide: also delete the copies already posted in other servers' mod channels",
+		reason=f"Shown where a copy is deleted. Default: {WITHDRAW_REASON}")
 	@AccessControl().check_access()
 	@app_commands.guilds(GUILD)
-	async def banvisibility(self, interaction: discord.Interaction, ban_id: str, hide: bool) :
+	async def banvisibility(self, interaction: discord.Interaction, ban_id: str, hide: bool, revoke: bool = False,
+	                        reason: str = WITHDRAW_REASON) :
 		"""
-		Changes the visibility of a specific ban. Hidden bans will not appear in public logs or commands, making them visible only to staff.
+		Changes the visibility of one or more bans (comma-separated IDs). Hidden bans will not appear in public logs or commands, making them visible only to staff.
+
+		With revoke (only together with hide), the copies already posted in other servers' mod channels are deleted as
+		well, so the recipients learn the record was withdrawn. Unlike /staff revokeban this keeps the ban's approved and
+		verified flags and does not put it back in the review queue: it is hidden first and never visible in between.
 
 		**Permissions:**
 		- Requires BanWatch Staff access.
 		"""
-		ban = BanTransactions().get(int(ban_id), override=True)
-		if not ban :
-			return await send_response(interaction, f"Ban not found.")
-		BanTransactions().update(ban, hidden=hide)
-		await send_response(interaction, f"{ban_id} hidden status changed to {hide} by {interaction.user.mention}")
+		if revoke and not hide :
+			return await send_response(interaction, "`revoke` deletes the shared copies of a ban you are hiding, so it "
+			                                        "only works with `hide: True`. Nothing was changed.", ephemeral=True)
+		ban_ids = parse_ban_ids(ban_id)
+		if not ban_ids :
+			return await send_response(interaction, "No ban IDs given. Nothing was changed.", ephemeral=True)
+
+		# Pulling copies looks up a mod channel per server, which can take longer than Discord's 3 seconds.
+		await interaction.response.defer(thinking=True)
+		results = [await set_ban_visibility(self.bot, raw, hide, revoke, reason) for raw in ban_ids]
+		logging.info(f"[banvisibility] {interaction.user} set hidden={hide} on {len(ban_ids)} ban(s), revoke={revoke}.")
+		header = (f"Ban visibility changed by {interaction.user.mention} "
+		          f"({'hidden' if hide else 'visible'}{', pulling shared copies' if revoke else ''}):")
+		for chunk in chunk_lines([header, *results]) :
+			await interaction.followup.send(chunk)
 
 	# ============================================================
 	@app_commands.command(name="hide_flagged",
@@ -222,6 +322,42 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		await send_message(interaction.channel,
 		                   f"Hid {hidden} shared bans that fail the current ban rules "
 		                   f"({recheck.count_by_rule(targets)}), requested by {interaction.user.mention}.")
+
+	# ============================================================
+	@app_commands.command(name="pull_hidden_copies",
+	                      description="[staff] Delete copies of hidden bans still posted in other servers (preview first).")
+	@AccessControl().check_access()
+	@app_commands.guilds(GUILD)
+	async def pull_hidden_copies(self, interaction: discord.Interaction) :
+		"""
+		Finds every hidden ban whose copies are still on record in other servers' mod channels and, after a preview
+		and confirmation, deletes those copies. Until /staff banvisibility gained its revoke option, hiding a ban
+		never pulled them. The bans stay hidden, keep their flags and do not go back to the review queue. Copies are
+		deleted without the usual reply note, which would quote the user's name.
+
+		**Permissions:**
+		- Requires BanWatch Staff access.
+		"""
+		await interaction.response.defer(ephemeral=True, thinking=True)
+		copies = await asyncio.to_thread(BanMessageTransactions().hidden_ban_copies)
+		if not copies :
+			return await interaction.followup.send("No hidden ban has copies left in other servers.", ephemeral=True)
+
+		message, content = hidden_copies_report(self.bot, copies)
+		view = Confirm(timeout=120)
+		await interaction.followup.send(message[:2000], view=view, ephemeral=True,
+		                                file=discord.File(io.BytesIO(content.encode("utf-8")), "hidden-ban-copies.txt"))
+		await view.wait()
+		if not view.value :
+			return await interaction.followup.send("Pulling the copies of hidden bans cancelled.", ephemeral=True)
+
+		handled, queued, skipped = await pull_copies_of_hidden_bans(self.bot, list(copies))
+		logging.info(f"[pull hidden copies] {interaction.user} queued {queued} copies of {handled} hidden bans "
+		             f"for deletion ({skipped} no longer hidden).")
+		skipped_note = f" {skipped} ban(s) were made visible in the meantime and left alone." if skipped else ""
+		await send_message(interaction.channel,
+		                   f"Queued {queued} copies of {handled} hidden bans for deletion from other servers, requested "
+		                   f"by {interaction.user.mention}.{skipped_note}")
 
 	# ============================================================
 	@app_commands.command(name="revokeban", description="[DEV] Revokes a ban message. This does not unban the user.")

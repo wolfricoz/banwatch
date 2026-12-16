@@ -1,8 +1,8 @@
 import logging
 
-from sqlalchemy import Select
+from sqlalchemy import Select, or_
 
-from database.current import BanMessages
+from database.current import BanMessages, Bans
 from database.transactions.DatabaseController import DatabaseTransactions
 
 
@@ -41,3 +41,23 @@ class BanMessageTransactions(DatabaseTransactions):
                 session.delete(bm)
                 self.commit(session)
                 logging.debug(f"Deleted ban message record for message {message_id}")
+
+    # ============================================================
+    def hidden_ban_copies(self) -> dict[int, list[tuple[int, int]]]:
+        """The delivered copies of every hidden ban that are still on record, as
+        {ban_id: [(server_id, message_id), ...]}, ordered by ban id.
+
+        BanWatch's own copy in the staff approved channel (bans.message) is left out: it is recorded under
+        the origin or support server's id but is not in a recipient's mod channel."""
+        with self.createsession() as session:
+            rows = session.execute(
+                Select(BanMessages.ban_id, BanMessages.server_id, BanMessages.message_id)
+                .join(Bans, Bans.ban_id == BanMessages.ban_id)
+                .where(Bans.hidden.is_(True))
+                .where(or_(Bans.message.is_(None), BanMessages.message_id != Bans.message))
+                .order_by(BanMessages.ban_id, BanMessages.id)
+            ).all()
+        copies: dict[int, list[tuple[int, int]]] = {}
+        for ban_id, server_id, message_id in rows:
+            copies.setdefault(ban_id, []).append((server_id, message_id))
+        return copies
