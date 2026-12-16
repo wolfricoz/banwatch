@@ -43,7 +43,9 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		with self.createsession() as session :
 			ban = session.scalar(Select(Bans).where(Bans.ban_id == ban_id))
 			if ban is not None and ban.deleted_at and remove_deleted :
-				self.delete_permanent(ban_id)
+				# The record of a lifted ban goes now, before its 30 days are up: the new ban replaces it.
+				self.delete_permanent(ban_id, reason=f"replaced by a new record of the same ban; it was soft-deleted "
+				                                     f"{ban.deleted_at:%Y-%m-%d %H:%M %z}")
 				return False
 			return session.scalar(Select(Bans).where(Bans.ban_id == ban_id))
 
@@ -298,15 +300,17 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		return hidden
 
 	# ============================================================
-	def delete_permanent(self, ban: int | Type[Bans]) -> bool :
+	def delete_permanent(self, ban: int | Type[Bans], reason: str = "no reason given") -> bool :
+		"""Hard-deletes a ban record with its evidence and appeals. reason says which path removed it; it goes in
+		the log line, the only trace left once the row is gone (keep ban reasons and names out of it)."""
 		with self.createsession() as session :
 
 			if isinstance(ban, int) :
 				ban = self.get(ban, override=True)
 			if not ban :
-				logging.info("Permanent delete skipped: ban not found.")
+				logging.info(f"Permanent delete skipped: ban not found ({reason}).")
 				return False
-			logging.info(f"Permanently removing ban: {ban.ban_id}")
+			logging.info(f"Permanently removing ban: {ban.ban_id} ({reason})")
 			session.delete(ban)
 			self.commit(session)
 			return True

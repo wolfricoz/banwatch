@@ -46,7 +46,10 @@ class BanEvents(commands.Cog) :
 		# Check if old ban entry exists, and delete it to prevent data from mixing - this only gets triggered if the user is banned again!
 		ban_entry = BanTransactions().get(user.id + guild.id, override=True)
 		if ban_entry is not None :
-			BanTransactions().delete_permanent(ban_entry)
+			# Also the record of an earlier, lifted ban (soft-deleted, otherwise kept 30 days): a new ban replaces it.
+			state = "soft-deleted" if ban_entry.deleted_at else "live"
+			BanTransactions().delete_permanent(ban_entry, reason=f"banned again in the same server; the old record "
+			                                                     f"was {state}")
 
 		# fetch ban entry
 		ban: discord.BanEntry = await guild.fetch_ban(user)

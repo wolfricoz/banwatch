@@ -110,7 +110,10 @@ class ServerTransactions(DatabaseTransactions) :
 			if not server :
 				logging.info(f"{self} not found for permanent deletion.")
 				return False
-			logging.info(f"Permanently removing {server.name}")
+			# Servers.bans cascades: every ban record of the server goes too, live and soft-deleted alike, with no
+			# "Permanently removing ban" line of its own. Say how many, so a vanished ban can be traced to this.
+			ban_count = session.query(Bans).filter(Bans.gid == server.id).count()
+			logging.info(f"Permanently removing {server.name} ({server.id}) with {ban_count} ban records")
 
 			session.delete(server)
 			self.commit(session)
