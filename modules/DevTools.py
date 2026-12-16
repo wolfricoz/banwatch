@@ -173,7 +173,11 @@ class DevTools(commands.GroupCog, name="dev") :
 		await send_response(interaction, f"Left {guild}")
 
 	# ============================================================
-	@app_commands.command(name="blacklist_server", description="[DEV] Adds a server to the blacklist and leaves it.")
+	# The blacklist commands share one subgroup: Discord allows 25 subcommands per group and /dev went over it
+	# (BANWATCH-K0). They were /dev blacklist_server, unblacklist_server, blacklist_user and unblacklist_user.
+	blacklist = app_commands.Group(name="blacklist", description="[DEV] Add or remove servers and users on the blacklist.")
+
+	@blacklist.command(name="add_server", description="[DEV] Adds a server to the blacklist and leaves it.")
 	@AccessControl().check_access("dev")
 	async def blacklist_server(self, interaction: discord.Interaction, guildid: str) :
 		"""
@@ -189,7 +193,7 @@ class DevTools(commands.GroupCog, name="dev") :
 		await send_response(interaction, f"Blacklisted {guild}")
 
 	# ============================================================
-	@app_commands.command(name="unblacklist_server", description="[DEV] Removes a server from the blacklist.")
+	@blacklist.command(name="remove_server", description="[DEV] Removes a server from the blacklist.")
 	@AccessControl().check_access("dev")
 	async def unblacklist_server(self, interaction: discord.Interaction, guildid: str) :
 		"""
@@ -203,9 +207,8 @@ class DevTools(commands.GroupCog, name="dev") :
 		await send_response(interaction, f"Unblacklisted {guildid}")
 
 	# ============================================================
-	# blacklist user goes here
-	@app_commands.command(name="blacklist_user",
-	                      description="[DEV] Adds a user to the blacklist, blocking bot interaction.")
+	@blacklist.command(name="add_user",
+	                   description="[DEV] Adds a user to the blacklist, blocking bot interaction.")
 	@AccessControl().check_access("dev")
 	async def blacklist_user(self, interaction: discord.Interaction, userid: str) :
 		"""
@@ -219,7 +222,7 @@ class DevTools(commands.GroupCog, name="dev") :
 		await send_response(interaction, f"Blacklisted {userid}")
 
 	# ============================================================
-	@app_commands.command(name="unblacklist_user", description="[DEV] Removes a user from the blacklist.")
+	@blacklist.command(name="remove_user", description="[DEV] Removes a user from the blacklist.")
 	@AccessControl().check_access("dev")
 	async def unblacklist_user(self, interaction: discord.Interaction, userid: str) :
 		"""
