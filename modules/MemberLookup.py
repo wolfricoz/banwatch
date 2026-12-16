@@ -69,15 +69,23 @@ class MemberLookup(commands.GroupCog, name="user") :
 		**Permissions:**
 		- `Ban Members`
 		"""
-		# Check if override is enabled and the user has access to use it
-		if override and not AccessControl().check_access() :
-			logging.warning(f"Access denied for override by {interaction.user}.")
-			return await send_response(interaction, "Only BanWatch staff may use the override toggle.")
+		# The override shows hidden, unapproved and removed bans: BanWatch staff only. access_all is the boolean
+		# check; check_access() is a decorator factory and cannot be used in an `if`.
+		guild_id = interaction.guild.id if interaction.guild else None
+		if override and not AccessControl().access_all(interaction.user.id) :
+			# INFO, not WARNING: WARNING+ lines become Sentry breadcrumbs, and this audit trail stays local.
+			logging.info(f"Lookup override refused: user {interaction.user.id} in guild {guild_id}.")
+			return await send_response(interaction, "Only BanWatch staff may use the override toggle.", ephemeral=True)
 
 		# Ensure at least one of 'ban_id' or 'user' is provided
 		if ban_id is None and user is None :
 			logging.info("Neither ban_id nor user provided.")
 			return await send_response(interaction, "You need to provide a user or ban id to look up.", ephemeral=True)
+
+		if override :
+			# Audit trail of staff-only use, ids only. INFO stays in the local log (see classes/sentry_privacy.py).
+			target = f"ban {ban_id}" if ban_id else f"user {user.id}"
+			logging.info(f"Lookup override used: staff {interaction.user.id} in guild {guild_id} looked up {target}.")
 
 		# Handle lookup by ban ID
 		if ban_id :
