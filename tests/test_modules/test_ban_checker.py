@@ -556,7 +556,7 @@ class ReasonNormalisation(unittest.IsolatedAsyncioTestCase) :
 			("[Silent] [HIDDEN] raiding", ({"silent", "hidden"}, "raiding")),
 			("(silent) raiding", ({"silent"}, "raiding")),
 			("raiding [silent]", (set(), "raiding [silent]")),
-			("[migrated] raiding", (set(), "[migrated] raiding")),
+			("[migrated] raiding", ({"migrated"}, "raiding")),
 		]
 		for reason, expected in cases :
 			with self.subTest(reason=reason) :

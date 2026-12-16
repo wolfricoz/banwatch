@@ -66,7 +66,7 @@ class BanEvents(commands.Cog) :
 		# run, so a cross-ban or low-value ban is stored hidden: these rows sit as pending, and land
 		# in the staff queue and /staff approve_pending as soon as the server is made visible again.
 		if ServerTransactions().is_hidden(guild.id):
-			hide = await BanChecker.auto_hide_verdict(ban.reason) is not None
+			hide = await BanChecker.auto_hide_verdict(ban.reason, uid=user.id) is not None
 			await Bans().add_ban(user.id, guild.id, ban.reason, "Unknown", hidden=hide)
 			return
 

@@ -79,7 +79,7 @@ async def find_flagged(bans, terms: dict[str, list] | None = None) -> list[Flagg
 	for count, ban in enumerate(bans, 1) :
 		if count % 500 == 0 :
 			await asyncio.sleep(0)
-		rule, action, detail = await BanChecker.auto_hide_verdict(ban.reason), HIDE, ""
+		rule, action, detail = await BanChecker.auto_hide_verdict(ban.reason, uid=ban.uid), HIDE, ""
 		if rule is None :
 			verdict = await BanChecker.content_verdict(ban.reason, terms=terms or {})
 			if verdict is None :

@@ -218,7 +218,7 @@ class Bans(metaclass=Singleton) :
 			logging.warning(f"Skipping approval of {ban.ban_id}: the ban is hidden.")
 			return False
 		from classes.ban.BanChecker import BanChecker
-		verdict = await BanChecker.auto_hide_verdict(ban.reason)
+		verdict = await BanChecker.auto_hide_verdict(ban.reason, uid=ban.uid)
 		if verdict :
 			logging.warning(f"Skipping approval of {ban.ban_id}: reason fails the ban rules ({verdict}).")
 			return False
@@ -609,6 +609,11 @@ class Bans(metaclass=Singleton) :
 		if reason is None or reason == "" or reason.lower() == "none" :
 			hidden = True
 			reason = "No reason given"
+		# A /copy_bans copy of a ban without a reason ("[Migrated from X]", or "[Migrated from X]None" before the
+		# fix) has no reason either. The prefix stays: it records where the copy came from.
+		from classes.ban.BanChecker import BanChecker
+		if BanChecker.migrated_source(reason)[0] and BanChecker.original_reason(reason).strip().lower() in ("", "none") :
+			hidden = True
 
 		if reason.lower().startswith('[hidden]') :
 			hidden = True
