@@ -22,3 +22,4 @@ countbans.txt
 __pycache__/
 *.pyc
 /debug/
+/import-dates-preview.csv
