@@ -29,7 +29,7 @@ We reserve the right to request proof for a ban if we suspect the reason is fals
     The ban reason should clearly outline the infraction and the rules that were broken (server rules or Discord's ToS). This provides others with enough information to make their own informed decision.
 
 2.  **Claims must be supported by evidence.**
-    All bans should be supported with evidence (screenshots, links, etc.). Age-related bans too, but keep it minimal: the user stating their age is enough. Never upload IDs, dates of birth or other documents. Evidence for a ban about a minor is seen by Banwatch staff only.
+    All bans should be supported with evidence (screenshots, links, etc.). Age-related bans too, but keep it minimal: the user stating their age is enough. Never upload IDs, dates of birth or other documents. Other servers see the evidence of shared bans only: not of bans that are hidden, waiting for review or removed. Evidence for a ban about a minor is seen by Banwatch staff only.
 
 3.  **Language must be professional.**
     Ban reasons should be clear, concise, and unbiased. Profanity, insults, and slurs are not permitted and will be removed.

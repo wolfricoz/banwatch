@@ -7,6 +7,7 @@ import requests
 from discord_py_utilities.bans import ban_member, ban_user
 from discord_py_utilities.messages import send_message, send_response
 
+from classes.access import AccessControl
 from database.current import Proof
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
@@ -83,7 +84,9 @@ class BanInform(SecureView) :
 	@discord.ui.button(label="view evidence", style=discord.ButtonStyle.primary, custom_id="evidence")
 	async def evidence(self, interaction: discord.Interaction, button: discord.ui.Button) :
 		ban_id = await self.get_ban_id(interaction)
-		entries = ProofTransactions().get(ban_id=ban_id)
+		# Same rule as /evidence get: once a ban is hidden or removed, its evidence is no longer shown here.
+		entries = ProofTransactions().get(ban_id=ban_id, staff=AccessControl().access_all(interaction.user.id),
+		                                  guild_id=interaction.guild.id if interaction.guild else None)
 		await self.send_proof(interaction, entries, ban_id)
 
 	# ============================================================

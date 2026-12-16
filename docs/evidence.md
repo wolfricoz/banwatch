@@ -16,6 +16,8 @@ Users can send text and files to be used as evidence, however **Currently you ca
 
 Evidence can be viewed by other servers and it's  great way to inform other servers if you make a ban; you can store as much proof as you'd like - see it as a way to keep all your logging in one place!
 
+Other servers only see the evidence of bans that are shared with them. Evidence of a ban that is hidden, still waiting for review, or removed (for example because the user was unbanned) is not shown to other servers. Your own server keeps seeing the evidence of its own bans while they are hidden or under review, so you can still manage it. Evidence of a ban about a minor is seen by Banwatch staff only, also not by the server that made the ban.
+
 Do's:
 * Provide evidence with enough context.
 * Blur out unrelated names, we don't want to create targets for harassment.
@@ -37,9 +39,10 @@ By using this command you consent to the content of the message being saved.
 
 ### `/evidence get user:(user or uid) ban_id:(ban_id)`
 You have to fill in either user or ban_id, do not fill in both.
-If you fill in user you get all the evidence there is, from all the bans
+If you fill in user you get all the evidence you can see, from all the bans
 if you use ban_id, you get only evidence from one specific ban.
+Evidence of hidden, unreviewed or removed bans from other servers is not included.
 
 ### `/evidence manage user:(user or uid) ban_id:(ban_id)`
 You have to fill in either user or ban_id, do not fill in both.
-This command allows you to view all the evidence of a specific ban or user and manage them; this includes removing them if you're the original server who made the evidence. 
+This command allows you to view the evidence of a specific ban or user and manage them; this includes removing them if you're the original server who made the ban. It shows the same evidence as `/evidence get`; only the server that made the ban and Banwatch staff can remove an entry. 
