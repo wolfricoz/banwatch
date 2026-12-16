@@ -22,6 +22,13 @@ class Evidence(commands.GroupCog, name="evidence") :
 		self.bot = bot
 
 	# ============================================================
+	@staticmethod
+	def viewer(interaction: discord.Interaction) -> tuple[bool, int | None] :
+		"""(is Banwatch staff, the asking server's id) for ProofTransactions.get: server moderators see evidence
+		of shared bans and of their own server's bans only."""
+		return AccessControl().access_all(interaction.user.id), interaction.guild.id if interaction.guild else None
+
+	# ============================================================
 	@app_commands.command(name="add", description="Adds evidence (text or attachments) to a user's ban record.")
 	@app_commands.checks.has_permissions(moderate_members=True)
 	async def add(self, interaction: discord.Interaction, user: discord.User, ban_id: str = None, info: str = None, attachment1: discord.Attachment= None, attachment2: discord.Attachment= None, attachment3: discord.Attachment= None) :
@@ -67,19 +74,21 @@ class Evidence(commands.GroupCog, name="evidence") :
 	async def get(self, interaction: discord.Interaction, user: discord.User = None, ban_id: str = None) :
 		"""
 		Retrieves and displays all evidence for a given user or ban ID.
+		Shows evidence of bans shared with other servers and of your own server's bans; evidence of hidden,
+		unapproved or removed bans from other servers is not shown.
 
 		**Permissions:**
 		- `Moderate Members`
 		"""
 		if user is None and ban_id is None :
 			return await send_response(interaction, "Please provide a user or a ban ID.", ephemeral=True)
-		staff = AccessControl().access_all(interaction.user.id)
+		staff, guild_id = self.viewer(interaction)
 		if ban_id :
-			entries = ProofTransactions().get(ban_id=ban_id, staff=staff)
+			entries = ProofTransactions().get(ban_id=ban_id, staff=staff, guild_id=guild_id)
 			await EvidenceController().send_proof(interaction, entries, ban_id)
 			return
 		# user goes here
-		entries = ProofTransactions().get(user_id=user.id, staff=staff)
+		entries = ProofTransactions().get(user_id=user.id, staff=staff, guild_id=guild_id)
 		await EvidenceController().send_proof(interaction, entries, user.id)
 
 	# ============================================================
@@ -89,21 +98,24 @@ class Evidence(commands.GroupCog, name="evidence") :
 	async def manage(self, interaction: discord.Interaction, user: discord.User = None, ban_id: str = None) :
 		"""
 		Displays evidence in a paginated view for management.
-		Allows staff to review and handle evidence entries.
+		Allows staff to review and handle evidence entries. Only the server that made the ban and
+		BanWatch staff can delete an entry.
 
 		**Permissions:**
 		- `Moderate Members`
 		"""
-		staff = AccessControl().access_all(interaction.user.id)
+		if user is None and ban_id is None :
+			return await send_response(interaction, "Please provide a user or a ban ID.", ephemeral=True)
+		staff, guild_id = self.viewer(interaction)
 		if ban_id :
-			entries = ProofTransactions().get(ban_id=ban_id, staff=staff)
+			entries = ProofTransactions().get(ban_id=ban_id, staff=staff, guild_id=guild_id)
 			if not entries :
 				return await send_response(interaction, "No evidence found for this ban ID.", ephemeral=True)
 			view = Pagination(entries)
 			view.interaction = interaction
 			return await view.send_view()
 		# user goes here
-		entries = ProofTransactions().get(user_id=user.id, staff=staff)
+		entries = ProofTransactions().get(user_id=user.id, staff=staff, guild_id=guild_id)
 		view = Pagination(entries)
 		view.interaction = interaction
 		await view.send_view()

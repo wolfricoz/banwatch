@@ -8,6 +8,7 @@ from discord.ui import Item
 from discord_py_utilities.messages import send_message
 from discord_py_utilities.permissions import check_missing_channel_permissions
 
+from classes.access import AccessControl
 from classes.evidence import EvidenceController
 from classes.permissions import REQUIRED_CHANNEL_PERMS
 from classes.permissions_notice import bot_role_name, format_permissions
@@ -20,11 +21,12 @@ from view.multiselect.selectban import SelectBan
 class LookUp(SecureView) :
 	bot = None
 
-	def __init__(self, user_id=None) :
+	def __init__(self, user_id=None, guild_id: int | None = None) :
+		"""guild_id: the server the lookup is posted in, so the button stays enabled for evidence of its own bans."""
 		super().__init__(timeout=None)
 		if not user_id :
 			return
-		entries = ProofTransactions().get(user_id=user_id)
+		entries = ProofTransactions().get(user_id=user_id, guild_id=guild_id)
 		if not entries :
 			self.evidence.disabled = True
 
@@ -145,7 +147,9 @@ class LookUp(SecureView) :
 	@discord.ui.button(label="View evidence", style=discord.ButtonStyle.primary, custom_id="banoptions_evidence")
 	async def evidence(self, interaction: discord.Interaction, button: discord.ui.Button) :
 		user_id = await self.get_user_id(interaction)
-		entries = ProofTransactions().get(user_id=user_id)
+		# Same rule as /evidence get: moderators see evidence of shared bans and of their own server's bans.
+		entries = ProofTransactions().get(user_id=user_id, staff=AccessControl().access_all(interaction.user.id),
+		                                  guild_id=interaction.guild.id if interaction.guild else None)
 		await EvidenceController().send_proof(interaction, entries, user_id)
 
 	# ============================================================

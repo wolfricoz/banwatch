@@ -42,7 +42,7 @@ class Events(commands.Cog):
             await send_message(channel, f"{member.mention} has a ban record, but this channel is considered public; to avoid witch hunts or shaming users we only allow staff channels with less than 50 users.", error_mode="ignore")
             return
 
-        view: LookUp = LookUp(user_id=member.id)
+        view: LookUp = LookUp(user_id=member.id, guild_id=member.guild.id)
         await view.send_message(bot, channel, sr, member)
 
 

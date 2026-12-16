@@ -1,11 +1,11 @@
 import json
 import logging
 
-from sqlalchemy import Select
+from sqlalchemy import Select, and_, or_
 from sqlalchemy.orm import joinedload
 from sqlalchemy.util import to_list
 
-from database.current import Bans, Proof
+from database.current import Bans, Proof, Servers
 from database.transactions.DatabaseController import DatabaseTransactions
 
 
@@ -28,10 +28,19 @@ class ProofTransactions(DatabaseTransactions) :
 			return proof
 
 	# ============================================================
-	def get(self, ban_id: str | int = None, user_id: int = None, staff: bool = False) -> list | None :
-		"""Evidence for a ban or a user. Evidence of a ban about a minor (Bans.minor_status set) is shown to
-		Banwatch staff only (minors policy, compliance/04-dpia.md risk 5.6): pass staff=True only for Banwatch
-		staff, never for server moderators."""
+	def get(self, ban_id: str | int = None, user_id: int = None, staff: bool = False,
+	        guild_id: int | None = None) -> list | None :
+		"""Evidence for a ban or a user. Pass staff=True only for Banwatch staff, never for server moderators:
+		staff see every entry.
+
+		Everyone else (server moderators) sees evidence only where the ban itself is shown to other servers,
+		the same rule as the lookup (BanTransactions.get_all_user): not hidden, approved, not soft-deleted, from a
+		server that is not hidden, removed or inactive. guild_id is the asking server: it also sees the evidence
+		of its own bans while they are hidden or still waiting for review, so it can manage its own proof, but
+		not once the ban is soft-deleted (unbanned or removed).
+
+		Evidence of a ban about a minor (Bans.minor_status set) is shown to Banwatch staff only, the origin
+		server included (minors policy, compliance/04-dpia.md risk 5.6)."""
 		with self.createsession() as session :
 
 			if isinstance(ban_id, str) :
@@ -39,8 +48,23 @@ class ProofTransactions(DatabaseTransactions) :
 			query = Select(Proof).join(Bans).options(joinedload(Proof.ban))
 			query = query.where(Proof.uid == user_id) if user_id else query.where(Proof.ban_id == ban_id)
 			if not staff :
-				query = query.where(Bans.minor_status.is_(None))
+				query = query.join(Servers, Servers.id == Bans.gid).where(Bans.minor_status.is_(None),
+				                                                         self._visible_to(guild_id))
 			return to_list(session.scalars(query).all())
+
+	# ============================================================
+	@staticmethod
+	def _visible_to(guild_id: int | None) :
+		"""Which bans' evidence a server may see: the bans shared with other servers, plus its own live ones."""
+		shared = and_(Bans.deleted_at.is_(None),
+		              Bans.hidden.is_(False),
+		              Bans.approved.is_(True),
+		              Servers.deleted_at.is_(None),
+		              Servers.hidden.is_(False),
+		              Servers.active.is_(True))
+		if guild_id is None :
+			return shared
+		return or_(shared, and_(Bans.gid == guild_id, Bans.deleted_at.is_(None)))
 
 	# ============================================================
 	def count(self, ban_id: str | int = None, user_id: int = None):

@@ -88,7 +88,7 @@ class MemberLookup(commands.GroupCog, name="user") :
 			user = await self.bot.fetch_user(ban.uid)  # Fetch the user associated with the ban
 			logging.info(f"Fetched user {user} for ban_id {ban_id}.")
 			await send_response(interaction, "⌛ Fetching bans, please wait.", ephemeral=True)  # Notify the user
-			view: LookUp = LookUp(user_id=user.id)  # Create a view for displaying the ban details
+			view: LookUp = LookUp(user_id=user.id, guild_id=interaction.guild.id if interaction.guild else None)  # Create a view for displaying the ban details
 			logging.info(f"Sending ban details for user {user.id}.")
 			await view.send_message(interaction.client, interaction.channel, [ban], user, interaction=interaction,
 			                        override=override)  # Send the ban details
@@ -110,7 +110,7 @@ class MemberLookup(commands.GroupCog, name="user") :
 		await send_response(interaction, "⌛ Fetching bans, please wait.", ephemeral=True)
 
 		# Create a view for displaying the bans and send the details
-		view: LookUp = LookUp(user_id=user.id)
+		view: LookUp = LookUp(user_id=user.id, guild_id=interaction.guild.id if interaction.guild else None)
 		logging.info(f"Sending ban details for user {user.id}.")
 		await view.send_message(interaction.client, interaction.channel, sr, user, interaction=interaction,
 		                        override=override)
