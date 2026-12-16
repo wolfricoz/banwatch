@@ -31,9 +31,11 @@ Dont's:
 
 
 ## Commands
-### `/evidence add user:(user or uid)`
-NOTE: You should do this in the server you banned them in.
+### `/evidence add user:(user or uid) ban_id:(ban_id)`
+Run this in the server you banned them in: only the server that made the ban and Banwatch staff can add evidence to it. Without `ban_id` the evidence goes to your own server's ban of that user. With `ban_id`, `user` must be the user of that ban. Evidence can't be added to a ban that has been removed.
 When you run this command it ask you to provide evidence in the form of a discord message, this means you can include text AND attachments such as text files, images, and videos. These will then be linked to the user's ban or throw an exception if there is no ban found
+
+If the ban is hidden or still waiting for review, the new evidence goes to the Banwatch team; evidence added this way sends a hidden ban back to review. Until the team approves it again, other servers don't see the ban or its evidence.
 
 By using this command you consent to the content of the message being saved.
 

@@ -16,6 +16,38 @@ from view.buttons.CleanupButtons import CleanupButtons
 
 
 class EvidenceController() :
+	NOT_ORIGIN = "Only the server that made this ban and BanWatch staff can add evidence to it."
+	REMOVED = "This ban has been removed; evidence can no longer be added to it."
+	WRONG_USER = "That ban ID belongs to a different user. Check the user and the ban ID."
+
+	# ============================================================
+	@classmethod
+	def add_refusal(cls, ban, user_id: int, guild_id: int | None, staff: bool) -> str | None :
+		"""Why `/evidence add` must refuse this ban, or None when it may go ahead.
+
+		Only the server that made the ban (its own guild) and BanWatch staff may add evidence: new evidence on a
+		hidden or pending ban sends it back to the review queue, so another server must not be able to trigger
+		that. A soft-deleted ban takes no evidence, and the typed user must be the ban's own user, so evidence is
+		never filed under someone else."""
+		if not staff and ban.gid != guild_id :
+			return cls.NOT_ORIGIN
+		if ban.deleted_at is not None :
+			return cls.REMOVED
+		if ban.uid != user_id :
+			return cls.WRONG_USER
+		return None
+
+	# ============================================================
+	@staticmethod
+	def removed(interaction: discord.Interaction, ban) -> bool :
+		"""True (and tells the user) when the ban is soft-deleted: evidence must not send it back to review."""
+		if ban.deleted_at is None :
+			return False
+		logging.info(f"Evidence for removed ban {ban.ban_id} refused.")
+		queue().add(send_response(interaction, EvidenceController.REMOVED, ephemeral=True), priority=2)
+		return True
+
+	# ============================================================
 	@staticmethod
 	async def add_evidence(interaction: discord.Interaction, evidence, ban_id: int, user: discord.User) :
 		ban = BanTransactions().get(ban_id, override=True)
@@ -23,7 +55,10 @@ class EvidenceController() :
 			queue().add(send_response(interaction,
 			                          f"Ban ID {ban_id} not found, please check if the user is banned. If this error persists please open a ticket in the support server."), priority=2)
 			return
-		attachments, result = await EvidenceController.create_evidence_entry(ban_id, evidence, interaction, user.id)
+		if EvidenceController.removed(interaction, ban) :
+			return
+		# Filed under the ban's own user, whoever the caller passed in.
+		attachments, result = await EvidenceController.create_evidence_entry(ban_id, evidence, interaction, ban.uid)
 		if result is None :
 			logging.error(f"Failed to create proof for {ban_id}")
 			return
@@ -42,6 +77,10 @@ class EvidenceController() :
 			embed.set_footer(text=f"Ban ID: {ban_id}")
 			# could potentially add buttons to this?
 			from view.buttons.banapproval import BanApproval
+			# Back to the review queue (intended: new evidence on a hidden ban is how it gets reviewed again).
+			# Pull any copies still in other servers' mod channels first: a pending ban is not shared, and once
+			# it is no longer hidden /staff pull_hidden_copies would not find them. Approval broadcasts it anew.
+			await Bans().revoke_bans(interaction.client, ban_id, None)
 			BanTransactions().update(ban_id, hidden=False, approved=False, verified=False)
 			view = BanApproval(interaction.client, ban_id)
 			queue().add(staffcopies.send_tracked(ban_id, send_message(channel,
@@ -65,7 +104,10 @@ class EvidenceController() :
 			queue().add(send_response(interaction,
 			                          f"Ban ID {ban_id} not found, please check if the user is banned. If this error persists please open a ticket in the support server."), priority=2)
 			return
-		attachments, result = await EvidenceController.create_evidence_entry_standalone(ban_id, interaction, user.id, text, attachments)
+		if EvidenceController.removed(interaction, ban) :
+			return
+		# Filed under the ban's own user, whoever the caller passed in.
+		attachments, result = await EvidenceController.create_evidence_entry_standalone(ban_id, interaction, ban.uid, text, attachments)
 		if result is None :
 			logging.error(f"Failed to create proof for {ban_id}")
 			return

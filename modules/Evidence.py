@@ -34,7 +34,8 @@ class Evidence(commands.GroupCog, name="evidence") :
 	async def add(self, interaction: discord.Interaction, user: discord.User, ban_id: str = None, info: str = None, attachment1: discord.Attachment= None, attachment2: discord.Attachment= None, attachment3: discord.Attachment= None) :
 		"""
 		Adds evidence to a user's ban record.
-		Can be text, attachments, or both.
+		Can be text, attachments, or both. Only the server that made the ban and BanWatch staff can add
+		evidence to it, and `user` must be the user of that ban.
 
 		**Permissions:**
 		- `Moderate Members`
@@ -50,12 +51,19 @@ class Evidence(commands.GroupCog, name="evidence") :
 			except discord.NotFound :
 				await send_response(interaction, f"{user.mention} not found in this servers bans")
 				return
+		try :
+			ban_id = int(ban_id)
+		except ValueError :
+			return await send_response(interaction, "That is not a valid ban ID.", ephemeral=True)
 		ban = BanTransactions().get(ban_id, override=True)
 		if ban is None :
 			queue().add(send_response(interaction,
 			                          f"Ban ID {ban_id} not found, please check if the user is banned. If this error persists please open a ticket in the support server.", ephemeral=True),
 			            priority=2)
 			return
+		staff, guild_id = self.viewer(interaction)
+		if refusal := EvidenceController.add_refusal(ban, user.id, guild_id, staff) :
+			return await send_response(interaction, refusal, ephemeral=True)
 		if info or attachment1 or attachment2 or attachment3  :
 			attachments = [attachment1, attachment2, attachment3]
 			await send_response(interaction, f"⏳ Processing Evidence, please wait.")
