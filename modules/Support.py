@@ -13,6 +13,7 @@ from discord.ext.commands import Bot, GroupCog
 from discord_py_utilities.messages import send_response
 
 from classes.configer import Configer
+from classes.topgg import vote_url
 from database.transactions.ServerTransactions import ServerTransactions
 from project.data import CONTACT_EMAIL, DOCUMENTATION, PRIVACY_POLICY, VERSION
 
@@ -421,7 +422,8 @@ class Support(GroupCog, name="support", description="Contact the developers: ask
 		if CONTACT_EMAIL :
 			embed.add_field(name="Email", value=CONTACT_EMAIL)
 		view = discord.ui.View()
-		for label, url in (("Support server", support_invite()), ("Documentation", DOCS_URL), ("Privacy policy", PRIVACY_URL)) :
+		for label, url in (("Support server", support_invite()), ("Documentation", DOCS_URL), ("Privacy policy", PRIVACY_URL),
+		                   ("Vote on top.gg", vote_url(self.bot))) :
 			if url :
 				view.add_item(discord.ui.Button(label=label, url=url))
 		await send_response(interaction, " ", embed=embed, view=view, ephemeral=True)

@@ -6,7 +6,7 @@ import discord
 from discord.ext import commands, tasks
 
 from classes.access import AccessControl
-from classes import staffcopies
+from classes import staffcopies, topgg
 from classes.ban import recheck, redaction, retention
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
@@ -29,6 +29,7 @@ class Tasks(commands.Cog) :
 		self.recheck_bans.start()
 		self.purge_staff_channels.start()
 		self.apply_retention.start()
+		self.post_topgg_stats.start()
 
 	# ============================================================
 	def cog_unload(self) :
@@ -41,6 +42,7 @@ class Tasks(commands.Cog) :
 		self.recheck_bans.cancel()
 		self.purge_staff_channels.cancel()
 		self.apply_retention.cancel()
+		self.post_topgg_stats.cancel()
 
 
 	# ============================================================
@@ -191,6 +193,21 @@ class Tasks(commands.Cog) :
 		except Exception as e :
 			# A failing run must not stop the loop; tomorrow's run tries again.
 			logging.error(f"Retention run failed: {e}", exc_info=True)
+
+	# ============================================================
+	@tasks.loop(hours=1)
+	async def post_topgg_stats(self) :
+		"""Posts the server count to top.gg. Hourly, as top.gg blocks a token for an hour when it is rate limited."""
+		try :
+			await topgg.post_stats(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; the next run tries again.
+			logging.error(f"Posting stats to top.gg failed: {e}", exc_info=True)
+
+	# ============================================================
+	@post_topgg_stats.before_loop
+	async def before_post_topgg_stats(self) :
+		await self.bot.wait_until_ready()
 
 	# ============================================================
 	@apply_retention.before_loop
