@@ -6,7 +6,7 @@ nav_order: 15
 
 # Privacy Policy
 
-Last updated: 29-11-2026
+Last updated: 18-12-2026
 
 This policy explains what Banwatch does with personal data, why, who receives it, how long it is kept, and what you can do about it. "Servers" means Discord servers (called guilds in Discord's API).
 
@@ -35,6 +35,7 @@ Almost everything comes from the servers that use Banwatch, not from you.
 
 **Appeals and reports** (from you)
 - Messages you send when you appeal a ban or report it to Banwatch staff, and staff replies
+- When you report a ban with `/appeal report`, we store a record of the report: your user ID, which ban and server it is about, what you wrote, when you sent it, and how Banwatch staff handled it (the outcome, which staff member closed it, and when)
 
 **Servers** (from Discord and the server)
 - Server ID and name, member count, the owner's name and ID, the invite link, and Banwatch settings
@@ -95,11 +96,12 @@ A ban record is deleted automatically when one of these comes first:
 | Hidden ban | 90 days |
 | Ban that the server lifted (unban) | 30 days after the unban |
 
-When a record is deleted, its evidence, appeals and the messages about it in Banwatch's own staff channels go with it, and the messages in other servers are removed. The server that banned you is told the record was removed. So that a deleted ban is not imported again while it still stands, we keep a minimal entry (the ban's ID, the reason it was removed, and the date) until the server lifts the ban.
+When a record is deleted, its evidence, appeals, reports and the messages about it in Banwatch's own staff channels go with it, and the messages in other servers are removed. The server that banned you is told the record was removed. So that a deleted ban is not imported again while it still stands, we keep a minimal entry (the ban's ID, the reason it was removed, and the date) until the server lifts the ban.
 
 Other data:
 
 - Banwatch's own messages in its staff channels: at most 90 days, or until the ban record is deleted
+- Reports you made with `/appeal report`: as long as the ban record they are about, and deleted with it
 - Server records: 30 days after Banwatch leaves the server
 - Warnings: until the server deletes them, or 30 days after Banwatch leaves the server
 - Log files: 7 days. Extracts kept to investigate servers that misuse Banwatch: 90 days
@@ -128,7 +130,7 @@ Email **rico@strykerdevelopment.com**. You do not need to appeal first, and bein
 
 We look at objections and erasure requests individually. We erase records that are inaccurate, have passed their retention period, or carry criminal allegations; a record about a minor that does not concern serious harm is reduced to the standard age reason, and erased when keeping even that is not justified. Where a ban is substantiated and still relevant to the safety of other communities, we may keep it, and we will tell you why. Often hiding a record or rewording its reason is enough.
 
-**Appeals and reports are different.** If you think a ban is unfair, you can appeal it with `/appeal create` (if the server accepts appeals) and report it to Banwatch staff with `/appeal report`. Reports are for inaccurate bans; deliberately false reports can lead to a blacklist, which never affects your data rights.
+**Appeals and reports are different.** If you think a ban is unfair, you can appeal it with `/appeal create` (if the server accepts appeals) and report it to Banwatch staff with `/appeal report`. Reports are for inaccurate bans; deliberately false reports can lead to a blacklist, which never affects your data rights. A copy of your record includes the reports you made and the reports about your bans.
 
 If you are not satisfied with how we handle your data, you can complain to the Dutch data protection authority, the **Autoriteit Persoonsgegevens** (autoriteitpersoonsgegevens.nl), or the authority where you live.
 

@@ -3,15 +3,21 @@
 The report itself is posted in the staff channel, staff respond with the button which DMs the
 reporter. That DM carries the same view, allowing the reporter to respond back to the staff
 channel. The ban id in the embed footer is what keeps the conversation routed.
+
+The report is also stored in the database (BanReportTransactions). "Close report", on the staff-channel posts only,
+records the outcome, who closed it and when. The posts themselves are left as they are; the age purge removes them,
+the stored report stays as long as the ban record.
 """
 import logging
 import os
+from datetime import timezone
 
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
 from classes import staffcopies
 from classes.access import AccessControl
+from database.transactions.BanReportTransactions import BanReportTransactions, HANDLED, OUTCOMES
 from database.transactions.BanTransactions import BanTransactions
 from view.base.secureview import SecureView
 from view.modals.inputmodal import send_modal
@@ -21,13 +27,16 @@ class ReportButtons(SecureView) :
 	"""Two-way conversation between a reporting user and Banwatch staff; see the module docstring."""
 	bot = None
 
-	def __init__(self) :
+	def __init__(self, staff: bool = True) :
+		"""staff False leaves out "Close report", for the copy DMed to the reporter."""
 		super().__init__(timeout=None)
 		self.user = None
 		self.guild = None
 		self.ban = None
 		self.ban_id = None
 		self.dmChannel = False
+		if not staff :
+			self.remove_item(self.close_report)
 
 	# ============================================================
 	@discord.ui.button(label="Respond", style=discord.ButtonStyle.success, custom_id="Respond_report")
@@ -45,6 +54,22 @@ class ReportButtons(SecureView) :
 		if not message :
 			return
 		await self.send_embed(interaction, message)
+
+	# ============================================================
+	@discord.ui.button(label="Close report", style=discord.ButtonStyle.secondary, custom_id="Close_report")
+	async def close_report(self, interaction: discord.Interaction, button: discord.ui.Button) :
+		"""Staff pick the outcome; the stored report is marked handled with it."""
+		self.dmChannel = isinstance(interaction.channel, discord.DMChannel)
+		if self.dmChannel or not AccessControl().access_all(interaction.user.id) :
+			return await send_response(interaction, "You don't have permission to do that!", ephemeral=True)
+		self.ban_id = int(interaction.message.embeds[0].footer.text)
+		report = BanReportTransactions().find(self.ban_id, interaction.message.id)
+		if report is None :
+			return await send_response(interaction,
+			                           "There is no stored report for this ban: it was made before reports were "
+			                           "stored, or the ban record is gone.", ephemeral=True)
+		await interaction.response.send_message(describe(report) + "\nPick the outcome:",
+		                                        view=ReportOutcome(report.id), ephemeral=True)
 
 	# ============================================================
 	async def check_perms(self, interaction: discord.Interaction) -> bool :
@@ -72,7 +97,7 @@ class ReportButtons(SecureView) :
 			await staffcopies.track(self.ban_id, await send_message(staff_channel, " ", embed=embed, view=ReportButtons()))
 			return
 		try :
-			await send_message(self.user, " ", embed=embed, view=ReportButtons())
+			await send_message(self.user, " ", embed=embed, view=ReportButtons(staff=False))
 		except Exception as e :
 			logging.warning(f"Failed to deliver report response to {self.user.id}: {e}")
 			await send_message(interaction.channel,
@@ -101,3 +126,43 @@ class ReportButtons(SecureView) :
 			except discord.errors.NotFound :
 				self.user = None
 		return True
+
+
+# ============================================================
+def describe(report) -> str :
+	"""One line on a stored report's state, for the staff member closing it."""
+	opened = report.created_at.replace(tzinfo=report.created_at.tzinfo or timezone.utc)
+	line = f"Report {report.id}, made {discord.utils.format_dt(opened, 'f')}"
+	if report.status != HANDLED :
+		return f"{line}, is open."
+	handled = report.handled_at.replace(tzinfo=report.handled_at.tzinfo or timezone.utc)
+	return (f"{line}, was closed by <@{report.handled_by}> {discord.utils.format_dt(handled, 'R')}: "
+	        f"{OUTCOMES.get(report.outcome, report.outcome)}. Picking again replaces that outcome.")
+
+
+# ============================================================
+class ReportOutcome(discord.ui.View) :
+	"""The outcome picker "Close report" shows to the staff member, and only to them."""
+
+	def __init__(self, report_id: int) :
+		super().__init__(timeout=300)
+		self.report_id = report_id
+		select = discord.ui.Select(placeholder="Outcome of the report",
+		                           options=[discord.SelectOption(label=label[:100], value=value)
+		                                    for value, label in OUTCOMES.items()])
+		select.callback = self.pick
+		self.select = select
+		self.add_item(select)
+
+	# ============================================================
+	async def pick(self, interaction: discord.Interaction) :
+		if not AccessControl().access_all(interaction.user.id) :
+			return await send_response(interaction, "You don't have permission to do that!", ephemeral=True)
+		outcome = self.select.values[0]
+		report = BanReportTransactions().close(self.report_id, outcome, interaction.user.id)
+		self.stop()
+		if report is None :
+			return await interaction.response.edit_message(content="This report is gone: the ban record was removed.",
+			                                               view=None)
+		logging.info(f"Ban report {report.id} closed by {interaction.user.id}: {outcome}")
+		await interaction.response.edit_message(content=f"Report {report.id} closed: {OUTCOMES[outcome]}.", view=None)

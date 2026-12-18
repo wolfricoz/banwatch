@@ -694,7 +694,7 @@ class DevTools(commands.GroupCog, name="dev") :
 	@AccessControl().check_access("dev")
 	async def erase_ban(self, interaction: discord.Interaction, ban_id: str, reason: Choice[str]) :
 		"""
-		[DEV] Permanently removes a ban from Banwatch: delivered copies, staff copies, the record, its evidence and appeals. The origin server is told why (for a minor, only that it was removed), and the ban is suppressed so the sweep does not re-import it while it stands on Discord. Irreversible; asks for confirmation.
+		[DEV] Permanently removes a ban from Banwatch: delivered copies, staff copies, the record, its evidence, appeals and stored reports. The origin server is told why (for a minor, only that it was removed), and the ban is suppressed so the sweep does not re-import it while it stands on Discord. Irreversible; asks for confirmation.
 
 		**Permissions:**
 		- `Developer`
@@ -720,7 +720,7 @@ class DevTools(commands.GroupCog, name="dev") :
 	@AccessControl().check_access("dev")
 	async def export_user(self, interaction: discord.Interaction, user_id: str) :
 		"""
-		[DEV] For a data subject request: collects every record BanWatch stores about one user (bans of every status, evidence, appeals, warnings, delivered copies, suppressions, staff-channel posts, blacklist) and the evidence attachments, one folder per ban, into a single zip. Delivered as a one-time, password-protected link from the download service, or as an attachment when the service is not set up. Shown only to you. Read-only. The export also holds other people's data: redact it before sending anything on (compliance/06).
+		[DEV] For a data subject request: collects every record BanWatch stores about one user (bans of every status, evidence, appeals, ban reports, warnings, delivered copies, suppressions, staff-channel posts, blacklist) and the evidence attachments, one folder per ban, into a single zip. Delivered as a one-time, password-protected link from the download service, or as an attachment when the service is not set up. Shown only to you. Read-only. The export also holds other people's data: redact it before sending anything on (compliance/06).
 
 		**Permissions:**
 		- `Developer`
