@@ -277,7 +277,8 @@ class Buttons(unittest.IsolatedAsyncioTestCase) :
 			access.return_value.access_dev.return_value = True
 			self.assertTrue(await RecheckActions().interaction_check(self.interaction))
 
-	def test_persistent(self) :
+	async def test_persistent(self) :
+		# async: discord.ui.View needs a running event loop to be built.
 		view = RecheckActions()
 		self.assertIsNone(view.timeout)
 		self.assertTrue(all(item.custom_id for item in view.children))
