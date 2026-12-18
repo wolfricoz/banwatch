@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime
 
@@ -13,6 +14,7 @@ from classes.autocorrect import autocomplete_appeal
 from classes.configdata import ConfigData
 from data.variables.messages import contact_notice
 from database.transactions.AppealsTransactions import AppealsDbTransactions
+from database.transactions.BanReportTransactions import BanReportTransactions
 from database.transactions.BanTransactions import BanTransactions
 from view.buttons.appealbuttons import AppealButtons
 from view.buttons.reportbuttons import ReportButtons
@@ -75,6 +77,7 @@ class Appeals(commands.GroupCog, name="appeal") :
 		Reports a ban to the BanWatch staff for review.
 		This is for bans that may be unjust or harmful.
 		The user must not be on the bot's global blacklist.
+		The report is stored with the ban record, with how staff handled it, and is deleted together with that record.
 
 		**Permissions:**
 		- None required for the user.
@@ -100,6 +103,10 @@ class Appeals(commands.GroupCog, name="appeal") :
 		if ban is None :
 			return await send_message(interaction.channel,
 			                          "We could not find that ban anymore, so there is nothing to report.")
+		# Stored first, so the report is on record even if the staff-channel post fails; the post is purged after
+		# 90 days, the row stays as long as the ban record does.
+		stored = BanReportTransactions().add(ban_id, interaction.user.id, guild_id, reason)
+		logging.info(f"Ban report {stored.id} stored for ban {ban_id}")
 		guild_name = guild.name if guild is not None else getattr(ban.guild, "name", "Unknown server")
 		staff_channel = self.bot.get_channel(int(os.getenv("BANS")))
 		embed = discord.Embed(title=f"{interaction.user.name} wants to report {ban_id}", description=reason,
@@ -108,7 +115,10 @@ class Appeals(commands.GroupCog, name="appeal") :
 		                value=ban.reason)
 		# The footer carries the routing key for ReportButtons; don't remove it.
 		embed.set_footer(text=ban_id)
-		await staffcopies.track(ban_id, await send_message(staff_channel, embed=embed, view=ReportButtons()))
+		posted = await send_message(staff_channel, embed=embed, view=ReportButtons())
+		await staffcopies.track(ban_id, posted)
+		if posted is not None :
+			BanReportTransactions().set_message(stored.id, posted.id)
 
 
 async def setup(bot: commands.Bot) :

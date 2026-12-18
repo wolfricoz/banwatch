@@ -10,7 +10,7 @@ Maximum lifetime, counted from created_at (when Banwatch first recorded the ban;
 Soft-deleted bans (the user was unbanned) are not handled here: modules.databasetasks purges them after 30 days.
 
 remove_ban() is the one full removal, used by expiry and by /dev erase_ban: the copies delivered to servers,
-BanWatch's staff copies, the record with its evidence and appeals, a notice to the origin server stating the
+BanWatch's staff copies, the record with its evidence, appeals and stored reports, a notice to the origin server stating the
 reason, and a suppression row so the sweep does not re-import the ban while it still stands on Discord. For a
 record about a minor the notice gives no reason, type or period, so it cannot reveal the user's age.
 

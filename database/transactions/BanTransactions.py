@@ -301,7 +301,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 	# ============================================================
 	def delete_permanent(self, ban: int | Type[Bans], reason: str = "no reason given") -> bool :
-		"""Hard-deletes a ban record with its evidence and appeals. reason says which path removed it; it goes in
+		"""Hard-deletes a ban record with its evidence, appeals and stored reports. reason says which path removed it; it goes in
 		the log line, the only trace left once the row is gone (keep ban reasons and names out of it)."""
 		with self.createsession() as session :
 

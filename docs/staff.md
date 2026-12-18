@@ -50,6 +50,18 @@ verified ban about harm to people can be renewed once with `/staff renew_ban` an
 minor's serious-harm record. Age bans cannot be renewed. The weekly stats report lists the renewable bans that expire
 within 30 days.
 
+## Handling reports
+
+A user's `/appeal report` is posted in the staff channel, and it is also stored with the ban record: who reported it,
+what they wrote, and when. Use **Respond** to talk with the reporter in their DMs; you stay anonymous to them. When you
+are done, press **Close report** and pick what came of it: no action, ban edited, ban hidden, ban revoked or removed, or
+the server lifted the ban. Banwatch records the outcome, your user ID and the time. Close it again to correct the
+outcome. Make the change itself (edit, hide, revoke) with the usual commands first: closing a report changes nothing
+about the ban.
+
+The staff-channel post is purged after 90 days; the stored report stays as long as the ban record and is deleted with
+it. A user who asks for their data gets their reports, including the outcome.
+
 ## Commands
 <h6>For all commands in this section, you must be registered as a staff member.</h6>
 

@@ -12,7 +12,8 @@ fresh links (POST /attachments/refresh-urls, up to 50 per call). Only Discord's 
 link is listed in evidence/manifest.csv and left alone.
 
 The export is an internal working copy, not something to forward as it is: it holds data about other people too
-(moderators and staff in staff/approved_by/edited_by/renewed_by, other users in evidence and appeal messages), which
+(moderators and staff in staff/approved_by/edited_by/renewed_by/handled_by, other users in evidence, appeal messages
+and ban reports), which
 the procedure says to redact before anything goes to the requester.
 
 What it cannot reach: the Discord messages themselves (delivered copies, approved-channel threads, review-queue
@@ -40,8 +41,8 @@ import discord
 from sqlalchemy import inspect, or_, select
 
 from classes.ban import retention
-from database.current import (AppealMsgs, Appeals, BanMessages, BanSuppressions, Bans, Proof, Servers, Staff,
-                              StaffChannelMessages, WarningEvidence, Warnings)
+from database.current import (AppealMsgs, Appeals, BanMessages, BanReports, BanSuppressions, Bans, Proof, Servers,
+                              Staff, StaffChannelMessages, WarningEvidence, Warnings)
 from database.transactions.DatabaseController import DatabaseTransactions
 
 CONFIG_PATH = os.path.join("settings", "Config.json")
@@ -67,6 +68,8 @@ SECTIONS = {
 	"appeals"             : "Appeals against those bans",
 	"appeal_messages"     : "The appeal conversations, and any appeal message the user sent or received",
 	"legacy_appeals"      : "Appeals in the old settings/appeals.json file",
+	"ban_reports"         : "/appeal reports the user made, and reports by anyone about the user's bans: the text, when, "
+	                        "and how staff handled it. role says which (reporter, subject or both)",
 	"warnings"            : "Warnings recorded against the user",
 	"warning_evidence"    : "Message references kept as evidence for those warnings",
 	"suppressions"        : "Removed bans the sweep must not re-import while they stand on Discord",
@@ -99,6 +102,12 @@ def _row(obj, **extra) -> dict :
 
 
 # ============================================================
+def _report_role(report, user_id: int, ban_ids: list[int]) -> str :
+	reporter, subject = report.reporter_id == user_id, report.ban_id in ban_ids
+	return "both" if reporter and subject else "reporter" if reporter else "subject"
+
+
+# ============================================================
 def collect(user_id: int) -> dict[str, list[dict]] :
 	"""Reads every database row about the user. Read-only; the JSON-file sections are added by build()."""
 	with DatabaseTransactions().createsession() as session :
@@ -124,6 +133,10 @@ def collect(user_id: int) -> dict[str, list[dict]] :
 		                                                           AppealMsgs.sender == user_id,
 		                                                           AppealMsgs.recipient == user_id))
 		                              .order_by(AppealMsgs.created)).all()
+		# As reporter (in full, whoever's ban it was) and as the banned user (a report about their ban is theirs too).
+		reports = session.scalars(select(BanReports).where(or_(BanReports.reporter_id == user_id,
+		                                                       BanReports.ban_id.in_(ban_ids)))
+		                          .order_by(BanReports.created_at, BanReports.id)).all()
 		warnings = session.scalars(select(Warnings).where(Warnings.user_id == user_id)
 		                           .order_by(Warnings.created_at)).all()
 		warning_ids = [warning.id for warning in warnings]
@@ -147,6 +160,8 @@ def collect(user_id: int) -> dict[str, list[dict]] :
 			"evidence"            : [_row(p) for p in evidence],
 			"appeals"             : [_row(a) for a in appeals],
 			"appeal_messages"     : [_row(m) for m in appeal_msgs],
+			"ban_reports"         : [_row(r, role=_report_role(r, user_id, ban_ids), server_name=server_names.get(r.guild_id))
+			                         for r in reports],
 			"warnings"            : [_row(w, server_name=server_names.get(w.guild_id)) for w in warnings],
 			"warning_evidence"    : [_row(e) for e in warning_evidence],
 			"suppressions"        : [_row(s, server_name=server_names.get(s.guild_id)) for s in suppressions],
@@ -377,8 +392,9 @@ def readme(export: dict, files: list[EvidenceFile] | None = None) -> str :
 		f"Made {export['generated_at']} by /dev export_user.",
 		"",
 		"INTERNAL WORKING COPY. It also holds data about other people: moderators and staff (staff, approved_by,",
-		"edited_by, renewed_by, sender/recipient) and other users in evidence and appeal messages. Redact them as",
-		"compliance/06 section 4 says before anything goes to the requester.",
+		"edited_by, renewed_by, handled_by, sender/recipient), other users in evidence and appeal messages, and in",
+		"ban_reports with role 'subject' the person who reported the user's ban (reporter_id, and the reason they",
+		"wrote). Redact them as compliance/06 section 4 says before anything goes to the requester.",
 		"",
 		"export.json holds every section; each CSV holds one. Ids are written as text so spreadsheets keep every",
 		"digit: import the CSVs with all columns as text.",

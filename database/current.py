@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
 
 import pymysql
@@ -86,6 +86,9 @@ class Bans(Timestamps, Base) :
 	                                            cascade="all, save-update, merge, delete, delete-orphan")
 	appeals: Mapped[List["Appeals"]] = relationship("Appeals", back_populates="ban",
 	                                                cascade="all, save-update, merge, delete, delete-orphan")
+	# Reports about this ban go with the record, whichever path hard-deletes it (BanReports below).
+	reports: Mapped[List["BanReports"]] = relationship("BanReports", back_populates="ban",
+	                                                   cascade="all, save-update, merge, delete, delete-orphan")
 	guild: Mapped["Servers"] = relationship("Servers", back_populates="bans")
 	deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None, nullable=True)
 
@@ -158,6 +161,35 @@ class AppealMsgs(Timestamps, Base) :
 	appeal_id: Mapped[int] = mapped_column(ForeignKey("appeals.id"))
 	appeal: Mapped["Appeals"] = Relationship( "Appeals", back_populates="msgs", )
 
+
+
+def _utcnow() -> datetime :
+	return datetime.now(tz=timezone.utc)
+
+
+class BanReports(Timestamps, Base) :
+	"""A /appeal report about a ban: who reported it, why, and how BanWatch staff handled it."""
+	# The staff-channel post is purged after 90 days; this row is the lasting record. It is personal data about the
+	# reporter and the banned user, so it never outlives the ban: the foreign key (ON DELETE CASCADE) and
+	# Bans.reports remove it with the ban record. Status and outcome values: database/transactions/
+	# BanReportTransactions.py.
+	__tablename__ = "ban_reports"
+	id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+	ban_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("bans.ban_id", ondelete="CASCADE"), index=True)
+	reporter_id: Mapped[int] = mapped_column(BigInteger, index=True)
+	guild_id: Mapped[int] = mapped_column(BigInteger)
+	reason: Mapped[str] = mapped_column(String(4096), default="")
+	# Set in Python, always UTC: the MySQL test database has no time zone in its DATETIME columns.
+	created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+	message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+	status: Mapped[str] = mapped_column(String(16), default="open")
+	outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+	handled_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+	handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+	ban: Mapped["Bans"] = relationship("Bans", back_populates="reports")
+
+	def __int__(self) :
+		return self.id
 
 
 class Config(Timestamps,Base) :

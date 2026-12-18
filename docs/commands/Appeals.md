@@ -31,6 +31,7 @@ The user must not be on the bot's global blacklist.
 > Reports a ban to the BanWatch staff for review.
 This is for bans that may be unjust or harmful.
 The user must not be on the bot's global blacklist.
+The report is stored with the ban record, with how staff handled it, and is deleted together with that record.
 
 **Permissions:**
 - None required for the user.
