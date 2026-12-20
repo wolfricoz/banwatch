@@ -117,6 +117,27 @@ class TestBanDatabaseOperations(unittest.TestCase):
         self.assertEqual(len(self.ban_controller.get_all_user(999999999999)), 0)
 
     # ============================================================
+    # count_all_user must agree with get_all_user, so /bans/count matches the bans a lookup shows
+    def test_count_all_user_matches_get_all_user_for_inactive_server(self):
+        active = ServerFactory().create()
+        inactive = ServerFactory().create()
+        hidden_server = ServerFactory().create()
+        unapproved = ServerFactory().create()
+        hidden_ban = ServerFactory().create()
+        for guild in (active, inactive, hidden_server, hidden_ban):
+            self.ban_controller.add(self.user_id, guild.id, "r", "s", approved=True)
+        self.ban_controller.add(self.user_id, unapproved.id, "r", "s", approved=False)
+        self.server_controller.update(inactive.id, active=False)
+        self.server_controller.update(hidden_server.id, hidden=True)
+        self.ban_controller.update(self.user_id + hidden_ban.id, hidden=True)
+
+        listed = self.ban_controller.get_all_user(self.user_id)
+        self.assertEqual([ban.gid for ban in listed], [active.id])
+        self.assertEqual(self.ban_controller.count_all_user(self.user_id), len(listed))
+        # override still counts every ban, inactive server included
+        self.assertEqual(self.ban_controller.count_all_user(self.user_id, override=True), 5)
+
+    # ============================================================
     # count: positive and negative (available/hidden/deleted)
     def test_count_positive_and_types(self):
         bans = BanFactory().create(amount=6)

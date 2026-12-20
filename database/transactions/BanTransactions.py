@@ -152,9 +152,15 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		with self.createsession() as session :
 			if override :
 				return session.query(Bans).where(Bans.uid == user_id).count()
+			# Same filters as get_all_user, so the count matches the bans a lookup shows.
 			return session.query(Bans).join(Servers).filter(
-				and_(Bans.uid == user_id, Bans.deleted_at.is_(None), Bans.hidden.is_(False), Servers.deleted_at.is_(None),
-				     Bans.approved.is_(True), Servers.hidden.is_(False))).count()
+				and_(Bans.uid == user_id,
+				     Bans.deleted_at.is_(None),
+				     Bans.hidden.is_(False),
+				     Servers.deleted_at.is_(None),
+				     Bans.approved.is_(True),
+				     Servers.hidden.is_(False),
+				     Servers.active.is_(True))).count()
 
 	# ============================================================
 	def get_all(self, override=False) :
