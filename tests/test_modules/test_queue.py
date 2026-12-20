@@ -3,7 +3,7 @@
 Both files are AgeVerifier's. These tests pin what Banwatch relies on: priority order, the queue is always handed
 back (errors, cancellation, time-outs), a refused send on a server channel reaches the permission notice while a
 failed DM does not, a task's arguments are only logged when it fails, and the watchdog frees a wedged queue and
-restarts a stopped loop.
+restarts a stopped loop. The fastlane (01-8) starts urgent tasks beside the queue, at most three at once.
 """
 import asyncio
 import logging
@@ -17,7 +17,7 @@ from discord_py_utilities.exceptions import NoChannelException
 
 from classes import queue as queue_module
 from classes.configdata import KeyNotFound
-from classes.queue import Queue, describe_task, queue
+from classes.queue import FASTLANE_LIMIT, Queue, describe_task, queue
 from modules.QueueTask import STUCK_AFTER, QueueTask
 
 
@@ -162,6 +162,81 @@ class TestPermissionNotice(QueueTestCase) :
 				self.assertLogs(level=logging.WARNING) :
 			run(Queue().start())
 		notify.assert_not_awaited()
+		self.assertTrue(Queue().task_finished)
+
+
+class TestFastlane(QueueTestCase) :
+
+	def test_runs_while_a_long_queued_task_is_running(self) :
+		order = []
+
+		async def scenario() :
+			release = asyncio.Event()
+
+			async def long_task() :
+				order.append("long started")
+				await release.wait()
+				order.append("long finished")
+
+			async def urgent() :
+				order.append("urgent")
+
+			Queue().add(long_task())
+			queue_run = asyncio.create_task(Queue().start())
+			await asyncio.sleep(0)
+			self.assertFalse(Queue().task_finished, "the long task holds the queue")
+			await asyncio.wait_for(Queue().fastlane(urgent()), timeout=1)
+			release.set()
+			await queue_run
+
+		run(scenario())
+		self.assertEqual(order, ["long started", "urgent", "long finished"])
+
+	def test_never_more_than_the_limit_at_once(self) :
+		peak = []
+
+		async def scenario() :
+			release = asyncio.Event()
+
+			async def urgent() :
+				peak.append(Queue().fastlane_active)
+				await release.wait()
+
+			started = [Queue().fastlane(urgent()) for _ in range(FASTLANE_LIMIT + 2)]
+			for _ in range(5) :
+				await asyncio.sleep(0)
+			self.assertEqual(Queue().fastlane_active, FASTLANE_LIMIT)
+			release.set()
+			await asyncio.wait_for(asyncio.gather(*started), timeout=1)
+
+		run(scenario())
+		self.assertEqual(FASTLANE_LIMIT, 3)
+		self.assertEqual(len(peak), FASTLANE_LIMIT + 2, "the waiting tasks still ran")
+		self.assertLessEqual(max(peak), FASTLANE_LIMIT)
+		self.assertEqual(Queue().fastlane_active, 0)
+		self.assertEqual(Queue().fastlane_running, set())
+
+	def test_errors_are_handled_like_queued_tasks(self) :
+		async def broken() :
+			raise ValueError("boom")
+
+		async def scenario() :
+			await Queue().fastlane(broken())
+
+		with self.assertLogs(level=logging.ERROR) as logs :
+			run(scenario())
+		self.assertIn("boom", "\n".join(logs.output))
+		self.assertEqual(Queue().fastlane_active, 0)
+
+	def test_queue_is_untouched(self) :
+		async def urgent() :
+			pass
+
+		async def scenario() :
+			await Queue().fastlane(urgent())
+
+		run(scenario())
+		self.assertTrue(Queue().empty())
 		self.assertTrue(Queue().task_finished)
 
 

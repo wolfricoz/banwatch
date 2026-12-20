@@ -7,6 +7,7 @@ Differences from AgeVerifier's file:
 - ``queue = Queue`` at the bottom, so the many ``queue().add(...)`` callers keep working.
 
 The permission notice call is AgeVerifier's as is: Banwatch's PermissionNotice.notify takes the same arguments.
+fastlane() is shared by all three bots (overhaul item 01-8).
 """
 import asyncio
 import inspect
@@ -21,6 +22,8 @@ from classes.configdata import KeyNotFound
 from classes.singleton import Singleton
 
 TASK_TIMEOUT = 600
+# Most fastlane tasks running at once; more wait for a free slot (still ahead of the queue).
+FASTLANE_LIMIT = 3
 
 
 def describe_task(task, include_args: bool = False) -> str:
@@ -99,6 +102,10 @@ class Queue(metaclass=Singleton):
     # monotonic timestamp of when the task currently being awaited started, or None when
     # idle. The watchdog in modules/queuetask.py uses it to spot a wedged queue.
     task_started_at = None
+    # Fastlane state: (loop, semaphore), the asyncio tasks not yet finished, and how many are running now.
+    _fastlane_gate = None
+    fastlane_running = set()
+    fastlane_active = 0
 
     def clear(self) :
         self.high_priority_queue = []
@@ -162,8 +169,38 @@ class Queue(metaclass=Singleton):
             logging.info(self.status())
 
     async def _run_next(self):
-        task = self.process()
+        await self._run_task(self.process())
 
+    def fastlane(self, task) -> asyncio.Task:
+        """Starts an urgent task now, beside the queue.
+
+        It skips the tick and whatever the queue is running, and gets the same error handling as a
+        queued task. At most FASTLANE_LIMIT run at once; more wait for a free slot. Only for anti-nuke
+        responses, staff-mode revoke, panic/raid lockdown and channel restore: everything else goes
+        through add(), so Discord's rate limits stay shared fairly.
+        Must be called from the bot's event loop. Returns the asyncio task, which callers may await.
+        """
+        loop = asyncio.get_running_loop()
+        # A Semaphore belongs to the loop that first uses it, so a new loop (tests) gets a new one.
+        if self._fastlane_gate is None or self._fastlane_gate[0] is not loop:
+            self._fastlane_gate = (loop, asyncio.Semaphore(FASTLANE_LIMIT))
+        gate = self._fastlane_gate[1]
+
+        async def run():
+            async with gate:
+                self.fastlane_active += 1
+                try:
+                    await self._run_task(task)
+                finally:
+                    self.fastlane_active -= 1
+
+        running = loop.create_task(run())
+        # Keep a reference until it finishes: the loop only holds weak references to tasks.
+        self.fastlane_running.add(running)
+        running.add_done_callback(self.fastlane_running.discard)
+        return running
+
+    async def _run_task(self, task):
         # Describe the task now, while a coroutine still holds its original arguments in
         # cr_frame.f_locals; after it errors the frame (and the args) are gone. The short
         # form (name + source location) goes in the routine "Processing" log; the full
