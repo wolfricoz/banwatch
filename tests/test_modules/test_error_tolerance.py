@@ -49,11 +49,12 @@ class PresenceDuringReconnect(unittest.IsolatedAsyncioTestCase) :
 	def setUp(self) :
 		logging.disable(logging.CRITICAL)
 		self.addCleanup(logging.disable, logging.NOTSET)
-		patcher = patch("modules.QueueTask.queue")
+		patcher = patch("modules.QueueTask.Queue")
 		patcher.start().return_value.empty.return_value = True
 		self.addCleanup(patcher.stop)
 		self.cog = QueueTask.__new__(QueueTask)
-		self.cog.status = None
+		# The queue just drained, so the presence still shows its status and has to be reset.
+		self.cog.status_changed = True
 		self.cog.bot = MagicMock()
 		self.cog.bot.wait_until_ready = AsyncMock()
 
@@ -61,12 +62,13 @@ class PresenceDuringReconnect(unittest.IsolatedAsyncioTestCase) :
 	async def test_closing_transport_is_skipped_and_retried(self) :
 		self.cog.bot.change_presence = AsyncMock(side_effect=aiohttp.ClientConnectionResetError("Cannot write to closing transport"))
 		await self.cog.display_status.coro(self.cog)
-		self.assertIsNone(self.cog.status)  # unset, so the next tick tries again
+		self.assertTrue(self.cog.status_changed)  # still set, so the next tick tries again
 
 		self.cog.bot.change_presence = AsyncMock()
 		await self.cog.display_status.coro(self.cog)
 		self.cog.bot.change_presence.assert_awaited_once()
-		self.assertEqual(self.cog.status, "over the community")
+		self.assertEqual(self.cog.bot.change_presence.call_args.kwargs["activity"].name, "Keeping the community safe!")
+		self.assertFalse(self.cog.status_changed)
 
 
 class EvidenceCleanup(unittest.IsolatedAsyncioTestCase) :
