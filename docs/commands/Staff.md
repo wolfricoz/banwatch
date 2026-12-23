@@ -145,3 +145,14 @@ Access to these commands is restricted to authorized staff only.
 
 ---
 
+### `reports`
+
+**Usage:** `/staff reports`
+
+> Lists every open ban report: first the ones that need staff, then the ones where the ban is hidden and the server was asked for evidence. Those need nothing from staff until the server answers.
+
+**Permissions:**
+- Requires BanWatch Staff access.
+
+---
+

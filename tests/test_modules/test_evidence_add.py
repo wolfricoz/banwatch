@@ -198,12 +198,12 @@ class AddEvidenceController(EvidenceTestCase) :
 		self.revoke_queue.return_value.add.assert_called_once()
 		self.assertNotIn(str(USER), self.bans.local_cache)
 
-	async def test_standalone_evidence_leaves_a_hidden_ban_hidden(self) :
-		# The text/attachment form notifies staff without changing the ban's flags (existing behaviour).
+	async def test_standalone_evidence_returns_a_hidden_ban_to_review_too(self) :
+		# Evidence requests point servers to /evidence add, so its text and file options must count as well.
 		self.bans.update(BAN_ID, hidden=True)
 		await self.add_standalone()
 		ban = self.bans.get(BAN_ID, override=True)
-		self.assertEqual((ban.hidden, ban.approved), (True, True))
+		self.assertEqual((ban.hidden, ban.approved, ban.verified), (False, False, False))
 		self.send_tracked.assert_called_once()
 
 

@@ -50,6 +50,27 @@ and the two decision buttons. An appeal has one of three statuses:
 Once you decide, the user can't appeal that ban again unless they're re-banned
 with `/reban` or you later accept the appeal.
 
+## Reporting a ban to BanWatch
+
+An appeal goes to the server. If a ban is inaccurate, the banned user can also
+report it to the BanWatch staff with `/appeal report`. If the server accepts
+appeals, they have to appeal first.
+
+1. If the ban has no evidence and BanWatch staff never checked it, it is hidden
+   from other servers straight away, and the server that made it is asked for
+   evidence.
+2. When the server adds evidence, BanWatch staff review it together with the
+   report. They share the ban again or keep it hidden.
+3. Without evidence, the ban stays hidden.
+
+If staff already checked the ban, or there is evidence on record, the ban stays
+as it is until staff have read the report. Either way, the user gets the outcome
+in a direct message. A report is about what other servers see: it doesn't lift
+the ban in the server itself.
+
+For servers: see
+[When Banwatch asks you for evidence](evidence.md#when-banwatch-asks-you-for-evidence).
+
 ## Handling abuse
 
 If someone abuses the appeals system, open a ticket in the support server. Abuse

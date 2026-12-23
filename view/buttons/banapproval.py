@@ -4,9 +4,8 @@ import time
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
-from classes import staffcopies
+from classes import banreports, evidencerequest, staffcopies
 from classes.appeal import inform_user
-from classes.ban.ban_channel import UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.bans import Bans
 from classes.configdata import ConfigData
 from classes.evidence import EvidenceController
@@ -15,7 +14,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from view.base.secureview import SecureView
 from view.modals.inputmodal import send_modal
-from view.multiselect.selectinform import SelectInform
+from view.multiselect.selectinform import choose_message
 from view.multiselect.selectreason import SelectReason
 from view.v2.EvidenceSubmission import EvidenceUI
 
@@ -73,10 +72,12 @@ class BanApproval(SecureView) :
 			# used to return without approving, which left the ban pending and the decision unrecorded.
 			await Bans().change_ban_approval_status(self.wait_id, True, verified=True, approved_by=approver)
 			queue().add(inform_user(guild, user), 0)
+			await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 
 			return
 		await Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, self.create_thread, verified=True,
 		                          approved_by=approver)
+		await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 
 	# ============================================================
 	@discord.ui.button(label="Approve without Proof", style=discord.ButtonStyle.success, custom_id="approve_ban")
@@ -108,46 +109,25 @@ class BanApproval(SecureView) :
 			                    ephemeral=True)
 			return
 
-		view = SelectInform()
-		await send_response(interaction, "Select the message to send to the server.", view=view, ephemeral=True)
-		if await view.wait() or view.interaction is None :
+		message = await choose_message(interaction)
+		if message is None :
 			# Timed out without a selection.
 			return
-		message = view.get_message()
-		# The select interaction is the only fresh token at this point, so the custom modal has to open on it.
-		if message == "custom" :
-			message = await send_modal(view.interaction, confirmation="Thank you for providing a reason",
-			                           title="What evidence do we require?")
-		else :
-			await view.interaction.response.defer()
 		if not message :
 			await self.reply(interaction, "No message was provided, the server was not informed.")
 			return
 
-		guild, user, reason = await self.get_ban_data(ban_entry)
-		owner = guild.owner
-		BanTransactions().update(self.wait_id, approved=True, hidden=True,
-		                         approved_by=BanTransactions.approver(interaction.user))
+		# Hides the ban first, whether or not the server can be reached.
+		result = await evidencerequest.request(self.bot, ban_entry, message, BanTransactions.approver(interaction.user))
+		if result is None :
+			await self.reply(interaction, "Ban not found")
+			return
 		await self.update_embed(interaction, "inform")
 		await send_response(interaction,
-		                    f"Hidden `{interaction.message.embeds[0].title}` until evidence is provided, informed by {interaction.user.mention} with:\n{message}",
+		                    f"Hidden `{interaction.message.embeds[0].title}` until evidence is provided, by {interaction.user.mention} with:\n{message}",
 		                    ephemeral=False)
-
-		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
-		                         description=f"{reason}")
-		banembed.set_footer(text=f"Ban hidden until evidence is provided: {message}"[:2048])
-		denial_channel = self.bot.get_channel(self.bot.DENIALCHANNEL)
-		if denial_channel :
-			await staffcopies.track(self.wait_id, await denial_channel.send(embed=banembed))
-
-		mod_channel = await resolve_ban_channel(guild)
-		if mod_channel is None :
-			await warn_missing_ban_channel(guild, problem=UNSET, source="evidence")
-			await self.reply(interaction,
-			                 f"{guild.name} has no usable mod channel, so the evidence request could not be delivered. The ban is still hidden.")
-			return
-		ui = EvidenceUI(user, guild, ban_entry.ban_id, reason, staff_reason=message, review=True)
-		await ui.send_embed(mod_channel)
+		if result != evidencerequest.SENT :
+			await self.reply(interaction, evidencerequest.DELIVERY[result])
 
 	# ============================================================
 	@discord.ui.button(label="Alter Ban Reason", style=discord.ButtonStyle.primary, custom_id="change_reason")
@@ -220,6 +200,7 @@ class BanApproval(SecureView) :
 		banembed.set_footer(text=f"Ban Hidden: {deny_reason}")
 		BanTransactions().update(self.wait_id, approved=True, hidden=True,
 		                         approved_by=BanTransactions.approver(interaction.user))
+		await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 		await self.update_embed(interaction, "hide")
 		await send_response(interaction,
 		                    f"Hidden `{interaction.message.embeds[0].title}`  with reason `{deny_reason}` by {interaction.user.mention}!",
@@ -249,6 +230,7 @@ class BanApproval(SecureView) :
 		banembed.set_footer(text=f"Ban Hidden")
 		BanTransactions().update(self.wait_id, approved=True, hidden=True,
 		                         approved_by=BanTransactions.approver(interaction.user))
+		await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 		await self.update_embed(interaction, "hidesilent")
 		await send_response(interaction,
 		                    f"Silently Hidden `{interaction.message.embeds[0].title}`  by {interaction.user.mention}!")
@@ -326,10 +308,16 @@ class BanApproval(SecureView) :
 			# Silent = approved and stored, not broadcast; see verify().
 			await Bans().change_ban_approval_status(self.wait_id, True, approved_by=approver)
 			queue().add(inform_user(guild, user), 0)
+			await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 
 			return
-		queue().add(Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, False, approved_by=approver),
-		            priority=0)
+		queue().add(self.share(guild, user, banembed, approver, interaction.user.id), priority=0)
+
+	# ============================================================
+	async def share(self, guild, user, banembed, approver: str, staff_id: int) -> None :
+		"""Broadcasts the approved ban, then closes the reports that were reviewed with it."""
+		await Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, False, approved_by=approver)
+		await banreports.decided(self.bot, self.wait_id, staff_id)
 
 	# ============================================================
 	def update_buttons(self, selected) :

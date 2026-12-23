@@ -4,9 +4,10 @@ The report itself is posted in the staff channel, staff respond with the button 
 reporter. That DM carries the same view, allowing the reporter to respond back to the staff
 channel. The ban id in the embed footer is what keeps the conversation routed.
 
-The report is also stored in the database (BanReportTransactions). "Close report", on the staff-channel posts only,
-records the outcome, who closed it and when. The posts themselves are left as they are; the age purge removes them,
-the stored report stays as long as the ban record.
+The report is also stored in the database (BanReportTransactions). Two buttons are on the staff-channel posts only:
+"Request evidence" hides the ban and asks its server for evidence (classes/evidencerequest.py), for reports that did not
+start that by themselves; "Close report" records the outcome, who closed it and when, and tells the reporter. The
+posts themselves are left as they are; the age purge removes them, the stored report stays as long as the ban record.
 """
 import logging
 import os
@@ -15,12 +16,13 @@ from datetime import timezone
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
-from classes import staffcopies
+from classes import banreports, evidencerequest, staffcopies
 from classes.access import AccessControl
 from database.transactions.BanReportTransactions import BanReportTransactions, HANDLED, OUTCOMES
 from database.transactions.BanTransactions import BanTransactions
 from view.base.secureview import SecureView
 from view.modals.inputmodal import send_modal
+from view.multiselect.selectinform import choose_message
 
 
 class ReportButtons(SecureView) :
@@ -28,7 +30,7 @@ class ReportButtons(SecureView) :
 	bot = None
 
 	def __init__(self, staff: bool = True) :
-		"""staff False leaves out "Close report", for the copy DMed to the reporter."""
+		"""staff False leaves out the staff-only buttons, for the copy DMed to the reporter."""
 		super().__init__(timeout=None)
 		self.user = None
 		self.guild = None
@@ -37,6 +39,7 @@ class ReportButtons(SecureView) :
 		self.dmChannel = False
 		if not staff :
 			self.remove_item(self.close_report)
+			self.remove_item(self.request_evidence)
 
 	# ============================================================
 	@discord.ui.button(label="Respond", style=discord.ButtonStyle.success, custom_id="Respond_report")
@@ -54,6 +57,30 @@ class ReportButtons(SecureView) :
 		if not message :
 			return
 		await self.send_embed(interaction, message)
+
+	# ============================================================
+	@discord.ui.button(label="Request evidence", style=discord.ButtonStyle.primary, custom_id="Request_evidence_report")
+	async def request_evidence(self, interaction: discord.Interaction, button: discord.ui.Button) :
+		"""Hides the reported ban and asks its server for evidence, or asks again while a request is open."""
+		if isinstance(interaction.channel, discord.DMChannel) or not AccessControl().access_all(interaction.user.id) :
+			return await send_response(interaction, "You don't have permission to do that!", ephemeral=True)
+		ban_id = int(interaction.message.embeds[0].footer.text)
+		ban = BanTransactions().get(ban_id, override=True)
+		if refusal := evidencerequest.staff_refusal(ban) :
+			return await send_response(interaction, f"{refusal} Nothing was changed.", ephemeral=True)
+		message = await choose_message(interaction)
+		if not message :
+			if message is not None :
+				await interaction.followup.send("No message was provided, nothing was changed.", ephemeral=True)
+			return
+		result = await evidencerequest.request(interaction.client, ban, message,
+		                                       BanTransactions.approver(interaction.user))
+		if result is None :
+			return await interaction.followup.send("This ban record is gone.", ephemeral=True)
+		posted = await send_message(interaction.channel,
+		                            f"Ban `{ban_id}` is hidden until evidence is provided, by {interaction.user.mention}. "
+		                            f"{evidencerequest.DELIVERY[result]}")
+		await staffcopies.track(ban_id, posted)
 
 	# ============================================================
 	@discord.ui.button(label="Close report", style=discord.ButtonStyle.secondary, custom_id="Close_report")
@@ -136,7 +163,8 @@ def describe(report) -> str :
 	if report.status != HANDLED :
 		return f"{line}, is open."
 	handled = report.handled_at.replace(tzinfo=report.handled_at.tzinfo or timezone.utc)
-	return (f"{line}, was closed by <@{report.handled_by}> {discord.utils.format_dt(handled, 'R')}: "
+	by = f"by <@{report.handled_by}>" if report.handled_by else "automatically"
+	return (f"{line}, was closed {by} {discord.utils.format_dt(handled, 'R')}: "
 	        f"{OUTCOMES.get(report.outcome, report.outcome)}. Picking again replaces that outcome.")
 
 
@@ -159,6 +187,7 @@ class ReportOutcome(discord.ui.View) :
 		if not AccessControl().access_all(interaction.user.id) :
 			return await send_response(interaction, "You don't have permission to do that!", ephemeral=True)
 		outcome = self.select.values[0]
+		before = BanReportTransactions().get(self.report_id)
 		report = BanReportTransactions().close(self.report_id, outcome, interaction.user.id)
 		self.stop()
 		if report is None :
@@ -166,3 +195,8 @@ class ReportOutcome(discord.ui.View) :
 			                                               view=None)
 		logging.info(f"Ban report {report.id} closed by {interaction.user.id}: {outcome}")
 		await interaction.response.edit_message(content=f"Report {report.id} closed: {OUTCOMES[outcome]}.", view=None)
+		if before is not None and before.outcome == outcome :
+			return  # picked the same outcome again: the reporter already has it
+		if not await banreports.tell_outcome(interaction.client, report) :
+			await interaction.followup.send("The reporter could not be told the outcome; their DMs may be closed.",
+			                                ephemeral=True)

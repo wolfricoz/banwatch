@@ -82,6 +82,10 @@ class Bans(Timestamps, Base) :
 	# lesser conduct converted to one), "serious" for a minor's serious-harm conduct record. Both live 2 years and
 	# their evidence is shown to Banwatch staff only. None for everything else.
 	minor_status: Mapped[str | None] = mapped_column(String(32, ), nullable=True)
+	# When an evidence request hid this ban (classes/evidencerequest.py). The 90 days of a hidden ban then count from
+	# here instead of created_at (classes/ban/retention.py). Kept while the ban is hidden or back in review, cleared
+	# once it is shared again. None for bans hidden in any other way.
+	evidence_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 	proof: Mapped[List["Proof"]] = relationship("Proof", back_populates="ban",
 	                                            cascade="all, save-update, merge, delete, delete-orphan")
 	appeals: Mapped[List["Appeals"]] = relationship("Appeals", back_populates="ban",
@@ -186,6 +190,8 @@ class BanReports(Timestamps, Base) :
 	outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
 	handled_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 	handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+	# When the evidence request reached the server. None on a "waiting" report: it could not be delivered.
+	request_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 	ban: Mapped["Bans"] = relationship("Bans", back_populates="reports")
 
 	def __int__(self) :

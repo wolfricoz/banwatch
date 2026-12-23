@@ -77,6 +77,11 @@ appear in the `checkall` cache for up to 10 minutes until it refreshes.
 
 ## Appeals
 
+**What happens when a banned user reports a ban to BanWatch?**
+If the ban has no evidence and was never checked, it is hidden from other servers
+and your server is asked for evidence. Add it and BanWatch staff review the ban;
+without it the ban stays hidden. See [Appeals](appeals.md).
+
 **Can banned users appeal?**
 If you enable it. Run `/config appeals` to allow or disallow appeals for your
 server. When enabled, users can submit an appeal that your staff can approve or

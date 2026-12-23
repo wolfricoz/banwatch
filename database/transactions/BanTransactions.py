@@ -330,12 +330,14 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	           date_override: str = None,
 	           override: bool = True,
 	           approved_by: str = None,
-	           minor_status: str = None
+	           minor_status: str = None,
+	           evidence_requested_at: datetime = None
 	           ) -> bool | Bans | type[Bans] :
 		"""approved_by is recorded, with the time, only when this call moves the ban out of the queue
 		(approved False -> True). Approving an already-approved ban (a verification, a re-add) keeps the
 		first decision; returning a ban to the queue (approved True -> False) clears both.
-		minor_status: MINOR_AGE or MINOR_SERIOUS (minors policy). A reason changed to AGE_REASON marks an age ban."""
+		minor_status: MINOR_AGE or MINOR_SERIOUS (minors policy). A reason changed to AGE_REASON marks an age ban.
+		evidence_requested_at: when an evidence request hid the ban; cleared here once the ban is shared again."""
 		with self.createsession() as session :
 
 			# Callers hand us either a ban id or a Bans object that an earlier - by now closed -
@@ -362,6 +364,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				'gid'           : gid,
 				'uid'           : uid,
 				'minor_status'  : minor_status,
+				'evidence_requested_at' : evidence_requested_at,
 			}
 
 			was_approved = bool(ban.approved)
@@ -376,6 +379,9 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			elif approved is False and was_approved :
 				ban.approved_by = None
 				ban.approved_at = None
+			if ban.approved and not ban.hidden :
+				# Shared again: the evidence request is over, and a later hide must not count from it.
+				ban.evidence_requested_at = None
 			if reason == AGE_REASON and ban.reason == AGE_REASON and ban.minor_status is None :
 				# Staff picked the catalogue's age reason: an age ban under the minors policy (DPIA risk 5.6).
 				ban.minor_status = MINOR_AGE
@@ -431,10 +437,12 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	# ============================================================
 	def get_retention_rows(self) -> list :
 		"""Every live (not soft-deleted) ban, as plain rows with what the retention rules need (classes/ban/
-		retention.py): ban_id, uid, gid, created_at, verified, hidden, approved, renewed_at, message, minor_status."""
+		retention.py): ban_id, uid, gid, created_at, verified, hidden, approved, renewed_at, message, minor_status,
+		evidence_requested_at."""
 		with self.createsession() as session :
 			return session.execute(select(Bans.ban_id, Bans.uid, Bans.gid, Bans.created_at, Bans.verified, Bans.hidden,
-			                              Bans.approved, Bans.renewed_at, Bans.message, Bans.minor_status)
+			                              Bans.approved, Bans.renewed_at, Bans.message, Bans.minor_status,
+			                              Bans.evidence_requested_at)
 			                       .where(Bans.deleted_at.is_(None))).all()
 
 	# ============================================================

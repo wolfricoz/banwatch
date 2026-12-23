@@ -6,7 +6,7 @@ import discord
 import requests
 from discord_py_utilities.messages import send_message, send_response
 
-from classes import staffcopies
+from classes import banreports, staffcopies
 from classes.bans import Bans
 from classes.queue import queue
 from database.current import Proof
@@ -62,39 +62,7 @@ class EvidenceController() :
 		if result is None :
 			logging.error(f"Failed to create proof for {ban_id}")
 			return
-		queue().add(send_message(interaction.channel, f"Proof for {user.name}({user.id}) has been added to the evidence channel."), priority=2)
-		del evidence
-		ban_entry, embed = await Bans().find_ban_record(interaction.client, ban_id)
-		result: Proof
-		guild = interaction.client.get_guild(ban.gid)
-
-		if ban.approved is False or ban.hidden is True :
-			approval_channel = int(os.getenv('BANS'))
-			channel = interaction.client.get_channel(approval_channel)
-			user = await interaction.client.fetch_user(ban.uid)
-			embed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({guild.owner})", description=f"{ban.reason}")
-			embed.add_field(name="status", value=f"Approved: {'yes' if ban.approved else 'no'}, hidden: {'yes' if ban.hidden else 'no'}, verified: {'yes' if ban.verified else 'no'}", inline=False)
-			embed.set_footer(text=f"Ban ID: {ban_id}")
-			# could potentially add buttons to this?
-			from view.buttons.banapproval import BanApproval
-			# Back to the review queue (intended: new evidence on a hidden ban is how it gets reviewed again).
-			# Pull any copies still in other servers' mod channels first: a pending ban is not shared, and once
-			# it is no longer hidden /staff pull_hidden_copies would not find them. Approval broadcasts it anew.
-			await Bans().revoke_bans(interaction.client, ban_id, None)
-			BanTransactions().update(ban_id, hidden=False, approved=False, verified=False)
-			view = BanApproval(interaction.client, ban_id)
-			queue().add(staffcopies.send_tracked(ban_id, send_message(channel,
-			                         f"Ban ID {ban_id} has been updated with new evidence:\n"
-			                         f"{result.proof}\n\n"
-			                         f"{'-# This ban has been returned to the queue for review.' if ban.hidden else ''}", files=attachments, embed=embed, view=view)))
-			return
-		if ban_entry is None :
-			logging.info(f"pre-banwatch ban {ban_id} added evidence: {result.id}")
-			return
-		thread = await ban_entry.fetch_thread()
-		if thread is None :
-			thread = await ban_entry.create_thread(name=f"Evidence for {user.name}({user.id})")
-		queue().add(thread.send(f"Ban ID {ban_id} has been updated with new evidence:\n{result.proof}", files=attachments))
+		await EvidenceController._announce(interaction, ban, user, result, attachments)
 
 	# ============================================================
 	@staticmethod
@@ -111,28 +79,36 @@ class EvidenceController() :
 		if result is None :
 			logging.error(f"Failed to create proof for {ban_id}")
 			return
-		queue().add(send_message(interaction.channel, f"Proof for {user.name}({user.id}) has been added to the evidence channel."), priority=2)
-		ban_entry, embed = await Bans().find_ban_record(interaction.client, ban_id)
-		result: Proof
-		guild = interaction.client.get_guild(ban.gid)
+		await EvidenceController._announce(interaction, ban, user, result, attachments)
 
+	# ============================================================
+	@staticmethod
+	async def _announce(interaction: discord.Interaction, ban, user: discord.User, result: Proof, attachments: list) -> None :
+		"""Shows stored evidence to staff. A shared ban gets it in its thread. A hidden or pending ban goes back to the
+		review queue (intended: new evidence on a hidden ban is how it gets reviewed again), together with any open
+		report about it; other servers don't see it until staff approve it again."""
+		queue().add(send_message(interaction.channel, f"Proof for {user.name}({user.id}) has been added to the evidence channel."), priority=2)
+		ban_id = ban.ban_id
 		if ban.approved is False or ban.hidden is True :
-			approval_channel = int(os.getenv('BANS'))
-			channel = interaction.client.get_channel(approval_channel)
+			from view.buttons.banapproval import BanApproval
+			guild = interaction.client.get_guild(ban.gid)
+			channel = interaction.client.get_channel(int(os.getenv('BANS')))
 			user = await interaction.client.fetch_user(ban.uid)
-			embed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({guild.owner})", description=f"{ban.reason}")
+			embed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({getattr(guild, 'owner', None)})", description=f"{ban.reason}")
 			embed.add_field(name="status", value=f"Approved: {'yes' if ban.approved else 'no'}, hidden: {'yes' if ban.hidden else 'no'}, verified: {'yes' if ban.verified else 'no'}", inline=False)
 			embed.set_footer(text=f"Ban ID: {ban_id}")
-			# could potentially add buttons to this?
-			from view.buttons.banapproval import BanApproval
-
+			# Pull any copies still in other servers' mod channels first: a pending ban is not shared, and once
+			# it is no longer hidden /staff pull_hidden_copies would not find them. Approval broadcasts it anew.
+			await Bans().revoke_bans(interaction.client, ban_id, None)
+			BanTransactions().update(ban_id, hidden=False, approved=False, verified=False)
+			banreports.show_in_review(embed, ban_id)
 			view = BanApproval(interaction.client, ban_id)
-
 			queue().add(staffcopies.send_tracked(ban_id, send_message(channel,
 			                         f"Ban ID {ban_id} has been updated with new evidence:\n"
 			                         f"{result.proof}\n\n"
-			                         f"{'**This ban is currently hidden, use /staff banvisibility ban_id: hide: if you wish to edit visibility status**' if ban.hidden else ''}", files=attachments, embed=embed, view=view)))
+			                         f"{'-# This ban has been returned to the queue for review.' if ban.hidden else ''}", files=attachments, embed=embed, view=view)))
 			return
+		ban_entry, _ = await Bans().find_ban_record(interaction.client, ban_id)
 		if ban_entry is None :
 			logging.info(f"pre-banwatch ban {ban_id} added evidence: {result.id}")
 			return

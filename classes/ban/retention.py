@@ -2,10 +2,14 @@
 
 Maximum lifetime, counted from created_at (when Banwatch first recorded the ban; Discord gives no ban date):
 
-  hidden (never shared)                 90 days
+  hidden (not shared)                   90 days
   about a minor (minor_status set)      2 years; a serious-harm record renewable once for 2 more
   verified                              5 years, renewable once by staff for 5 more (/staff renew_ban)
   everything else, pending included     3 years
+
+A ban hidden by an evidence request (classes/evidencerequest.py: after a report, or "Inform Server") counts its 90
+days from that request, so a ban recorded long ago is not due before the server can answer. It never lives longer than
+it would have if it had stayed shared.
 
 Soft-deleted bans (the user was unbanned) are not handled here: modules.databasetasks purges them after 30 days.
 
@@ -66,8 +70,9 @@ SERVER_TYPES = {  # category: (one ban, several bans)
 	"verified"           : ("evidence-reviewed ban", "evidence-reviewed bans"),
 	"verified (renewed)" : ("renewed evidence-reviewed ban", "renewed evidence-reviewed bans"),
 }
-RETENTION_SUMMARY = (f"hidden bans (never shared with other servers) {HIDDEN_DAYS} days, shared bans {REGULAR_YEARS} "
-                     f"years, and bans whose evidence BanWatch staff reviewed {VERIFIED_YEARS} years")
+RETENTION_SUMMARY = (f"hidden bans (not shared with other servers) {HIDDEN_DAYS} days, or {HIDDEN_DAYS} days from "
+                     f"BanWatch's evidence request if that hid the ban, shared bans {REGULAR_YEARS} years, "
+                     f"and bans whose evidence BanWatch staff reviewed {VERIFIED_YEARS} years")
 
 
 @dataclass
@@ -107,8 +112,20 @@ def _aware(moment: datetime) -> datetime :
 def expiry_of(row) -> Expiry :
 	"""When a ban row (see BanTransactions.get_retention_rows) reaches its maximum lifetime, and why."""
 	created = _aware(row.created_at)
-	if row.hidden :
-		return Expiry(row.ban_id, "hidden", f"{HIDDEN_DAYS} days", created + timedelta(days=HIDDEN_DAYS))
+	if not row.hidden :
+		return _shared_expiry(row, created)
+	requested = getattr(row, "evidence_requested_at", None)
+	if requested is None :
+		expires = created + timedelta(days=HIDDEN_DAYS)
+	else :
+		# Counted from the request, but never past the date the ban would have expired if it had stayed shared.
+		expires = min(_aware(requested) + timedelta(days=HIDDEN_DAYS), _shared_expiry(row, created).expires_at)
+	return Expiry(row.ban_id, "hidden", f"{HIDDEN_DAYS} days", expires)
+
+
+# ============================================================
+def _shared_expiry(row, created: datetime) -> Expiry :
+	"""The expiry of a ban that is not hidden, by its type."""
 	minor_status = getattr(row, "minor_status", None)
 	if minor_status :
 		category = "minor (serious harm)" if minor_status == MINOR_SERIOUS else "minor (age ban)"
