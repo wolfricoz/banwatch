@@ -50,7 +50,7 @@ async def send_tracked(ban_id: int, send) :
 
 
 # ============================================================
-async def _delete_message(channel, message_id: int) -> bool :
+async def delete_message(channel, message_id: int) -> bool :
 	try :
 		await channel.get_partial_message(int(message_id)).delete()
 		return True
@@ -62,7 +62,7 @@ async def _delete_message(channel, message_id: int) -> bool :
 
 
 # ============================================================
-async def _resolve_channel(bot, channel_id: int) :
+async def resolve_channel(bot, channel_id: int) :
 	channel = bot.get_channel(int(channel_id))
 	if channel is None :
 		try :
@@ -79,19 +79,19 @@ async def delete_copies(bot, ban_id: int, approved_message_id: int | None = None
 	the approved message id. Returns how many messages or threads were deleted."""
 	deleted = 0
 	if approved_message_id :
-		thread = await _resolve_channel(bot, approved_message_id)
+		thread = await resolve_channel(bot, approved_message_id)
 		if isinstance(thread, discord.Thread) :
 			try :
 				await thread.delete()
 				deleted += 1
 			except (discord.Forbidden, discord.HTTPException) as e :
 				logging.warning(f"Could not delete the thread of ban {ban_id}: {e}")
-		approved = await _resolve_channel(bot, bot.APPROVALCHANNEL)
-		if approved is not None and await _delete_message(approved, approved_message_id) :
+		approved = await resolve_channel(bot, bot.APPROVALCHANNEL)
+		if approved is not None and await delete_message(approved, approved_message_id) :
 			deleted += 1
 	for row in StaffChannelMessageTransactions().get_by_ban_id(ban_id) :
-		channel = await _resolve_channel(bot, row.channel_id)
-		if channel is not None and await _delete_message(channel, row.message_id) :
+		channel = await resolve_channel(bot, row.channel_id)
+		if channel is not None and await delete_message(channel, row.message_id) :
 			deleted += 1
 	StaffChannelMessageTransactions().delete_by_ban_id(ban_id)
 	logging.info(f"Deleted {deleted} staff-channel copies of ban {ban_id}")
@@ -121,7 +121,7 @@ def purge_targets(bot) -> list[tuple[int, bool]] :
 # ============================================================
 async def purge_channel(bot, channel_id: int, keep_pending: bool, days: int = PURGE_DAYS) -> int :
 	"""Deletes Banwatch's own messages older than `days` from one channel. Returns how many were deleted."""
-	channel = await _resolve_channel(bot, channel_id)
+	channel = await resolve_channel(bot, channel_id)
 	if channel is None :
 		logging.warning(f"Staff channel purge skipped: channel {channel_id} not found")
 		return 0

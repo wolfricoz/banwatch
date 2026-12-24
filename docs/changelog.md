@@ -22,6 +22,13 @@ top.
   asked for evidence. See
   [When Banwatch asks you for evidence](evidence.md#when-banwatch-asks-you-for-evidence).
 - Making a hidden ban visible gives it back the status it had before.
+- **Evidence is checked before it is shared.** BanWatch staff approve every new
+  piece of evidence before other servers can see it, and can keep a piece
+  confidential or hidden. See [Evidence](evidence.md).
+- Asking to **remove evidence** hides it from other servers at once; staff then
+  delete it or keep it.
+- New **Evidence page** on the dashboard, with the status of the evidence for
+  your server's bans.
 
 ## 3.4 — Warning system
 

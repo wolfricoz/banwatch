@@ -96,8 +96,8 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 
 	def test_minors_evidence_is_staff_only(self) :
 		proofs = ProofTransactions()
-		proofs.add(1 + GUILD, 1, "age proof", ["http://example.com/a.png"])
-		proofs.add(3 + GUILD, 3, "spam proof", ["http://example.com/b.png"])
+		proofs.add(1 + GUILD, 1, "age proof", ["http://example.com/a.png"], status="public")
+		proofs.add(3 + GUILD, 3, "spam proof", ["http://example.com/b.png"], status="public")
 		self.assertEqual(proofs.get(ban_id=1 + GUILD), [])
 		self.assertEqual(len(proofs.get(ban_id=1 + GUILD, staff=True)), 1)
 		self.assertEqual(len(proofs.get(ban_id=3 + GUILD)), 1)

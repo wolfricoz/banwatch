@@ -12,6 +12,7 @@ from discord_py_utilities.exceptions import NoChannelException, NoPermissionExce
 from discord_py_utilities.invites import check_guild_invites
 from discord_py_utilities.messages import send_message
 
+from classes import evidencereview
 from classes.appeal import inform_user
 from classes.ban.ban_channel import SLOW_COOLDOWN, UNREACHABLE, UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.configdata import ConfigData
@@ -19,6 +20,7 @@ from classes.queue import queue
 from classes.server import Server
 from classes.singleton import Singleton
 from data.config.mappings import Channels
+from data.variables.messages import EVIDENCE_REVIEWED
 from database.current import BanMessages, Proof
 from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanReportTransactions import BanReportTransactions
@@ -203,13 +205,18 @@ class Bans(metaclass=Singleton) :
 		await send_message(channel, f"Your ban {ban_id} has been {action} by the BanWatch team{suffix}")
 
 	# ============================================================
-	async def approve_ban(self, bot, ban, approved_by: str | None = None) -> bool :
+	async def approve_ban(self, bot, ban, approved_by: str | None = None, verified: bool = False,
+	                      individual: bool = False) -> bool :
 		"""Approves and broadcasts a single pending ban without a review message to click.
 		approved_by: the staff member behind the bulk approval (see BanTransactions.approver).
 
 		The approval buttons build their embed from interaction.message, which a bulk caller does
 		not have, so this rebuilds the same embed from the ban record and hands it to
 		check_guilds - which is what actually flips approved and fans the ban out to the network.
+
+		individual: a staff member decided on this one ban (the website's queue), like pressing its button. The report
+		and reason checks below only protect against bulk approval, so they are skipped, and a disputed ban whose server
+		added evidence can be approved too. verified: with proof.
 
 		:param ban: a Bans row with its guild relationship eagerly loaded (the invite is read here).
 		:return: True when the ban was queued for broadcast, False when it is hidden or reported, its guild or user could
@@ -219,16 +226,16 @@ class Bans(metaclass=Singleton) :
 		# pre-ban row ban_member writes store the raw reason, and the rules may have tightened since.
 		# A bulk approval matches on a word, so a cross-ban or low-value reason containing that word
 		# would otherwise be broadcast with the rest.
-		if ban.status != ban_status.PENDING :
+		if not (BanTransactions().in_review(ban) if individual else ban.status == ban_status.PENDING) :
 			# A concealed ban is not shared; approving it here would also tell the origin server it was broadcast.
-			logging.warning(f"Skipping approval of {ban.ban_id}: the ban is {ban.status}, not pending.")
+			logging.warning(f"Skipping approval of {ban.ban_id}: the ban is {ban.status}, not in review.")
 			return False
-		if BanReportTransactions().get_unhandled(ban.ban_id) :
+		if not individual and BanReportTransactions().get_unhandled(ban.ban_id) :
 			# The banned user reported it: a staff member decides on the ban and the report together.
 			logging.warning(f"Skipping approval of {ban.ban_id}: there is an open report about it.")
 			return False
 		from classes.ban.BanChecker import BanChecker
-		verdict = await BanChecker.auto_hide_verdict(ban.reason, uid=ban.uid)
+		verdict = None if individual else await BanChecker.auto_hide_verdict(ban.reason, uid=ban.uid)
 		if verdict :
 			logging.warning(f"Skipping approval of {ban.ban_id}: reason fails the ban rules ({verdict}).")
 			return False
@@ -249,10 +256,13 @@ class Bans(metaclass=Singleton) :
 		owner = guild.owner
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{ban.reason}")
+		if verified :
+			banembed.add_field(**EVIDENCE_REVIEWED)
 		# "ban ID: {id}" is parsed back out of this footer by get_ban_id(), so keep the format.
 		banembed.set_footer(text=f"Server Invite: {ban.guild.invite} Server Owner: {owner} ban ID: {ban.ban_id} ")
 		queue().add(self.notify_origin_server(bot, ban.ban_id), priority=0)
-		await self.check_guilds(None, bot, guild, user, banembed, ban.ban_id, False, approved_by=approved_by)
+		await self.check_guilds(None, bot, guild, user, banembed, ban.ban_id, False, verified=verified,
+		                        approved_by=approved_by, decided=individual)
 		return True
 
 	# ============================================================
@@ -280,18 +290,14 @@ class Bans(metaclass=Singleton) :
 				text_bans = '\n'.join([f"{ban.jump_url}" for ban in prev_bans])
 				await send_message(thread, f"Previous bans for {user.name}:"
 				                           f"\n{text_bans}")
-			entries = ProofTransactions().get(ban_id=wait_id, staff=True)
+			# Moderators of other servers can read this thread, so it gets only what they may see.
+			entries = ProofTransactions().get(ban_id=wait_id)
 			if not entries :
 				return
 			await send_message(thread, f"## __Proof for {wait_id}__")
 			evidence: Proof
 			for evidence in entries :
-				proof = '\n'.join(evidence.get_attachments())
-				content = (f"**{evidence.ban_id}**:"
-				           f"\n**ban reason**: {evidence.ban.reason}"
-				           f"\n**Provided Proof**: {evidence.proof}"
-				           f"\n**attachments:**\n {proof}")
-				queue().add(send_message(thread, content))
+				queue().add(evidencereview.share_in_thread(bot, evidence))
 		except Exception as e :
 			logging.warning(f"Failed to create thread for ban {wait_id} in {guild.name}: {e}")
 

@@ -9,6 +9,7 @@ from classes import banreports, staffcopies
 from classes.queue import queue
 from database.current import Bans
 from database.transactions.BanTransactions import BanTransactions
+from database.transactions.ProofTransactions import WAITING
 from view.buttons.banapproval import BanApproval
 
 
@@ -31,6 +32,7 @@ async def queue_ban_for_review(bot, ban: Bans, channel: discord.TextChannel = No
 	user = bot.get_user(ban.uid)
 	guild = bot.get_guild(ban.gid)
 	proof_count = len(ban.proof)
+	unreviewed = sum(1 for proof in ban.proof if proof.status in WAITING)
 
 	# If the user is not found in the cache, fetch from the API
 	if user is None :
@@ -65,7 +67,8 @@ async def queue_ban_for_review(bot, ban: Bans, channel: discord.TextChannel = No
 			embed.add_field(name=f"Edited by {ban.edited_by}", value=ban.edited.strftime('%m/%d/%Y'), inline=False)
 		if proof_count > 0 :
 			embed.add_field(name="Evidence attached",
-			                value=f"{proof_count} piece{'s' if proof_count > 1 else ''} of evidence attached",
+			                value=f"{proof_count} piece{'s' if proof_count > 1 else ''} of evidence attached"
+			                      f"{f', {unreviewed} waiting for approval' if unreviewed else ''}",
 			                inline=False)
 
 		banreports.show_in_review(embed, wait_id)

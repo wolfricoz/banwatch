@@ -63,7 +63,8 @@ for you.
 **What is evidence and how do I add it?**
 Serious ban reasons can be backed by evidence (text or attachments). Add it with
 `/evidence add`, view it with `/evidence get`, and manage it with
-`/evidence manage`. BanWatch staff may request evidence for serious allegations
+`/evidence manage`. BanWatch staff check new evidence before other servers can see
+it. Staff may also request evidence for serious allegations
 to keep the network accurate.
 
 **What does "evidence reviewed" mean on a ban?**

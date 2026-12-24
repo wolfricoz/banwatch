@@ -25,7 +25,7 @@ We expect:
 ![staff_approval.png](images/staff_approval.png)
 
 As you can see there are four buttons, each button has its own unique function which affects how bans are stored and/or broadcasted. By pressing one of the buttons you disable the rest.
-* Approve with Proof (Verify): By verifying a ban, you confirm that the evidence supports the reason as written. Servers see it as "evidence reviewed by Banwatch staff". It does not mean Banwatch endorses the ban or has established what happened; the ban remains the reporting server's decision.
+* Approve with Proof (Verify): This needs at least one piece of evidence that staff have approved (see **Reviewing evidence** below). By verifying a ban, you confirm that the evidence supports the reason as written. Servers see it as "evidence reviewed by Banwatch staff". It does not mean Banwatch endorses the ban or has established what happened; the ban remains the reporting server's decision.
 * Approve without proof: This is for bans which do not need proof, but are accidentally flagged by the filter.
 * Inform Server: This hides the ban, withdraws any copies other servers have, and asks the server that made the ban for evidence with the message you pick. When the server adds evidence, the ban comes back to this queue.
 * Hide Ban: If no proof is provided or the proof is insufficient, we will hide the ban; this means the ban wont be broadcasted and can not be viewed by regular users.
@@ -60,12 +60,40 @@ mean is explained in [Bans](bans.md#ban-statuses). Only approved and verified ba
 * **Inform Server** makes it *awaiting evidence*, or keeps it *disputed* if the banned user reported it.
 * *Disputed* only comes from a report and can't be chosen by hand. It ends when you approve or hide the ban, when the server
   hides it, or when the user is unbanned.
-* On the website, a disputed or lifted ban can't be changed: decide on disputed bans in Discord, so the report is closed and
-  the reporter gets the outcome.
+* On the website, decide on a disputed ban in the **Review Queue** once its server has added evidence: that closes the report
+  and tells the reporter the outcome, like the buttons in Discord. The status list on the Bans page can't change a disputed or
+  lifted ban.
 
 Banwatch records every change of status: the old and new status, when, who made it (your name and user ID) and where. The
 record never contains the ban reason or the text of a report. It is deleted together with the ban, and it is part of the data a
 banned user can request (names of staff and moderators are redacted there).
+
+## Reviewing evidence
+
+Every new piece of evidence is posted in the review channel and waits for your decision. Until then only the server that
+made the ban and Banwatch staff see it.
+* **Public**: every server that can see the ban sees it. It is also posted in the ban's thread. Check first that other
+  people are blurred out and no private details are visible.
+* **Confidential**: only the server that made the ban and Banwatch staff see it. Use this for evidence that supports the
+  ban but shows too much to share.
+* **Hidden**: only Banwatch staff see it, also not the server that made the ban.
+* **Delete**: removes the evidence and Banwatch's copies of it.
+
+Public, confidential and hidden all count as approved evidence, so choose **Delete** for evidence that does not support
+the ban. You can change the status later with `/evidence manage` or on the website.
+
+**Removal requests:** when the server asks for its evidence to be removed, other servers stop seeing it at once and you get
+a post to decide on. Delete it, or give it a status again to keep it.
+
+**On the website:** the admin panel has a **Review Queue** with the evidence that waits for a decision and the bans that wait
+for approval, with the same choices as in Discord. When a colleague was faster, you get a message instead of overwriting
+their decision.
+
+You see all evidence in the support server and in the bot's DMs only. In any other server you see what its moderators see,
+because the evidence is posted in the channel where you ask for it.
+
+Evidence from before this review existed is public. If you delete it, its files stay in the evidence channel; the post in the
+review channel tells you to delete them by hand.
 
 ## Handling reports
 
@@ -118,7 +146,7 @@ This information may not be shared outside of BanWatch's staff channels and shou
 ### `/staff banverification ban_id:(ban id) status:(true/false) provide_proof:(true/false)`
 With this command you can toggle a commands verification status, is a ban verified but it shouldn't be? then you run this command with the ban id, status on false and provide proof also on false.
 
-When you run it with provide_proof on true, you will be prompted to provide proof. After proof has been provided it will set the ban to verified. All verified bans should have a minimum of one evidence. This only works on a shared ban: approve a hidden, pending or disputed ban first.
+When you run it with provide_proof on true, you will be prompted to provide proof. The proof then waits for approval like any other evidence. A ban can only be verified once it has approved evidence: approve the proof first, then run the command again. This only works on a shared ban: approve a hidden, pending or disputed ban first.
 
 ### `/staff reports`
 Lists the open reports: first the ones that need staff, then the ones that wait for the server. Only you see the list.
