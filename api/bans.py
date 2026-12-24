@@ -43,7 +43,8 @@ async def bans_count(user_id: int, request: Request) :
 	if not await Auth(request).verify() :
 		# the error is usually raised in the verify function, but this is just a final catch.
 		raise HTTPException(status_code=403)
-	if user_id is None or 16 < len(str(user_id)) < 19:
+	# Discord IDs are 17 to 20 digits (a snowflake is a 64-bit number); anything else can't be a user.
+	if user_id <= 0 or not 17 <= len(str(user_id)) <= 20 :
 		raise HTTPException(404)
 	ban_count = BanTransactions().count_all_user(user_id)
 	return {"bans" : ban_count}
