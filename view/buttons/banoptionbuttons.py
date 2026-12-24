@@ -21,6 +21,7 @@ from data.variables.messages import evidence_message_template
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans import ban_status
 from view.base.secureview import SecureView
 from view.buttons.banapproval import BanApproval
 from view.multiselect.selectreason import SelectReason
@@ -180,7 +181,9 @@ class BanOptionButtons(SecureView) :
 		# check is ban has to be hidden
 
 		if hidden :
-			queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, hidden=True, status="Hidden button"), priority=2)
+			queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, status=ban_status.HIDDEN,
+			                           check_result="Hidden button", reason_code=ban_status.HIDDEN_BY_SERVER,
+			                           approved_by=BanTransactions.approver(interaction.user)), priority=2)
 			await send_response(interaction, f"Ban for {user.mention} has been successfully hidden.", ephemeral=True)
 			await self.delete_message(interaction.message)
 			return
@@ -200,7 +203,9 @@ class BanOptionButtons(SecureView) :
 
 		if checkListCheckType and checkListCheckType.lower() == "hide":
 			await self.sendDeniedEmbed(interaction, ban, checkListResult)
-			queue().add(Bans().add_ban(user.id, guild.id, (ban.reason or "") + " (HIDDEN DUE TO BLOCKLIST)", staff_member.name, approved=False, hidden=True, status="Hidden by automod"), priority=2)
+			queue().add(Bans().add_ban(user.id, guild.id, (ban.reason or "") + " (HIDDEN DUE TO BLOCKLIST)", staff_member.name,
+			                           status=ban_status.HIDDEN, check_result="Hidden by automod",
+			                           reason_code=ban_status.HIDDEN_BY_RULE), priority=2)
 			return
 
 
@@ -211,7 +216,7 @@ class BanOptionButtons(SecureView) :
 		if checkListCheckType in (BanCheckerStatus.REVIEW, BanCheckerStatus.SHORT) :
 
 			channel = interaction.client.get_channel(int(os.getenv("BANS")))
-			queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, approved=False, status=checkListResult), priority=2)
+			queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, check_result=checkListResult), priority=2)
 			if evidence :
 				queue().add(self.provide_proof(interaction, evidence), priority=2)
 			queue().add(self.status(interaction.client, guild, user, "waiting_approval", ban.reason, word=checkListResult,
@@ -229,7 +234,7 @@ class BanOptionButtons(SecureView) :
 			return
 
 		# The origin server's moderator approves sharing their own ban; record who pressed the button.
-		queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, approved=True, status=checkListResult,
+		queue().add(Bans().add_ban(user.id, guild.id, ban.reason, staff_member.name, status=ban_status.APPROVED, check_result=checkListResult,
 		                           approved_by=BanTransactions.approver(interaction.user, via=f"share prompt in {guild.id}")),
 		            priority=2)
 

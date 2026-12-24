@@ -17,7 +17,7 @@ from view.buttons.recheckbuttons import RecheckActions
 
 
 def ban_row(ban_id, reason, guild="Guild", verified=False, edited_by=None, approved_by=None) :
-	row = MagicMock(ban_id=ban_id, gid=ban_id * 10, reason=reason, verified=verified, edited_by=edited_by,
+	row = MagicMock(ban_id=ban_id, gid=ban_id * 10, reason=reason, status="verified" if verified else "approved", edited_by=edited_by,
 	                approved_by=approved_by)
 	row.guild.name = guild
 	return row
@@ -307,8 +307,8 @@ class SelectAndHide(unittest.TestCase) :
 	def test_hide_writes_and_drops_from_cache(self) :
 		with patch("classes.ban.recheck.BanTransactions") as transactions :
 			transactions.return_value.hide_bulk.return_value = 3
-			self.assertEqual(recheck.hide(self.flagged), 3)
-		transactions.return_value.hide_bulk.assert_called_once_with([1, 2, 3])
+			self.assertEqual(recheck.hide(self.flagged, "mod (1)"), 3)
+		transactions.return_value.hide_bulk.assert_called_once_with([1, 2, 3], changed_by="mod (1)")
 		self.assertEqual(transactions.return_value.drop_from_cache.call_count, 3)
 
 

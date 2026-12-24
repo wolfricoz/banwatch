@@ -10,6 +10,7 @@ from discord_py_utilities.messages import send_message, send_response
 
 from classes.access import AccessControl
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans.ban_status import PENDING
 from view.buttons.lookup import LookUp
 
 
@@ -90,7 +91,7 @@ class MemberLookup(commands.GroupCog, name="user") :
 		# Handle lookup by ban ID
 		if ban_id :
 			ban = BanTransactions().get(int(ban_id), override=override)  # Fetch ban details by ID
-			if ban is not None and not override and not ban.approved and ban.gid != guild_id :
+			if ban is not None and not override and ban.status == PENDING and ban.gid != guild_id :
 				# A ban waiting for review (new, or sent back by new evidence) is not shared yet: like the lookup by
 				# user, only its own server sees it until staff approve it.
 				ban = None

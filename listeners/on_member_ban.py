@@ -14,6 +14,7 @@ from database.current import Servers
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.SuppressionTransactions import SuppressionTransactions
+from resources.bans import ban_status
 from view.buttons.baninform import BanInform
 from view.buttons.banoptionbuttons import BanOptionButtons
 
@@ -67,7 +68,8 @@ class BanEvents(commands.Cog) :
 		# in the staff queue and /staff approve_pending as soon as the server is made visible again.
 		if ServerTransactions().is_hidden(guild.id):
 			hide = await BanChecker.auto_hide_verdict(ban.reason, uid=user.id) is not None
-			await Bans().add_ban(user.id, guild.id, ban.reason, "Unknown", hidden=hide)
+			await Bans().add_ban(user.id, guild.id, ban.reason, "Unknown",
+			                     status=ban_status.HIDDEN if hide else ban_status.PENDING)
 			return
 
 		# Lightweight PRE-CHECK only: short_run() runs just the cheap, string-only auto-hide rules

@@ -12,6 +12,7 @@ from classes.queue import queue
 from database.current import Proof
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
+from resources.bans import ban_status
 from view.buttons.CleanupButtons import CleanupButtons
 
 
@@ -31,7 +32,7 @@ class EvidenceController() :
 		never filed under someone else."""
 		if not staff and ban.gid != guild_id :
 			return cls.NOT_ORIGIN
-		if ban.deleted_at is not None :
+		if ban.status == ban_status.LIFTED :
 			return cls.REMOVED
 		if ban.uid != user_id :
 			return cls.WRONG_USER
@@ -41,7 +42,7 @@ class EvidenceController() :
 	@staticmethod
 	def removed(interaction: discord.Interaction, ban) -> bool :
 		"""True (and tells the user) when the ban is soft-deleted: evidence must not send it back to review."""
-		if ban.deleted_at is None :
+		if ban.status != ban_status.LIFTED :
 			return False
 		logging.info(f"Evidence for removed ban {ban.ban_id} refused.")
 		queue().add(send_response(interaction, EvidenceController.REMOVED, ephemeral=True), priority=2)
@@ -84,29 +85,32 @@ class EvidenceController() :
 	# ============================================================
 	@staticmethod
 	async def _announce(interaction: discord.Interaction, ban, user: discord.User, result: Proof, attachments: list) -> None :
-		"""Shows stored evidence to staff. A shared ban gets it in its thread. A hidden or pending ban goes back to the
+		"""Shows stored evidence to staff. A shared ban gets it in its thread. Any other ban goes back to the
 		review queue (intended: new evidence on a hidden ban is how it gets reviewed again), together with any open
 		report about it; other servers don't see it until staff approve it again."""
 		queue().add(send_message(interaction.channel, f"Proof for {user.name}({user.id}) has been added to the evidence channel."), priority=2)
 		ban_id = ban.ban_id
-		if ban.approved is False or ban.hidden is True :
+		if ban.status not in ban_status.SHARED :
 			from view.buttons.banapproval import BanApproval
 			guild = interaction.client.get_guild(ban.gid)
 			channel = interaction.client.get_channel(int(os.getenv('BANS')))
 			user = await interaction.client.fetch_user(ban.uid)
 			embed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({getattr(guild, 'owner', None)})", description=f"{ban.reason}")
-			embed.add_field(name="status", value=f"Approved: {'yes' if ban.approved else 'no'}, hidden: {'yes' if ban.hidden else 'no'}, verified: {'yes' if ban.verified else 'no'}", inline=False)
+			embed.add_field(name="status", value=ban_status.LABELS[ban.status], inline=False)
 			embed.set_footer(text=f"Ban ID: {ban_id}")
 			# Pull any copies still in other servers' mod channels first: a pending ban is not shared, and once
 			# it is no longer hidden /staff pull_hidden_copies would not find them. Approval broadcasts it anew.
+			# A disputed ban stays disputed until staff decide; its report moves to "review" in show_in_review().
 			await Bans().revoke_bans(interaction.client, ban_id, None)
-			BanTransactions().update(ban_id, hidden=False, approved=False, verified=False)
+			if ban.status != ban_status.DISPUTED :
+				BanTransactions().set_status(ban_id, ban_status.PENDING, BanTransactions.approver(interaction.user),
+				                             ban_status.EVIDENCE_ADDED)
 			banreports.show_in_review(embed, ban_id)
 			view = BanApproval(interaction.client, ban_id)
 			queue().add(staffcopies.send_tracked(ban_id, send_message(channel,
 			                         f"Ban ID {ban_id} has been updated with new evidence:\n"
 			                         f"{result.proof}\n\n"
-			                         f"{'-# This ban has been returned to the queue for review.' if ban.hidden else ''}", files=attachments, embed=embed, view=view)))
+			                         f"{'-# This ban has been returned to the queue for review.' if ban.status != ban_status.PENDING else ''}", files=attachments, embed=embed, view=view)))
 			return
 		ban_entry, _ = await Bans().find_ban_record(interaction.client, ban_id)
 		if ban_entry is None :

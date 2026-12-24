@@ -37,7 +37,8 @@ class ApproveBan(unittest.IsolatedAsyncioTestCase) :
 		# mocked it would never be awaited, so swap it for a plain mock.
 		self.stack.enter_context(patch.object(Bans, "notify_origin_server", new=MagicMock()))
 
-		self.ban = MagicMock(ban_id=self.BAN_ID, gid=self.GUILD_ID, uid=self.USER_ID, reason="scammer")
+		self.ban = MagicMock(ban_id=self.BAN_ID, gid=self.GUILD_ID, uid=self.USER_ID, reason="scammer",
+		                     status="pending")
 		self.ban.guild.invite = "discord.gg/test"
 
 		self.guild = MagicMock(spec=discord.Guild)
@@ -56,7 +57,6 @@ class ApproveBan(unittest.IsolatedAsyncioTestCase) :
 
 	# ============================================================
 	async def test_a_reported_ban_is_left_to_an_individual_decision(self) :
-		self.ban.hidden = False
 		self.reports.get_unhandled.return_value = [MagicMock()]
 		self.assertFalse(await Bans().approve_ban(self.bot, self.ban))
 		self.check_guilds.assert_not_awaited()

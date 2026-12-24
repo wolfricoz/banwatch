@@ -7,9 +7,9 @@ Maximum lifetime, counted from created_at (when Banwatch first recorded the ban;
   verified                              5 years, renewable once by staff for 5 more (/staff renew_ban)
   everything else, pending included     3 years
 
-A ban hidden by an evidence request (classes/evidencerequest.py: after a report, or "Inform Server") counts its 90
-days from that request, so a ban recorded long ago is not due before the server can answer. It never lives longer than
-it would have if it had stayed shared.
+A ban hidden while its server is asked for evidence (awaiting_evidence, or disputed after a report) counts its 90 days
+from the moment it got that status, so a ban recorded long ago is not due before the server can answer. It never lives
+longer than it would have if it had stayed shared.
 
 Soft-deleted bans (the user was unbanned) are not handled here: modules.databasetasks purges them after 30 days.
 
@@ -39,6 +39,7 @@ from classes.configdata import ConfigData
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.SuppressionTransactions import SuppressionTransactions
 from resources.bans.BanCheckVariables import MINOR_SERIOUS
+from resources.bans.ban_status import CONCEALED, EVIDENCE_REQUESTED, VERIFIED
 
 HIDDEN_DAYS = 90
 VERIFIED_YEARS = 5
@@ -109,22 +110,24 @@ def _aware(moment: datetime) -> datetime :
 
 
 # ============================================================
-def expiry_of(row) -> Expiry :
-	"""When a ban row (see BanTransactions.get_retention_rows) reaches its maximum lifetime, and why."""
+def expiry_of(row, previous_status: str | None = None) -> Expiry :
+	"""When a ban row (see BanTransactions.get_retention_rows) reaches its maximum lifetime, and why.
+	previous_status: what the ban was before an evidence request, for a Bans object, which does not carry it."""
 	created = _aware(row.created_at)
-	if not row.hidden :
-		return _shared_expiry(row, created)
-	requested = getattr(row, "evidence_requested_at", None)
-	if requested is None :
-		expires = created + timedelta(days=HIDDEN_DAYS)
-	else :
+	if row.status not in CONCEALED :
+		return _shared_expiry(row, created, row.status)
+	expires = created + timedelta(days=HIDDEN_DAYS)
+	if row.status in EVIDENCE_REQUESTED and row.status_changed_at is not None :
+		if previous_status is None :
+			previous_status = getattr(row, "previous_status", None)
 		# Counted from the request, but never past the date the ban would have expired if it had stayed shared.
-		expires = min(_aware(requested) + timedelta(days=HIDDEN_DAYS), _shared_expiry(row, created).expires_at)
+		expires = min(_aware(row.status_changed_at) + timedelta(days=HIDDEN_DAYS),
+		              _shared_expiry(row, created, previous_status).expires_at)
 	return Expiry(row.ban_id, "hidden", f"{HIDDEN_DAYS} days", expires)
 
 
 # ============================================================
-def _shared_expiry(row, created: datetime) -> Expiry :
+def _shared_expiry(row, created: datetime, status: str | None) -> Expiry :
 	"""The expiry of a ban that is not hidden, by its type."""
 	minor_status = getattr(row, "minor_status", None)
 	if minor_status :
@@ -133,7 +136,7 @@ def _shared_expiry(row, created: datetime) -> Expiry :
 			total = MINOR_YEARS + MINOR_RENEWAL_YEARS
 			return Expiry(row.ban_id, f"{category} (renewed)", f"{total} years", _years(created, total))
 		return Expiry(row.ban_id, category, f"{MINOR_YEARS} years", _years(created, MINOR_YEARS))
-	if row.verified :
+	if status == VERIFIED :
 		if row.renewed_at is not None :
 			total = VERIFIED_YEARS + RENEWAL_YEARS
 			return Expiry(row.ban_id, "verified (renewed)", f"{total} years", _years(created, total))
@@ -159,7 +162,7 @@ def expiring_soon(rows, now: datetime | None = None, days: int = HEADS_UP_DAYS) 
 
 # ============================================================
 def _renewable(row) -> bool :
-	if row.hidden or row.renewed_at is not None or not row.verified :
+	if row.renewed_at is not None or row.status != VERIFIED :
 		return False
 	minor_status = getattr(row, "minor_status", None)
 	return minor_status is None or minor_status == MINOR_SERIOUS

@@ -7,7 +7,7 @@ from view.modals.inputmodal import send_modal
 
 # Every preset tells the server the same thing: the ban is hidden until evidence arrives. Submitting
 # evidence through the request (or /evidence add) puts the ban back in the review queue; a re-ban does
-# not, because the hidden flag survives a re-add.
+# not, because a concealed status survives a re-add.
 EVIDENCE_FOOTER = (" This ban will be hidden for the time being. Please submit evidence using the button below "
                    "or `/evidence add`, and the ban will be reviewed again.")
 

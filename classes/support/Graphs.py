@@ -20,6 +20,9 @@ DISCORD_COLORS = [
     '#F0B232',  # Yellow
     '#F23F43',  # Red
     '#949BA4',  # Gray
+    '#EB459E',  # Fuchsia
+    '#00A8FC',  # Light blue
+    '#E67E22',  # Orange
 ]
 
 def calculate_explode(values, wedge = 0.1):

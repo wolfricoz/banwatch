@@ -20,6 +20,7 @@ from classes.ban import import_dates, retention
 from database.current import Bans, create_bot_database, drop_bot_database
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans.ban_status import APPROVED
 from view.buttons.lookup import record_date
 
 GUILD = 395614061393477632
@@ -47,7 +48,7 @@ class Database(unittest.IsolatedAsyncioTestCase) :
 		ServerTransactions().add(GUILD, "owner", "server", 100, "invite")
 		bans = BanTransactions()
 		for uid in (1, 2, 3, 4, 5) :
-			bans.add(uid, GUILD, "Spammed invites", "staff", approved=True, approved_by="t")
+			bans.add(uid, GUILD, "Spammed invites", "staff", status=APPROVED, approved_by="t")
 		self.era_2025, self.era_2024, self.pre, self.other, self.plain = (uid + GUILD for uid in (1, 2, 3, 4, 5))
 		set_row(self.era_2025, message=1, created_at=datetime(2025, 7, 30, tzinfo=timezone.utc), date_override=LABEL)
 		set_row(self.era_2024, message=2, created_at=datetime(2024, 11, 2, tzinfo=timezone.utc), date_override=LABEL)

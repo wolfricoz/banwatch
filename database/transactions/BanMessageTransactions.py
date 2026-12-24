@@ -4,6 +4,7 @@ from sqlalchemy import Select, or_
 
 from database.current import BanMessages, Bans
 from database.transactions.DatabaseController import DatabaseTransactions
+from resources.bans.ban_status import CONCEALED
 
 
 class BanMessageTransactions(DatabaseTransactions):
@@ -53,7 +54,7 @@ class BanMessageTransactions(DatabaseTransactions):
             rows = session.execute(
                 Select(BanMessages.ban_id, BanMessages.server_id, BanMessages.message_id)
                 .join(Bans, Bans.ban_id == BanMessages.ban_id)
-                .where(Bans.hidden.is_(True))
+                .where(Bans.status.in_(CONCEALED))
                 .where(or_(Bans.message.is_(None), BanMessages.message_id != Bans.message))
                 .order_by(BanMessages.ban_id, BanMessages.id)
             ).all()

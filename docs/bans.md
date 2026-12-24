@@ -21,4 +21,20 @@ However now in version 3.0 when you do not add these, you will get an embed with
 Once you've made your choice, BanWatch will fetch the ban and add it to the database with the staff member who added the ban; if the staff member is a bot it will default to the server owner. After this is done BanWatch will check for sensitive words (this list will not be public as we wish to avoid people from trying to bypass them). 
 
 If a sensitive word is found then the ban must be approved by a BanWatch Staff member, this is to prevent harmful rumors to circulate without adequate proof. You may be requested to submit additional proof.
+
+## Ban statuses
+Every ban in Banwatch has one status. Your own server ban is not affected by it.
+
+| Status | What it means | Other servers see the ban |
+|---|---|---|
+| Pending | Waiting for Banwatch staff to review it. | No |
+| Awaiting evidence | Banwatch asked your server for evidence. The ban is hidden until you add it and staff approve it. | No |
+| Disputed | The banned user reported the ban with `/appeal report`. It is hidden while Banwatch checks it. | No |
+| Approved | Shared. Staff did not review evidence for it. | Yes |
+| Verified | Shared. Staff reviewed the evidence. | Yes |
+| Hidden | Kept private, by your server or by an automatic rule. | No |
+| Rejected | Staff reviewed the ban and decided not to share it. | No |
+| Lifted | The user was unbanned. The record is deleted after 30 days. | No |
+
+Banwatch keeps a history of these changes: the old and new status, when it changed, and who or what changed it. It is deleted together with the ban.
  

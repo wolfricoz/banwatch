@@ -56,12 +56,14 @@ An appeal goes to the server. If a ban is inaccurate, the banned user can also
 report it to the BanWatch staff with `/appeal report`. If the server accepts
 appeals, they have to appeal first.
 
-1. If the ban has no evidence and BanWatch staff never checked it, it is hidden
-   from other servers straight away, and the server that made it is asked for
-   evidence.
+1. If the ban has no evidence and BanWatch staff never checked it, it is marked
+   as **disputed** and hidden from other servers straight away. The server that
+   made it is told that the user disputes the ban, and is asked for evidence. It
+   doesn't get the text of the report.
 2. When the server adds evidence, BanWatch staff review it together with the
    report. They share the ban again or keep it hidden.
-3. Without evidence, the ban stays hidden.
+3. Without evidence, the ban stays disputed and hidden, and is removed from
+   BanWatch after 90 days at most.
 
 If staff already checked the ban, or there is evidence on record, the ban stays
 as it is until staff have read the report. Either way, the user gets the outcome

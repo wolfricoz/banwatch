@@ -23,6 +23,7 @@ from database.current import BanMessages, Proof
 from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanReportTransactions import BanReportTransactions
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans import ban_status
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.SuppressionTransactions import SuppressionTransactions
@@ -128,25 +129,27 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	async def check_guilds(self, interaction, bot, guild, user, banembed, wait_id, open_thread=False, verified=False,
-	                       silent=False, approved_by: str | None = None, notify_user: bool = False) :
+	                       silent=False, approved_by: str | None = None, notify_user: bool = False,
+	                       decided: bool = False) :
 		"""Broadcasts the ban and marks it approved. approved_by defaults to whoever pressed the button
 		behind `interaction`; callers without an interaction (staff buttons, bulk approval, the sweep) pass it.
 		The banned user gets the notice DM unless silent; notify_user sends it for a silent broadcast too
-		(the sweep sets it for recent bans, see SWEEP_NOTICE_DAYS)."""
+		(the sweep sets it for recent bans, see SWEEP_NOTICE_DAYS).
+		decided: a staff member decided on this ban in the review queue, which also ends a dispute."""
 		if approved_by is None and interaction is not None :
 			approved_by = BanTransactions.approver(interaction.user)
 		# approved_channel = bot.get_channel(bot.APPROVALCHANNEL)
-		# await Bans().change_ban_approval_status(wait_id, True, verified=verified)
 		# await self.send_to_ban_channel(approved_channel, banembed, guild, user, bot, wait_id)
 		# return
 
 		approved_channel = bot.get_channel(bot.APPROVALCHANNEL)
-		# A hidden ban is never shared, whoever approves it: staff may hide (and pull) a ban while its
-		# review message is still open, or after the sweep re-adds it as approved. The approval is
-		# still recorded below; only the copies to other servers' mod channels are skipped.
-		hidden = self.is_hidden(wait_id)
+		# A concealed ban is never shared, whoever approves it: staff may hide (and pull) a ban while its review message
+		# is still open, or after the sweep re-adds it as approved. It keeps its status. The one exception is the
+		# decision on a disputed ban.
+		status = self.status_of(wait_id)
+		hidden = status in ban_status.CONCEALED and not (decided and status == ban_status.DISPUTED)
 		if hidden :
-			logging.info(f"Ban {wait_id} is hidden: approval recorded, not shared with other servers.")
+			logging.info(f"Ban {wait_id} is {status}: not shared with other servers.")
 		count = 0
 		for guilds in ([] if hidden else bot.guilds) :
 			count += 1
@@ -159,7 +162,9 @@ class Bans(metaclass=Singleton) :
 				queue().add(self.inform_server(bot, guilds, banembed, wait_id, ), priority=0)
 			if user in guilds.members and not silent :
 				queue().add(self.inform_server(bot, guilds, banembed, wait_id), priority=0)
-		await Bans().change_ban_approval_status(wait_id, True, verified=verified, approved_by=approved_by)
+		if not hidden :
+			BanTransactions().set_status(wait_id, ban_status.VERIFIED if verified else ban_status.APPROVED, approved_by,
+			                             ban_status.DECIDED)
 		if interaction is not None :
 			try :
 				await interaction.message.delete()
@@ -214,9 +219,9 @@ class Bans(metaclass=Singleton) :
 		# pre-ban row ban_member writes store the raw reason, and the rules may have tightened since.
 		# A bulk approval matches on a word, so a cross-ban or low-value reason containing that word
 		# would otherwise be broadcast with the rest.
-		if ban.hidden is True :
-			# A hidden ban is not shared; approving it here would also tell the origin server it was broadcast.
-			logging.warning(f"Skipping approval of {ban.ban_id}: the ban is hidden.")
+		if ban.status != ban_status.PENDING :
+			# A concealed ban is not shared; approving it here would also tell the origin server it was broadcast.
+			logging.warning(f"Skipping approval of {ban.ban_id}: the ban is {ban.status}, not pending.")
 			return False
 		if BanReportTransactions().get_unhandled(ban.ban_id) :
 			# The banned user reported it: a staff member decides on the ban and the report together.
@@ -348,7 +353,7 @@ class Bans(metaclass=Singleton) :
 		return None, None
 
 	# ============================================================
-	async def revoke_bans(self, bot: commands.Bot, ban_id, reason, staff=False) -> int :
+	async def revoke_bans(self, bot: commands.Bot, ban_id, reason, staff=False, changed_by: str | None = None) -> int :
 		"""Pulls the copies of a ban delivered to other servers' mod channels; with staff=True it also
 		returns the ban to the review queue (see return_to_queue).
 
@@ -388,21 +393,22 @@ class Bans(metaclass=Singleton) :
 			# A staff revoke retracts the whole verdict, not just the broadcast, so the ban goes
 			# back to square one and in front of staff again. This sits OUTSIDE the message loop
 			# on purpose: it used to run per ban message, which meant a ban with no broadcast
-			# messages left - or one whose mod channels were all unreachable - kept its approved
-			# flag and never returned to the queue. The non-staff callers (unban, and the hide
-			# buttons, which have just set hidden=True) only want the messages pulled.
-			await self.return_to_queue(bot, int(ban_id))
+			# messages left - or one whose mod channels were all unreachable - kept its
+			# status and never returned to the queue. The non-staff callers (unban, and the hide
+			# buttons, which have just hidden the ban) only want the messages pulled.
+			await self.return_to_queue(bot, int(ban_id), changed_by)
 		return queued
 
 	# ============================================================
-	async def hide_and_revoke(self, bot: commands.Bot, ban_id: int, reason: str | None) -> int | None :
+	async def hide_and_revoke(self, bot: commands.Bot, ban_id: int, reason: str | None,
+	                          changed_by: str | None = None) -> int | None :
 		"""Hides a ban and pulls the copies already delivered to other servers, in that order, so the
-		ban is never visible or pending in between. Unlike a staff revoke it keeps approved and verified
-		and does not return the ban to the review queue.
+		ban is never visible or pending in between. Unlike a staff revoke it does
+		not return the ban to the review queue.
 
 		:return: the number of copies queued for deletion, or None when the ban does not exist.
 		"""
-		if not BanTransactions().update(ban_id, hidden=True) :
+		if not BanTransactions().set_status(ban_id, ban_status.HIDDEN, changed_by, ban_status.HIDDEN_BY_STAFF) :
 			return None
 		return await self.revoke_bans(bot, ban_id, reason)
 
@@ -419,23 +425,28 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	@staticmethod
-	def is_hidden(ban_id) -> bool :
-		"""True when the stored ban is hidden; a missing ban or an unreadable id counts as not hidden."""
+	def status_of(ban_id) -> str | None :
+		"""The stored ban's status, or None for a missing ban or an unreadable id."""
 		try :
 			ban = BanTransactions().get(int(ban_id), override=True)
 		except (TypeError, ValueError) :
-			return False
-		return ban is not None and ban.hidden is True
+			return None
+		return ban.status if ban is not None else None
 
 	# ============================================================
-	async def return_to_queue(self, bot: commands.Bot, ban_id: int) -> bool :
-		"""Resets a ban to pending - approved, verified and hidden all false - and re-posts it to
-		the staff review queue.
+	@classmethod
+	def is_hidden(cls, ban_id) -> bool :
+		"""True when the stored ban is kept from other servers by its status; a missing ban counts as not hidden."""
+		return cls.status_of(ban_id) in ban_status.CONCEALED
+
+	# ============================================================
+	async def return_to_queue(self, bot: commands.Bot, ban_id: int, changed_by: str | None = None) -> bool :
+		"""Resets a ban to pending and re-posts it to the staff review queue.
 
 		:return: True if the ban was reset and queued for review.
 		"""
 		from classes.tasks import queue_ban_for_review
-		ban = BanTransactions().update(ban_id, approved=False, verified=False, hidden=False)
+		ban = BanTransactions().set_status(ban_id, ban_status.PENDING, changed_by, ban_status.REVOKED)
 		if not ban :
 			logging.warning(f"Cannot return ban {ban_id} to the review queue: ban not found.")
 			return False
@@ -608,25 +619,26 @@ class Bans(metaclass=Singleton) :
 			logging.error(f"Error creating invite for {guild.name}({guild.id}): {e}")
 
 	# ============================================================
-	async def add_ban(self, user_id, guild_id, reason, staff, hidden=False, approved=False, remove_deleted=True,
-	                  status="Not set", approved_by: str | None = None) :
-		"""Adds a ban to the database. approved_by: who approved it, when approved=True."""
+	async def add_ban(self, user_id, guild_id, reason, staff, status: str = ban_status.PENDING, remove_deleted=True,
+	                  check_result="Not set", approved_by: str | None = None, reason_code: str = ban_status.ADDED) :
+		"""Adds a ban to the database with a status (ban_status). A ban without a usable reason is always hidden.
+		approved_by: who approved it, or made this change. check_result: what the ban rules said, for the log."""
 		if reason is None or reason == "" or reason.lower() == "none" :
-			hidden = True
+			status = ban_status.HIDDEN
 			reason = "No reason given"
 		# A /copy_bans copy of a ban without a reason ("[Migrated from X]", or "[Migrated from X]None" before the
 		# fix) has no reason either. The prefix stays: it records where the copy came from.
 		from classes.ban.BanChecker import BanChecker
 		if BanChecker.migrated_source(reason)[0] and BanChecker.original_reason(reason).strip().lower() in ("", "none") :
-			hidden = True
+			status = ban_status.HIDDEN
 
 		if reason.lower().startswith('[hidden]') :
-			hidden = True
+			status = ban_status.HIDDEN
 			reason = reason[8 :]
 		# No reason in the log line (DPIA 5.8).
-		logging.info(f"Adding ban for {user_id} in {guild_id}, approved: {approved} (status: {status})")
-		return BanTransactions().add(user_id, guild_id, reason, staff, hidden=hidden, approved=approved,
-		                             remove_deleted=remove_deleted, approved_by=approved_by)
+		logging.info(f"Adding ban for {user_id} in {guild_id}, status: {status} (check: {check_result})")
+		return BanTransactions().add(user_id, guild_id, reason, staff, status=status,
+		                             remove_deleted=remove_deleted, approved_by=approved_by, reason_code=reason_code)
 
 	# ============================================================
 	async def delete_ban(self, user_id, guild_id, permanent=False) :
@@ -634,16 +646,7 @@ class Bans(metaclass=Singleton) :
 
 		if permanent :
 			BanTransactions().delete_permanent(user_id + guild_id, reason="delete_ban(permanent=True)")
-		BanTransactions().delete_soft(user_id + guild_id)
-
-	# ============================================================
-	async def change_ban_approval_status(self, ban_id: int, status: bool, verified=False, hidden=None,
-	                                     approved_by: str | None = None) :
-		"""Approving or verifying a ban must never touch its visibility: hidden defaults to None so
-		update() leaves the flag alone. It used to default to False, which meant every approval and
-		every verification silently un-hid a ban staff had hidden. Pass hidden explicitly to change it.
-		approved_by is recorded when this moves the ban out of the review queue."""
-		BanTransactions().update(ban_id, approved=status, verified=verified, hidden=hidden, approved_by=approved_by)
+		BanTransactions().delete_soft(user_id + guild_id, changed_by="system: unbanned on Discord")
 
 	# ============================================================
 	async def get_user_bans(self, user_id) :

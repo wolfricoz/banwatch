@@ -2,7 +2,7 @@
 
 Revoking is two separate jobs sharing one entry point: pulling the broadcast messages (every
 caller wants this) and retracting the verdict (only a staff revoke wants it). The verdict reset
-must clear approved, verified AND hidden and put the ban back in front of staff, exactly once,
+must reset the ban to pending and put the ban back in front of staff, exactly once,
 even when there are no broadcast messages left to pull - and it must NOT fire for the hide
 buttons and the unban listener, which call in with staff=False right after hiding a ban.
 """
@@ -42,7 +42,7 @@ class RevokeBans(unittest.IsolatedAsyncioTestCase) :
 			patch("classes.tasks.queue_ban_for_review", new=AsyncMock(return_value=True)))
 
 		self.ConfigData.return_value.get_channel = AsyncMock(return_value=MagicMock())
-		self.BanTransactions.return_value.update.return_value = MagicMock(ban_id=self.BAN_ID)
+		self.BanTransactions.return_value.set_status.return_value = MagicMock(ban_id=self.BAN_ID)
 		self.bot = MagicMock()
 
 	# ============================================================
@@ -52,8 +52,8 @@ class RevokeBans(unittest.IsolatedAsyncioTestCase) :
 
 	# ============================================================
 	def assert_reset_to_pending(self) :
-		self.BanTransactions.return_value.update.assert_called_once_with(
-			self.BAN_ID, approved=False, verified=False, hidden=False)
+		self.BanTransactions.return_value.set_status.assert_called_once_with(
+			self.BAN_ID, "pending", None, "revoked")
 		self.queue_for_review.assert_awaited_once()
 
 	# ============================================================
@@ -85,17 +85,17 @@ class RevokeBans(unittest.IsolatedAsyncioTestCase) :
 
 	# ============================================================
 	async def test_non_staff_revoke_leaves_the_ban_alone(self) :
-		# The hide buttons revoke the broadcast right after setting hidden=True; resetting the
-		# flags here would immediately un-hide the ban they just hid.
+		# The hide buttons revoke the broadcast right after hiding the ban; resetting the
+		# status here would immediately un-hide the ban they just hid.
 		self.set_ban_messages(1)
 		await Bans().revoke_bans(self.bot, self.BAN_ID, "reason")
-		self.BanTransactions.return_value.update.assert_not_called()
+		self.BanTransactions.return_value.set_status.assert_not_called()
 		self.queue_for_review.assert_not_awaited()
 
 	# ============================================================
 	async def test_missing_ban_is_not_queued_for_review(self) :
 		self.set_ban_messages(1)
-		self.BanTransactions.return_value.update.return_value = False
+		self.BanTransactions.return_value.set_status.return_value = False
 		self.assertFalse(await Bans().return_to_queue(self.bot, self.BAN_ID))
 		self.queue_for_review.assert_not_awaited()
 

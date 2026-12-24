@@ -35,7 +35,7 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 		self.warn_missing_ban_channel = q("classes.evidencerequest.warn_missing_ban_channel", new=AsyncMock())
 		self.EvidenceUI.return_value.send_embed = AsyncMock()
 
-		self.ban_entry = MagicMock(approved=False, ban_id=1234, reason="raiding")
+		self.ban_entry = MagicMock(status="pending", ban_id=1234, reason="raiding")
 		self.BanTransactions.return_value.get.return_value = self.ban_entry
 
 		self.select = self.SelectInform.return_value
@@ -67,9 +67,8 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 	def _assert_hidden_with_approver(self) :
 		"""Informing takes the ban out of the queue as hidden, recording the staff member who pressed it."""
 		self.BanTransactions.approver.assert_called_once_with(self.interaction.user)
-		self.BanTransactions.return_value.update.assert_called_once_with(
-			1234, approved=True, hidden=True, approved_by=self.BanTransactions.approver.return_value,
-			evidence_requested_at=ANY)
+		self.BanTransactions.return_value.set_status.assert_called_once_with(
+			1234, "awaiting_evidence", self.BanTransactions.approver.return_value, "evidence_requested")
 
 	# ============================================================
 	async def test_preset_hides_ban_and_sends_review_request(self) :
@@ -90,29 +89,30 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 		await self._press()
 		self.assertIs(self.send_modal.call_args.args[0], self.select.interaction)
 		self.assertEqual(self.EvidenceUI.call_args.kwargs["staff_reason"], "custom message")
-		self.BanTransactions.return_value.update.assert_called_once()
+		self.BanTransactions.return_value.set_status.assert_called_once()
 
 	# ============================================================
 	async def test_empty_custom_message_changes_nothing(self) :
 		self.select.get_message.return_value = "custom"
 		self.send_modal.return_value = ""
 		await self._press()
-		self.BanTransactions.return_value.update.assert_not_called()
+		self.BanTransactions.return_value.set_status.assert_not_called()
 		self.EvidenceUI.assert_not_called()
 
 	# ============================================================
 	async def test_timeout_changes_nothing(self) :
 		self.select.wait.return_value = True
 		await self._press()
-		self.BanTransactions.return_value.update.assert_not_called()
+		self.BanTransactions.return_value.set_status.assert_not_called()
 		self.view.update_embed.assert_not_called()
 
 	# ============================================================
 	async def test_already_handled_ban_is_refused(self) :
-		self.ban_entry.approved = True
+		self.ban_entry.status = "approved"
+		self.BanTransactions.return_value.in_review.return_value = False
 		await self._press()
 		self.SelectInform.assert_not_called()
-		self.BanTransactions.return_value.update.assert_not_called()
+		self.BanTransactions.return_value.set_status.assert_not_called()
 
 	# ============================================================
 	async def test_missing_mod_channel_still_hides_and_warns(self) :

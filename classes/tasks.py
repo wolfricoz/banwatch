@@ -95,8 +95,6 @@ async def pending_bans(bot, revoked=False, limit = None) :
 			break
 		if count % 10 == 0:
 			await asyncio.sleep(0)
-		if ban.approved is True or ban.hidden is True :
-			continue
 		count += 1
 		if not await queue_ban_for_review(bot, ban, channel=channel) :
 			continue

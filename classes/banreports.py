@@ -4,7 +4,7 @@ The states of a report, and who has to act:
 
   open       staff: nothing was requested, a staff member reads it (view/buttons/reportbuttons.py);
   waiting    the server: the ban is hidden until it adds evidence (classes/evidencerequest.py). Nothing for staff to do;
-  review     staff: the ban is back in the review queue, with the report shown next to it;
+  review     staff: the ban is in the review queue, with the report shown next to it;
   handled    nobody: closed with an outcome, and the reporter was told.
 
 A report in "review" is closed by the decision on the ban itself, and one in "waiting" when the server hides its ban
@@ -12,7 +12,7 @@ instead of adding evidence, so staff only use "Close report" for reports that ne
 evidence the ban stays hidden and the report stays "waiting" until both expire together.
 
 The reporter gets the outcome in a DM. It never names a staff member and never describes the evidence. The server is
-never told that there is a report.
+told that the user disputes the ban when it is asked for evidence, never what the report says.
 """
 import logging
 import os
@@ -24,6 +24,7 @@ from classes import staffcopies
 from data.variables.messages import rights_notice
 from database.transactions.BanReportTransactions import (BanReportTransactions, HANDLED, OPEN, REVIEW, WAITING)
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans.ban_status import HIDDEN, REJECTED, SHARED
 
 SERVER_BAN_STANDS = "This is about BanWatch only: your ban in the server itself still stands."
 
@@ -69,9 +70,10 @@ async def tell_outcome(bot, report) -> bool :
 
 
 # ============================================================
-async def close_all(bot, reports, outcome: str, handled_by: int | None) -> int :
-	"""Closes `reports` (all about one ban) with one outcome and tells each reporter once. Returns how many closed."""
-	told, closed = set(), 0
+async def close_all(bot, reports, outcome: str, handled_by: int | None, told: tuple = ()) -> int :
+	"""Closes `reports` (all about one ban) with one outcome and tells each reporter once. told: the user ids that
+	already heard this outcome. Returns how many closed."""
+	told, closed = set(told), 0
 	for report in reports :
 		report = BanReportTransactions().close(report.id, outcome, handled_by)
 		if report is None :
@@ -87,7 +89,7 @@ async def close_all(bot, reports, outcome: str, handled_by: int | None) -> int :
 # ============================================================
 def show_in_review(embed: discord.Embed, ban_id: int) -> None :
 	"""Adds the ban's unhandled reports to its review-queue embed and moves them to "review", so the decision on the
-	ban closes them (decided()). Staff channel only: the text is never shown to the server."""
+	ban closes them (decided()). Staff channel only: the report text is never shown to the server."""
 	reports = BanReportTransactions().get_unhandled(ban_id)
 	if not reports :
 		return
@@ -103,20 +105,19 @@ def show_in_review(embed: discord.Embed, ban_id: int) -> None :
 
 
 # ============================================================
-async def decided(bot, ban_id: int, staff_id: int) -> int :
-	"""Staff decided on a ban in the review queue, or made it visible again themselves: closes the reports it was
-	checked for, with what the ban now is. A report nobody read yet ("open") stays open. Returns how many reports were closed. Never raises: the decision itself must stand."""
+async def decided(bot, ban_id: int, staff_id: int, told: tuple = ()) -> int :
+	"""Staff decided on a ban, in the review queue or with /staff banvisibility: closes the reports it was checked for,
+	with what the ban now is. A report nobody read yet ("open") stays open. told: see close_all(). Returns how many
+	reports were closed. Never raises: the decision itself must stand."""
 	try :
 		reports = [r for r in BanReportTransactions().get_unhandled(ban_id) if r.status != OPEN]
 		if not reports :
 			return 0
 		ban = BanTransactions().get(ban_id, override=True)
-		if ban is None or not ban.approved :
+		if ban is None or ban.status not in (*SHARED, HIDDEN, REJECTED) :
+			# Pending, or the question to the server is still open: nothing was decided yet.
 			return 0
-		if ban.hidden :
-			# Still hidden with a request open: that report keeps waiting for the server.
-			reports = [r for r in reports if r.status == REVIEW]
-		return await close_all(bot, reports, "ban_hidden" if ban.hidden else "ban_shared", staff_id)
+		return await close_all(bot, reports, "ban_shared" if ban.status in SHARED else "ban_hidden", staff_id, told)
 	except Exception as e :
 		logging.error(f"Could not close the reports of ban {ban_id} after the decision: {e}", exc_info=True)
 		return 0

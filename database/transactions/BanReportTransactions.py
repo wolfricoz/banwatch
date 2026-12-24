@@ -11,6 +11,7 @@ from sqlalchemy import Select, update
 
 from database.current import BanReports, Bans
 from database.transactions.DatabaseController import DatabaseTransactions
+from resources.bans.ban_status import LIFTED
 
 # At most 16 characters (BanReports.status).
 OPEN = "open"
@@ -72,7 +73,7 @@ class BanReportTransactions(DatabaseTransactions) :
 		"""Every report that is not closed yet, oldest first, leaving out bans the server has lifted."""
 		with self.createsession() as session :
 			return list(session.scalars(Select(BanReports).join(Bans, Bans.ban_id == BanReports.ban_id)
-			                            .where(BanReports.status != HANDLED, Bans.deleted_at.is_(None))
+			                            .where(BanReports.status != HANDLED, Bans.status != LIFTED)
 			                            .order_by(BanReports.created_at, BanReports.id)).all())
 
 	# ============================================================

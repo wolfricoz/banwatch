@@ -45,11 +45,27 @@ reason are marked as age bans automatically. A record that should not be kept at
 with `/dev erase_ban` (reason "The user is under 18"); the origin server is then told it was removed, without a reason.
 
 **Retention:** a ban record is kept for at most 3 years after Banwatch recorded it, a verified ban for 5 years, a record
-about a minor for 2 years, and a hidden one for 90 days (when an evidence request
-hid the ban, 90 days from that request, but never longer than if it had stayed shared); then it is removed automatically and the origin server is told. A
+about a minor for 2 years, and a hidden or rejected one for 90 days (for a ban that
+is awaiting evidence or disputed: 90 days from the request or the dispute, but never longer than if it had stayed shared); then it is removed automatically and the origin server is told. A
 verified ban about harm to people can be renewed once with `/staff renew_ban` and a reason: by 5 years, or by 2 for a
 minor's serious-harm record. Age bans cannot be renewed. The weekly stats report lists the renewable bans that expire
 within 30 days.
+
+## Ban statuses
+
+Every ban has one status: pending, awaiting evidence, disputed, approved, verified, hidden, rejected or lifted. What they
+mean is explained in [Bans](bans.md#ban-statuses). Only approved and verified bans are shared. For staff:
+* **Hide Ban** in the review queue makes a ban *rejected*. *Hidden* is for bans that the server or an automatic rule keeps
+  private, and for `/staff banvisibility`.
+* **Inform Server** makes it *awaiting evidence*, or keeps it *disputed* if the banned user reported it.
+* *Disputed* only comes from a report and can't be chosen by hand. It ends when you approve or hide the ban, when the server
+  hides it, or when the user is unbanned.
+* On the website, a disputed or lifted ban can't be changed: decide on disputed bans in Discord, so the report is closed and
+  the reporter gets the outcome.
+
+Banwatch records every change of status: the old and new status, when, who made it (your name and user ID) and where. The
+record never contains the ban reason or the text of a report. It is deleted together with the ban, and it is part of the data a
+banned user can request (names of staff and moderators are redacted there).
 
 ## Handling reports
 
@@ -57,24 +73,25 @@ A user's `/appeal report` is posted in the staff channel, and it is also stored 
 what they wrote, and when. The **Evidence request** field on the post says whether you need to do anything.
 
 **The server was asked (most reports).** When the ban has no evidence, is not verified and was not checked after an
-earlier report, Banwatch hides it, withdraws the copies in other servers and asks the server for evidence. You don't have
-to contact the server.
-* The server adds evidence: the ban comes back to the review queue with the report shown on it. Approve it to share the
+earlier report, Banwatch marks it as **disputed**, withdraws the copies in other servers and asks the server for evidence.
+The server is told that the banned user disputes the ban, but not what the user wrote. You don't have to contact the server.
+* The server adds evidence: the ban comes back to the review queue with the report shown on it, and stays disputed. Approve it to share the
   ban again, or hide it. Your decision closes the report and tells the reporter the outcome.
 * The server hides the ban itself: the report is closed automatically and you get a note.
-* The server doesn't answer, or deletes the request: the ban stays hidden until it expires. The server can still use
+* The server doesn't answer, or deletes the request: the ban stays disputed until it expires. The server can still use
   `/evidence add`. If you make the ban visible yourself with `/staff banvisibility`, that closes the report too.
 * The request could not be delivered (no usable mod channel, or Banwatch left the server): the ban is hidden all the
   same. Press **Request evidence** to try again once the server can be reached.
 
 **Nothing was started.** The ban was verified, has evidence, was checked before, or is already hidden. This keeps people
 from hiding any ban by reporting it. Read the report, then:
-* **Request evidence** hides the ban and asks the server, with a message you pick. Don't mention the report or quote it.
-  The reporter is told that the ban is hidden.
+* **Request evidence** marks the ban as disputed, hides it and asks the server, with a message you pick. The server is told
+  that the user disputes the ban; never quote or describe what the user wrote. The reporter is told that the ban is hidden.
 * **Respond** talks with the reporter in their DMs; you stay anonymous to them.
 * **Close report** when you are done, and pick what came of it. Banwatch records the outcome, your user ID and the time,
   and tells the reporter the outcome (not your name). Close it again to correct the outcome. Make the change itself (edit,
-  hide, revoke) with the usual commands first: closing a report changes nothing about the ban.
+  hide, revoke) with the usual commands first: closing a report changes nothing about the ban. The exception is a disputed
+  ban: decide on the ban itself, or close the report as "Ban hidden", which rejects the ban.
 
 `/staff reports` lists every open report, the ones that need you first. `/staff approve_pending` leaves reported bans out;
 decide on those one by one.
@@ -101,7 +118,7 @@ This information may not be shared outside of BanWatch's staff channels and shou
 ### `/staff banverification ban_id:(ban id) status:(true/false) provide_proof:(true/false)`
 With this command you can toggle a commands verification status, is a ban verified but it shouldn't be? then you run this command with the ban id, status on false and provide proof also on false.
 
-When you run it with provide_proof on true, you will be prompted to provide proof. After proof has been provided it will set the ban to verified. All verified bans should have a minimum of one evidence.
+When you run it with provide_proof on true, you will be prompted to provide proof. After proof has been provided it will set the ban to verified. All verified bans should have a minimum of one evidence. This only works on a shared ban: approve a hidden, pending or disputed ban first.
 
 ### `/staff reports`
 Lists the open reports: first the ones that need staff, then the ones that wait for the server. Only you see the list.
@@ -110,4 +127,4 @@ Lists the open reports: first the ones that need staff, then the ones that wait 
 Applies the minors policy (see **Minors** above) to a ban whose user is credibly under 18. Serious harm requires a verified ban. The reply tells you when the record now expires.
 
 ### `/staff banvisibility ban_id:(ban_id) status:(True/False)`
-With this command you can toggle the visibility of a ban; meaning if it is hidden or not. We can hide bans that are false and/or irrelevant to regular users. This may be done upon request of the server or upon request of the user (if there is enough evidence that the ban is false).
+With this command you can toggle the visibility of a ban; meaning if it is hidden or not. Making a ban visible gives it back the status it had before it was hidden; a ban that was never approved goes back to pending. We can hide bans that are false and/or irrelevant to regular users. This may be done upon request of the server or upon request of the user (if there is enough evidence that the ban is false).

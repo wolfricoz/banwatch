@@ -16,6 +16,7 @@ from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans.ban_status import HIDDEN, PENDING
 
 # modules.Staff reads int(GUILD) at import, and the test env leaves GUILD empty.
 with patch.dict(os.environ, {"GUILD" : os.getenv("GUILD") or "0"}) :
@@ -36,15 +37,15 @@ class HiddenBanCopiesQuery(unittest.TestCase) :
 		self.bans = BanTransactions()
 		self.messages = BanMessageTransactions()
 
-	def _ban(self, uid, hidden, staff_copy=None) :
-		ban = self.bans.add(uid, ORIGIN, "reason", "staff", hidden=hidden)
+	def _ban(self, uid, status, staff_copy=None) :
+		ban = self.bans.add(uid, ORIGIN, "reason", "staff", status=status)
 		if staff_copy :
 			self.bans.update(ban.ban_id, message=staff_copy)
 		return ban.ban_id
 
 	def test_only_hidden_bans_and_not_the_staff_copy(self) :
-		hidden = self._ban(1, hidden=True, staff_copy=500)
-		visible = self._ban(2, hidden=False)
+		hidden = self._ban(1, staff_copy=500, status=HIDDEN)
+		visible = self._ban(2, status=PENDING)
 		self.messages.add_ban_message(hidden, RECIPIENT, 501)
 		self.messages.add_ban_message(hidden, OTHER, 502)
 		# BanWatch's own approved-channel copy, recorded under the origin server's id.
@@ -53,7 +54,7 @@ class HiddenBanCopiesQuery(unittest.TestCase) :
 		self.assertEqual(self.messages.hidden_ban_copies(), {hidden : [(RECIPIENT, 501), (OTHER, 502)]})
 
 	def test_a_hidden_ban_with_only_its_staff_copy_is_left_out(self) :
-		hidden = self._ban(1, hidden=True, staff_copy=500)
+		hidden = self._ban(1, staff_copy=500, status=HIDDEN)
 		self.messages.add_ban_message(hidden, ORIGIN, 500)
 		self.assertEqual(self.messages.hidden_ban_copies(), {})
 
