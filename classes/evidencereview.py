@@ -12,10 +12,10 @@ Only public evidence of a shared ban goes into the ban's thread in the approved 
 servers can read it there.
 """
 import logging
-import os
+import time
 
 import discord
-from discord_py_utilities.messages import send_message
+from discord_py_utilities.messages import MAX_LENGTH, send_message
 
 from classes import staffcopies
 from database.current import Proof
@@ -23,6 +23,11 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import (APPROVED, CONFIDENTIAL, HIDDEN, PENDING, PUBLIC, REMOVAL,
                                                      ProofTransactions)
 from resources.bans import ban_status
+
+# clear_unshared(): bans per run, and how long a ban that failed waits, so it can't keep others from their turn.
+CLEAR_PER_RUN = 20
+RETRY_SECONDS = 3600
+_retry_at: dict[int, float] = {}
 
 LABELS = {
 	PENDING      : "Waiting for approval",
@@ -115,19 +120,14 @@ async def after_delete(bot, evidence: Proof, staff: str) -> None :
 	"""Deletes the copies of deleted evidence: the ban's thread and the stored original with its files. The review post
 	is deleted too, since it shows the evidence itself."""
 	await remove_from_thread(bot, evidence, forget=False)
-	if evidence.stored_message_id :
-		channel = bot.get_channel(evidence_channel_id())
-		if channel is not None :
-			await staffcopies.delete_message(channel, evidence.stored_message_id)
-	else :
-		logging.info(f"Evidence {evidence.id} is from before its stored message was recorded; its files stay in the "
-		             f"evidence channel until removed by hand.")
+	original_gone = await staffcopies.delete_stored_evidence(bot, evidence)
 	channel = bot.get_channel(bot.BANCHANNEL)
 	if channel is None :
 		return
 	if evidence.review_message_id :
 		await staffcopies.delete_message(channel, evidence.review_message_id)
-	note = "" if evidence.stored_message_id else " Its files are still in the evidence channel: delete that post by hand."
+	note = "" if original_gone else (" The original could not be found or deleted: please check the evidence channel and "
+	                                 "delete it by hand.")
 	await staffcopies.track(evidence.ban_id, await send_message(
 		channel, f"Evidence `{evidence.id}` of ban `{evidence.ban_id}` was deleted by {staff}.{note}"))
 
@@ -236,16 +236,10 @@ async def send_copy(thread, evidence: Proof) -> list[list[int]] :
 async def remove_from_thread(bot, evidence: Proof, forget: bool = True) -> None :
 	"""Deletes the recorded copies in the ban's thread. Copies from before they were recorded can't be found, so staff
 	get a note when there may be one."""
-	failed = []
 	copies = evidence.get_thread_messages()
-	for thread_id, message_id in copies :
-		thread = await staffcopies.resolve_channel(bot, thread_id)
-		if thread is not None and not await staffcopies.delete_message(thread, message_id) :
-			failed.append([thread_id, message_id])
-	if forget :
-		ProofTransactions().set_messages(evidence.id, thread_messages=failed)
+	failed = await _delete_recorded(bot, evidence, forget) if copies else []
 	# submitted_by is recorded for all evidence since approval was introduced, and that is always tracked.
-	untracked = not copies and evidence.submitted_by is None and evidence.ban.message
+	untracked = evidence.thread_messages is None and evidence.submitted_by is None and evidence.ban.message
 	if not failed and not untracked :
 		return
 	channel = bot.get_channel(bot.BANCHANNEL)
@@ -253,6 +247,95 @@ async def remove_from_thread(bot, evidence: Proof, forget: bool = True) -> None 
 		await staffcopies.track(evidence.ban_id, await send_message(
 			channel, f"Evidence `{evidence.id}` of ban `{evidence.ban_id}` is no longer public, but a copy may still be in "
 			         f"the ban's thread: <#{evidence.ban.message}>. Please check it and delete the copy by hand."))
+
+
+# ============================================================
+async def _delete_recorded(bot, evidence: Proof, forget: bool = True) -> list[list[int]] :
+	"""Deletes the recorded thread copies and, with forget, their record. Returns the ones that are still there."""
+	copies = evidence.get_thread_messages()
+	failed = []
+	for thread_id, message_id in copies :
+		try :
+			thread = await _thread(bot, thread_id)
+		except discord.HTTPException as e :
+			logging.warning(f"Could not reach thread {thread_id} of evidence {evidence.id}: {e}")
+			failed.append([thread_id, message_id])
+			continue
+		if thread is not None and not await staffcopies.delete_message(thread, message_id) :
+			failed.append([thread_id, message_id])
+	if forget and (current := ProofTransactions().get_one(evidence.id)) :
+		# Read again: a new copy may have been recorded while these were deleted.
+		new = [copy for copy in current.get_thread_messages() if copy not in copies]
+		ProofTransactions().set_messages(evidence.id, thread_messages=failed + new)
+	return failed
+
+
+# ============================================================
+async def _thread(bot, thread_id: int) :
+	"""The thread, or None when it no longer exists. Raises when Discord can't say, so nothing is forgotten by mistake."""
+	try :
+		return bot.get_channel(int(thread_id)) or await bot.fetch_channel(int(thread_id))
+	except discord.NotFound :
+		return None
+
+
+# ============================================================
+async def clear_unshared(bot, limit: int = CLEAR_PER_RUN) -> int :
+	"""Takes evidence out of the threads of bans that other servers may no longer see: hidden, disputed, back in review,
+	lifted, or about a minor. A task runs this every minute (modules/tasks.py), so it also covers changes made in bulk or
+	on the website. The evidence itself stays. It does not return to the thread by itself when the ban is shared again:
+	marking it public again posts it. Returns how many bans were cleared."""
+	now = time.monotonic()
+	for ban_id in [ban_id for ban_id, retry_at in _retry_at.items() if retry_at <= now] :
+		del _retry_at[ban_id]
+	cleared = 0
+	for ban_id in ProofTransactions().get_bans_to_clear(limit, skip=list(_retry_at)) :
+		try :
+			done = await _clear_thread(bot, ban_id)
+		except discord.HTTPException as e :
+			logging.warning(f"Could not clear the evidence from the thread of ban {ban_id}: {e}")
+			done = False
+		if done :
+			cleared += 1
+		else :
+			_retry_at[ban_id] = now + RETRY_SECONDS
+	if cleared :
+		logging.info(f"Took the evidence of {cleared} bans that are no longer shared out of their threads.")
+	return cleared
+
+
+# ============================================================
+async def _clear_thread(bot, ban_id: int) -> bool :
+	"""clear_unshared() for one ban. False when something is left."""
+	done, unrecorded = True, []
+	for evidence in ProofTransactions().get_to_clear(ban_id) :
+		if evidence.get_thread_messages() :
+			done = not await _delete_recorded(bot, evidence) and done
+		else :
+			unrecorded.append(evidence)
+	if unrecorded :
+		thread = await _thread(bot, unrecorded[0].ban.message)
+		if isinstance(thread, discord.Thread) and not await _delete_unrecorded(bot, thread, ban_id) :
+			return False
+		for evidence in unrecorded :
+			ProofTransactions().set_messages(evidence.id, thread_messages=[])
+	return done
+
+
+# ============================================================
+async def _delete_unrecorded(bot, thread, ban_id: int) -> bool :
+	"""Deletes the evidence posts from before copies were recorded, by the way they start. Staff's own messages stay."""
+	starts = (f"**{ban_id}**:", f"## __Proof for {ban_id}__", f"Ban ID {ban_id} has been updated with new evidence")
+	done, continues = True, False
+	async for message in thread.history(limit=None, oldest_first=True) :
+		if message.author.id != bot.user.id :
+			continue
+		if not (message.content.startswith(starts) or continues) :
+			continue
+		# Long text went on in the next message, which has no recognisable start. Discord trims spaces, hence the margin.
+		continues = len(message.content) >= MAX_LENGTH - 20
+		done = await staffcopies.delete_message(thread, message.id) and done
+	return done
 
 
 # ============================================================
@@ -272,9 +355,3 @@ async def find_thread(bot, ban_id: int) :
 	except discord.HTTPException as e :
 		logging.warning(f"Could not open the thread of ban {ban_id}: {e}")
 		return None
-
-
-# ============================================================
-def evidence_channel_id() -> int :
-	"""The staff channel that stores the original evidence."""
-	return int(os.getenv("EVIDENCE"))

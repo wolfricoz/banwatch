@@ -14,7 +14,7 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import Select, and_, delete, func, or_, update
+from sqlalchemy import Select, and_, delete, func, not_, or_, update
 from sqlalchemy.orm import joinedload
 from sqlalchemy.util import to_list
 
@@ -84,14 +84,19 @@ class ProofTransactions(DatabaseTransactions) :
 
 	# ============================================================
 	@staticmethod
+	def _ban_shared() :
+		"""Bans that other servers may see at all, whatever the mark of their evidence."""
+		return and_(Bans.status.in_(SHARED),
+		            Servers.deleted_at.is_(None),
+		            Servers.hidden.is_(False),
+		            Servers.active.is_(True))
+
+	# ============================================================
+	@staticmethod
 	def _visible_to(guild_id: int | None) :
 		"""Which evidence a server may see: public evidence of bans shared with other servers, plus everything staff
 		did not hide on its own live bans."""
-		shared = and_(Proof.status == PUBLIC,
-		              Bans.status.in_(SHARED),
-		              Servers.deleted_at.is_(None),
-		              Servers.hidden.is_(False),
-		              Servers.active.is_(True))
+		shared = and_(Proof.status == PUBLIC, ProofTransactions._ban_shared())
 		if guild_id is None :
 			return shared
 		return or_(shared, and_(Bans.gid == guild_id, Bans.status != LIFTED, Proof.status != HIDDEN))
@@ -119,6 +124,34 @@ class ProofTransactions(DatabaseTransactions) :
 			return session.scalar(Select(Proof.id).join(Bans).join(Servers, Servers.id == Bans.gid)
 			                      .where(Proof.id == proof_id, Bans.minor_status.is_(None),
 			                             self._visible_to(None))) is not None
+
+	# ============================================================
+	def _to_clear(self) :
+		"""Evidence that may still be in its ban's thread while other servers may not see it: recorded copies, and
+		evidence from before copies were recorded. Of the latter only when the whole ban is not shared, because its copies
+		can't be told apart from those of the ban's other evidence."""
+		ban_shared = and_(self._ban_shared(), Bans.minor_status.is_(None))
+		recorded = and_(Proof.thread_messages.is_not(None), Proof.thread_messages != "[]",
+		                or_(Proof.status != PUBLIC, not_(ban_shared)))
+		unrecorded = and_(Proof.thread_messages.is_(None), Proof.submitted_by.is_(None), Bans.message.is_not(None),
+		                  not_(ban_shared))
+		return or_(recorded, unrecorded)
+
+	# ============================================================
+	def get_bans_to_clear(self, limit: int, skip: list[int] = ()) -> list[int] :
+		"""Bans with evidence for evidencereview.clear_unshared(), newest changes first."""
+		with self.createsession() as session :
+			return list(session.scalars(
+				Select(Bans.ban_id).join(Proof, Proof.ban_id == Bans.ban_id).join(Servers, Servers.id == Bans.gid)
+				.where(self._to_clear(), Bans.ban_id.not_in(skip)).group_by(Bans.ban_id, Bans.updated_at)
+				.order_by(Bans.updated_at.desc()).limit(limit)).all())
+
+	# ============================================================
+	def get_to_clear(self, ban_id: int) -> list[Proof] :
+		with self.createsession() as session :
+			return list(session.scalars(
+				Select(Proof).join(Bans).join(Servers, Servers.id == Bans.gid).options(joinedload(Proof.ban))
+				.where(Proof.ban_id == ban_id, self._to_clear())).all())
 
 	# ============================================================
 	def count_approved(self, ban_id: int) -> int :
@@ -152,9 +185,10 @@ class ProofTransactions(DatabaseTransactions) :
 
 	# ============================================================
 	def set_messages(self, proof_id: int, **values) -> None :
-		"""Records where Discord holds copies: review_message_id, or thread_messages as [[thread id, message id], ...]."""
+		"""Records where Discord holds copies: review_message_id, or thread_messages as [[thread id, message id], ...].
+		An empty list is stored too: it says that the thread has no copy, where NULL says that nothing was recorded."""
 		if "thread_messages" in values :
-			values["thread_messages"] = json.dumps(values["thread_messages"]) if values["thread_messages"] else None
+			values["thread_messages"] = json.dumps(values["thread_messages"])
 		with self.createsession() as session :
 			session.execute(update(Proof).where(Proof.id == proof_id).values(**values))
 			self.commit(session)

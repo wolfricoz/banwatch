@@ -92,8 +92,12 @@ their decision.
 You see all evidence in the support server and in the bot's DMs only. In any other server you see what its moderators see,
 because the evidence is posted in the channel where you ask for it.
 
-Evidence from before this review existed is public. If you delete it, its files stay in the evidence channel; the post in the
-review channel tells you to delete them by hand.
+When a ban is no longer shared (hidden, disputed, back in review, lifted, or marked as about a minor), its evidence is taken
+out of the ban's thread within a few minutes. It is not deleted. If the ban is shared again, mark the evidence public again
+to put it back in the thread.
+
+Evidence from before this review existed is public. When evidence or a whole ban is deleted, Banwatch also deletes the
+original in the evidence channel. If it can't find or delete one, it tells you in the review channel, so you can do it by hand.
 
 ## Handling reports
 
