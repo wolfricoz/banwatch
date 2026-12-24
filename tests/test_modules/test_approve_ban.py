@@ -29,6 +29,8 @@ class ApproveBan(unittest.IsolatedAsyncioTestCase) :
 		self.stack = ExitStack()
 		self.addCleanup(self.stack.close)
 		self.queue = self.stack.enter_context(patch("classes.bans.queue"))
+		self.reports = self.stack.enter_context(patch("classes.bans.BanReportTransactions")).return_value
+		self.reports.get_unhandled.return_value = []
 		self.check_guilds = self.stack.enter_context(
 			patch.object(Bans, "check_guilds", new=AsyncMock()))
 		# notify_origin_server is a coroutine function handed to queue().add(); with the queue
@@ -51,6 +53,13 @@ class ApproveBan(unittest.IsolatedAsyncioTestCase) :
 		self.bot.get_guild.return_value = self.guild
 		self.bot.get_user.return_value = self.user
 		self.bot.fetch_user = AsyncMock(return_value=self.user)
+
+	# ============================================================
+	async def test_a_reported_ban_is_left_to_an_individual_decision(self) :
+		self.ban.hidden = False
+		self.reports.get_unhandled.return_value = [MagicMock()]
+		self.assertFalse(await Bans().approve_ban(self.bot, self.ban))
+		self.check_guilds.assert_not_awaited()
 
 	# ============================================================
 	async def test_cached_guild_and_user_are_broadcast(self) :

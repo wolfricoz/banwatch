@@ -27,7 +27,7 @@ We expect:
 As you can see there are four buttons, each button has its own unique function which affects how bans are stored and/or broadcasted. By pressing one of the buttons you disable the rest.
 * Approve with Proof (Verify): By verifying a ban, you confirm that the evidence supports the reason as written. Servers see it as "evidence reviewed by Banwatch staff". It does not mean Banwatch endorses the ban or has established what happened; the ban remains the reporting server's decision.
 * Approve without proof: This is for bans which do not need proof, but are accidentally flagged by the filter.
-* Request Evidence: This button sends a message to the server where the ban originates from and requests them to provide evidence. This button does not disable the other buttons.
+* Inform Server: This hides the ban, withdraws any copies other servers have, and asks the server that made the ban for evidence with the message you pick. When the server adds evidence, the ban comes back to this queue.
 * Hide Ban: If no proof is provided or the proof is insufficient, we will hide the ban; this means the ban wont be broadcasted and can not be viewed by regular users.
 
 **Criminal allegations:** Banwatch does not carry them. When a reason accuses the user of a crime (grooming,
@@ -45,7 +45,8 @@ reason are marked as age bans automatically. A record that should not be kept at
 with `/dev erase_ban` (reason "The user is under 18"); the origin server is then told it was removed, without a reason.
 
 **Retention:** a ban record is kept for at most 3 years after Banwatch recorded it, a verified ban for 5 years, a record
-about a minor for 2 years, and a hidden one for 90 days; then it is removed automatically and the origin server is told. A
+about a minor for 2 years, and a hidden one for 90 days (when an evidence request
+hid the ban, 90 days from that request, but never longer than if it had stayed shared); then it is removed automatically and the origin server is told. A
 verified ban about harm to people can be renewed once with `/staff renew_ban` and a reason: by 5 years, or by 2 for a
 minor's serious-harm record. Age bans cannot be renewed. The weekly stats report lists the renewable bans that expire
 within 30 days.
@@ -53,11 +54,30 @@ within 30 days.
 ## Handling reports
 
 A user's `/appeal report` is posted in the staff channel, and it is also stored with the ban record: who reported it,
-what they wrote, and when. Use **Respond** to talk with the reporter in their DMs; you stay anonymous to them. When you
-are done, press **Close report** and pick what came of it: no action, ban edited, ban hidden, ban revoked or removed, or
-the server lifted the ban. Banwatch records the outcome, your user ID and the time. Close it again to correct the
-outcome. Make the change itself (edit, hide, revoke) with the usual commands first: closing a report changes nothing
-about the ban.
+what they wrote, and when. The **Evidence request** field on the post says whether you need to do anything.
+
+**The server was asked (most reports).** When the ban has no evidence, is not verified and was not checked after an
+earlier report, Banwatch hides it, withdraws the copies in other servers and asks the server for evidence. You don't have
+to contact the server.
+* The server adds evidence: the ban comes back to the review queue with the report shown on it. Approve it to share the
+  ban again, or hide it. Your decision closes the report and tells the reporter the outcome.
+* The server hides the ban itself: the report is closed automatically and you get a note.
+* The server doesn't answer, or deletes the request: the ban stays hidden until it expires. The server can still use
+  `/evidence add`. If you make the ban visible yourself with `/staff banvisibility`, that closes the report too.
+* The request could not be delivered (no usable mod channel, or Banwatch left the server): the ban is hidden all the
+  same. Press **Request evidence** to try again once the server can be reached.
+
+**Nothing was started.** The ban was verified, has evidence, was checked before, or is already hidden. This keeps people
+from hiding any ban by reporting it. Read the report, then:
+* **Request evidence** hides the ban and asks the server, with a message you pick. Don't mention the report or quote it.
+  The reporter is told that the ban is hidden.
+* **Respond** talks with the reporter in their DMs; you stay anonymous to them.
+* **Close report** when you are done, and pick what came of it. Banwatch records the outcome, your user ID and the time,
+  and tells the reporter the outcome (not your name). Close it again to correct the outcome. Make the change itself (edit,
+  hide, revoke) with the usual commands first: closing a report changes nothing about the ban.
+
+`/staff reports` lists every open report, the ones that need you first. `/staff approve_pending` leaves reported bans out;
+decide on those one by one.
 
 The staff-channel post is purged after 90 days; the stored report stays as long as the ban record and is deleted with
 it. A user who asks for their data gets their reports, including the outcome.
@@ -82,6 +102,9 @@ This information may not be shared outside of BanWatch's staff channels and shou
 With this command you can toggle a commands verification status, is a ban verified but it shouldn't be? then you run this command with the ban id, status on false and provide proof also on false.
 
 When you run it with provide_proof on true, you will be prompted to provide proof. After proof has been provided it will set the ban to verified. All verified bans should have a minimum of one evidence.
+
+### `/staff reports`
+Lists the open reports: first the ones that need staff, then the ones that wait for the server. Only you see the list.
 
 ### `/staff mark_minor ban_id:(ban id) handling:(age ban/serious harm)`
 Applies the minors policy (see **Minors** above) to a ban whose user is credibly under 18. Serious harm requires a verified ban. The reply tells you when the record now expires.

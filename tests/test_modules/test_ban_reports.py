@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 import discord
 from sqlalchemy import delete, select, update
 
+from classes import banreports
 from classes.ban import retention
 from classes.bans import Bans as BanController
 from classes.support import subject_export
@@ -77,10 +78,12 @@ class Submitting(_DatabaseTest) :
 		interaction = MagicMock()
 		interaction.user.id = USER
 		interaction.user.name = "reporter"
+		interaction.followup.send = AsyncMock()
 		with patch("modules.Appeals.ConfigData") as config, \
 				patch("modules.Appeals.inputmodal.send_modal", new=AsyncMock(return_value="The ban is not mine")), \
 				patch("modules.Appeals.send_message", new=AsyncMock(return_value=posted)) as send, \
 				patch("modules.Appeals.staffcopies.track", new=AsyncMock()), \
+				patch("modules.Appeals.evidencerequest.automatic", return_value="not part of this test"), \
 				patch.dict("os.environ", {"BANS" : "42"}) :
 			config.return_value.get_key.return_value = False  # the server takes no appeals: no appeal needed first
 			await Appeals.report.callback(cog, interaction, str(GUILD))
@@ -128,6 +131,7 @@ class Handling(_DatabaseTest) :
 		interaction.message.embeds = [SimpleNamespace(footer=SimpleNamespace(text=str(BAN_ID)))]
 		interaction.response.send_message = AsyncMock()
 		interaction.response.edit_message = AsyncMock()
+		interaction.followup.send = AsyncMock()
 		return interaction
 
 	async def press_close(self, interaction, staff=True) :
@@ -141,6 +145,9 @@ class Handling(_DatabaseTest) :
 	async def pick(self, report_id, outcome, staff=True, user_id=STAFF) :
 		picker = ReportOutcome(report_id)
 		interaction = self.interaction(user_id)
+		self.reporter = MagicMock()
+		self.reporter.send = AsyncMock()
+		interaction.client.get_user.return_value = self.reporter
 		with patch.object(discord.ui.Select, "values", new_callable=PropertyMock, return_value=[outcome]), \
 				patch.object(reportbuttons, "AccessControl") as access, \
 				patch.object(reportbuttons, "send_response", new=AsyncMock()) as refuse :
@@ -172,6 +179,19 @@ class Handling(_DatabaseTest) :
 		await self.pick(self.report.id, "ban_edited", user_id=STAFF + 1)
 		row = _reports(BAN_ID)[0]
 		self.assertEqual((row.outcome, row.handled_by), ("ban_edited", STAFF + 1))
+
+	async def test_closing_tells_the_reporter_the_outcome_once(self) :
+		await self.pick(self.report.id, "no_action")
+		text = self.reporter.send.await_args.kwargs["embed"].description
+		self.assertIn("changed nothing about the ban", text)
+		self.assertNotIn(str(STAFF), text)
+		await self.pick(self.report.id, "no_action")  # the same outcome again
+		self.reporter.send.assert_not_awaited()
+		await self.pick(self.report.id, "ban_hidden")  # a correction
+		self.reporter.send.assert_awaited_once()
+
+	def test_every_outcome_has_a_text_for_the_reporter(self) :
+		self.assertEqual(set(banreports.OUTCOME_MESSAGES), set(OUTCOMES))
 
 	async def test_only_staff_can_close(self) :
 		interaction = self.interaction(user_id=USER)

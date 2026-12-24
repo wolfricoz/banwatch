@@ -6,7 +6,7 @@ nav_order: 15
 
 # Privacy Policy
 
-Last updated: 18-12-2026
+Last updated: 23-12-2026
 
 This policy explains what Banwatch does with personal data, why, who receives it, how long it is kept, and what you can do about it. "Servers" means Discord servers (called guilds in Discord's API).
 
@@ -35,7 +35,7 @@ Almost everything comes from the servers that use Banwatch, not from you.
 
 **Appeals and reports** (from you)
 - Messages you send when you appeal a ban or report it to Banwatch staff, and staff replies
-- When you report a ban with `/appeal report`, we store a record of the report: your user ID, which ban and server it is about, what you wrote, when you sent it, and how Banwatch staff handled it (the outcome, which staff member closed it, and when)
+- When you report a ban with `/appeal report`, we store a record of the report: your user ID, which ban and server it is about, what you wrote, when you sent it, whether and when the server was asked for evidence because of it, and how it was handled (the outcome, which staff member closed it, and when)
 
 **Servers** (from Discord and the server)
 - Server ID and name, member count, the owner's name and ID, the invite link, and Banwatch settings
@@ -66,6 +66,7 @@ You can object to any of this at any time; see "Your rights".
 - **Serious claims need evidence.** Banwatch staff review flagged bans before they are shared, and can hide a ban until evidence is provided.
 - **Personal details are kept out.** Reasons that look like they contain contact details or dates of birth are held for review; servers are asked to blur personal information in evidence.
 - **Minors.** If there is a credible indication that you are under 18, Banwatch shares as little as it can: most bans are reduced to a standard age reason, only serious harm (threats, doxxing, targeted harassment, scams) with evidence reviewed by staff keeps its reason, the record is kept for 2 years instead of 3 or 5, and its evidence is seen by Banwatch staff only. The server that banned you is never told your age.
+- **Reported bans are hidden until there is evidence.** If you report a ban that has no evidence and that staff have not checked before, Banwatch hides it from other servers straight away, withdraws the copies they received, and asks the server that banned you for evidence. It stays hidden unless that evidence arrives and Banwatch staff approve it. Bans that staff already checked, or that have evidence, stay as they are until staff have read your report. The server does not get the text of your report, and you get the outcome in a direct message if your settings allow it.
 - **Inaccurate or abusive bans** can be reported and are investigated; servers that misuse Banwatch can be removed from it.
 
 ## Who receives your data
@@ -93,7 +94,7 @@ A ban record is deleted automatically when one of these comes first:
 | Shared or pending ban | 3 years after Banwatch recorded it |
 | Verified ban (evidence reviewed by staff) | 5 years after Banwatch recorded it; staff can renew it once, for 5 more years, for cases of harm to people |
 | Ban about a minor | 2 years after Banwatch recorded it; a serious-harm record can be renewed once, for 2 more years |
-| Hidden ban | 90 days |
+| Hidden ban | 90 days after Banwatch recorded it. If Banwatch hid it to ask the server for evidence (for example after your report): 90 days after that request, but never longer than the ban would have been kept if it had stayed shared |
 | Ban that the server lifted (unban) | 30 days after the unban |
 
 When a record is deleted, its evidence, appeals, reports and the messages about it in Banwatch's own staff channels go with it, and the messages in other servers are removed. The server that banned you is told the record was removed. So that a deleted ban is not imported again while it still stands, we keep a minimal entry (the ban's ID, the reason it was removed, and the date) until the server lifts the ban.
@@ -114,7 +115,7 @@ When your ban is shared through Banwatch, the bot sends you a direct message (if
 
 ## Automated decisions
 
-Banwatch does not decide on its own whether you may join a server: moderators do. Banwatch sorts bans automatically (for example, hiding bans without a useful reason, or holding flagged ones for review). One premium feature lets a server owner automatically apply their own ban to their other servers; that decision comes from the owner's own moderation.
+Banwatch does not decide on its own whether you may join a server: moderators do. Banwatch sorts bans automatically (for example, hiding bans without a useful reason, holding flagged ones for review, or hiding a reported ban without evidence). Sharing a reported ban again is always decided by Banwatch staff. One premium feature lets a server owner automatically apply their own ban to their other servers; that decision comes from the owner's own moderation.
 
 ## Your rights
 

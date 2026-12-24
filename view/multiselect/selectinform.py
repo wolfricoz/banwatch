@@ -1,6 +1,9 @@
 import discord.ui
 
+from discord_py_utilities.messages import send_response
+
 from view.base.secureview import SecureView
+from view.modals.inputmodal import send_modal
 
 # Every preset tells the server the same thing: the ban is hidden until evidence arrives. Submitting
 # evidence through the request (or /evidence add) puts the ban back in the review queue; a re-ban does
@@ -102,3 +105,22 @@ class SelectInform(SecureView) :
 			if preset['label'][:99] == self.selected :
 				return preset['message']
 		return None
+
+
+# ============================================================
+async def choose_message(interaction: discord.Interaction) -> str | None :
+	"""Asks staff which message to send with an evidence request: a preset, or a custom one from a modal.
+
+	:return: the message, "" when the custom one was left empty, or None when nothing was picked in time.
+	"""
+	view = SelectInform()
+	await send_response(interaction, "Select the message to send to the server.", view=view, ephemeral=True)
+	if await view.wait() or view.interaction is None :
+		return None
+	message = view.get_message()
+	if message == "custom" :
+		# The select interaction is the only fresh token at this point, so the modal has to open on it.
+		return await send_modal(view.interaction, confirmation="Thank you for providing a reason",
+		                        title="What evidence do we require?") or ""
+	await view.interaction.response.defer()
+	return message or ""

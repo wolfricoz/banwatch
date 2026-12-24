@@ -29,13 +29,21 @@ Dont's:
 * Search the support server for evidence to use; if you are banning based upon another ban please put 'cross-ban' infront of your ban.
 
 
+## When Banwatch asks you for evidence
+
+Banwatch can ask for evidence of a ban in your mod channel. The ban is hidden from other servers from that moment, and the copies they received are withdrawn. Your own server ban is not affected.
+* **Submit Evidence**, or `/evidence add`, sends the ban back to review. If the evidence supports the ban reason, it is shared again.
+* **Hide** keeps the ban hidden from other servers.
+* If you do nothing, or delete the message, the ban stays hidden and is removed from Banwatch after 90 days.
+
+The request goes to the mod channel set with `/config change`. Without a usable mod channel you won't get it, and the ban stays hidden.
 
 ## Commands
 ### `/evidence add user:(user or uid) ban_id:(ban_id)`
 Run this in the server you banned them in: only the server that made the ban and Banwatch staff can add evidence to it. Without `ban_id` the evidence goes to your own server's ban of that user. With `ban_id`, `user` must be the user of that ban. Evidence can't be added to a ban that has been removed.
 When you run this command it ask you to provide evidence in the form of a discord message, this means you can include text AND attachments such as text files, images, and videos. These will then be linked to the user's ban or throw an exception if there is no ban found
 
-If the ban is hidden or still waiting for review, the new evidence goes to the Banwatch team; evidence added this way sends a hidden ban back to review. Until the team approves it again, other servers don't see the ban or its evidence.
+If the ban is hidden or still waiting for review, the new evidence goes to the Banwatch team and a hidden ban goes back to review, whether you send a message or use the text and file options. Until the team approves it again, other servers don't see the ban or its evidence.
 
 By using this command you consent to the content of the message being saved.
 

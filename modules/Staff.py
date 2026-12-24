@@ -13,7 +13,7 @@ from discord_py_utilities.messages import send_message, send_response
 
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
-from classes import evidenceaudit
+from classes import banreports, evidenceaudit
 from classes.ban import recheck, retention
 from classes.ban.BanChecker import BanChecker
 from classes.bans import Bans
@@ -24,6 +24,7 @@ from classes.queue import queue
 from data.variables.messages import evidence_message_template
 from database.current import Bans as BanTable
 from database.transactions.BanMessageTransactions import BanMessageTransactions
+from database.transactions.BanReportTransactions import BanReportTransactions, OPEN, REVIEW
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE, MINOR_SERIOUS
@@ -271,6 +272,11 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		# Pulling copies looks up a mod channel per server, which can take longer than Discord's 3 seconds.
 		await interaction.response.defer(thinking=True)
 		results = [await set_ban_visibility(self.bot, raw, hide, revoke, reason) for raw in ban_ids]
+		if not hide :
+			# Making a ban visible while its server was asked for evidence ends that request.
+			for raw in ban_ids :
+				if raw.isdigit() :
+					await banreports.decided(self.bot, int(raw), interaction.user.id)
 		logging.info(f"[banvisibility] {interaction.user} set hidden={hide} on {len(ban_ids)} ban(s), revoke={revoke}.")
 		header = (f"Ban visibility changed by {interaction.user.mention} "
 		          f"({'hidden' if hide else 'visible'}{', pulling shared copies' if revoke else ''}):")
@@ -535,6 +541,33 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		                    ephemeral=True)
 
 	# ============================================================
+	@app_commands.command(name="reports", description="[Staff] List the open ban reports and what each one waits for")
+	@AccessControl().check_access()
+	@app_commands.guilds(GUILD)
+	async def reports(self, interaction: discord.Interaction) :
+		"""
+		Lists every open ban report: first the ones that need staff, then the ones where the ban is hidden and the server was asked for evidence. Those need nothing from staff until the server answers.
+
+		**Permissions:**
+		- Requires BanWatch Staff access.
+		"""
+		reports = BanReportTransactions().get_all_unhandled()
+		if not reports :
+			return await send_response(interaction, "There are no open reports.", ephemeral=True)
+		await interaction.response.defer(ephemeral=True, thinking=True)
+		ours = [report for report in reports if report.status in (OPEN, REVIEW)]
+		waiting = [report for report in reports if report not in ours]
+		channel = self.bot.get_channel(int(os.getenv("BANS")))
+		lines = [f"**{len(ours)}** report(s) need staff, **{len(waiting)}** wait for the server."]
+		for report in ours + waiting :
+			made = report.created_at.replace(tzinfo=report.created_at.tzinfo or timezone.utc)
+			link = f" {channel.get_partial_message(report.message_id).jump_url}" if channel and report.message_id else ""
+			lines.append(f"- Report {report.id}, ban `{report.ban_id}`, made {discord.utils.format_dt(made, 'd')}: "
+			             f"{banreports.state_line(report)}{link}")
+		for chunk in chunk_lines(lines) :
+			await interaction.followup.send(chunk, ephemeral=True)
+
+	# ============================================================
 	@app_commands.command(name="approve_pending",
 	                      description="[Staff] Approve all pending bans whose reason contains a word")
 	@AccessControl().check_access()
@@ -555,9 +588,14 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		# interaction.response.send_message(), which only works on an interaction nothing has
 		# responded to or deferred yet.
 		bans = BanTransactions().get_pending_by_reason(word)
+		# A reported ban is decided together with its report, one at a time (Bans.approve_ban refuses it too).
+		reported = {report.ban_id for report in BanReportTransactions().get_all_unhandled()}
+		left_out = sum(ban.ban_id in reported for ban in bans)
+		bans = [ban for ban in bans if ban.ban_id not in reported]
 		safe_word = word.replace("`", "'")
 		if not bans :
-			return await send_response(interaction, f"No pending bans found with `{safe_word}` in the reason.",
+			note = f" {left_out} with an open report were left out; decide on those one by one." if left_out else ""
+			return await send_response(interaction, f"No pending bans found with `{safe_word}` in the reason.{note}",
 			                           ephemeral=True)
 
 		targets = bans[:maximum]
@@ -568,6 +606,8 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 			preview.append(f"`{ban.ban_id}` - {reason}")
 		if len(targets) > 10 :
 			preview.append(f"...and {len(targets) - 10} more.")
+		if left_out :
+			preview.append(f"\n{left_out} more with an open report are left out; decide on those one by one.")
 		preview.append("\nThis broadcasts every one of them to the whole network. Continue?")
 
 		if not await Confirm(timeout=120).send_confirm(interaction, "\n".join(preview)[:1900]) :

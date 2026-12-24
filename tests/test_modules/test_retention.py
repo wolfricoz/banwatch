@@ -23,9 +23,11 @@ NOW = datetime(2030, 6, 1, tzinfo=timezone.utc)
 GUILD = 395614061393477632
 
 
-def row(ban_id=1, created=None, verified=False, hidden=False, approved=True, renewed_at=None, message=None) :
+def row(ban_id=1, created=None, verified=False, hidden=False, approved=True, renewed_at=None, message=None,
+        evidence_requested_at=None, minor_status=None) :
 	return SimpleNamespace(ban_id=ban_id, uid=ban_id, gid=GUILD, created_at=created or NOW, verified=verified,
-	                       hidden=hidden, approved=approved, renewed_at=renewed_at, message=message)
+	                       hidden=hidden, approved=approved, renewed_at=renewed_at, message=message,
+	                       evidence_requested_at=evidence_requested_at, minor_status=minor_status)
 
 
 class Lifetimes(unittest.TestCase) :
@@ -42,6 +44,25 @@ class Lifetimes(unittest.TestCase) :
 			with self.subTest(category=category) :
 				expiry = retention.expiry_of(ban)
 				self.assertEqual((expiry.category, expiry.expires_at), (category, expires))
+
+	def test_an_evidence_request_starts_the_90_days(self) :
+		old = NOW - timedelta(days=400)
+		hidden = retention.expiry_of(row(created=old, hidden=True, evidence_requested_at=NOW))
+		self.assertEqual((hidden.category, hidden.period, hidden.expires_at),
+		                 ("hidden", "90 days", NOW + timedelta(days=90)))
+		# Any other hidden ban keeps counting from the day it was recorded.
+		self.assertEqual(retention.expiry_of(row(created=old, hidden=True)).expires_at, old + timedelta(days=90))
+
+	def test_an_evidence_request_never_outlives_the_shared_ban(self) :
+		cases = [
+			("regular", {}, 3), ("verified", {"verified" : True}, 5), ("age ban", {"minor_status" : "age"}, 2),
+		]
+		for name, flags, years in cases :
+			with self.subTest(name=name) :
+				created = NOW.replace(year=NOW.year - years) + timedelta(days=10)
+				expiry = retention.expiry_of(row(created=created, hidden=True, evidence_requested_at=NOW, **flags))
+				self.assertEqual(expiry.expires_at, NOW + timedelta(days=10))
+				self.assertEqual(expiry.expires_at, retention.expiry_of(row(created=created, **flags)).expires_at)
 
 	def test_leap_day_and_naive_dates(self) :
 		self.assertEqual(retention.expiry_of(row(created=datetime(2024, 2, 29))).expires_at,
@@ -74,7 +95,7 @@ class Lifetimes(unittest.TestCase) :
 		many, one = retention.summary_message(3), retention.summary_message(1)
 		self.assertIn("3 of your server's bans because they passed", many)
 		self.assertIn("1 of your server's bans because it passed", one)
-		for period in ("hidden bans (never shared with other servers) 90 days", "shared bans 3 years",
+		for period in ("hidden bans (not shared with other servers) 90 days", "shared bans 3 years",
 		               "BanWatch staff reviewed 5 years") :
 			self.assertIn(period, many)
 

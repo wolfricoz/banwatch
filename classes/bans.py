@@ -21,6 +21,7 @@ from classes.singleton import Singleton
 from data.config.mappings import Channels
 from database.current import BanMessages, Proof
 from database.transactions.BanMessageTransactions import BanMessageTransactions
+from database.transactions.BanReportTransactions import BanReportTransactions
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
@@ -206,7 +207,7 @@ class Bans(metaclass=Singleton) :
 		check_guilds - which is what actually flips approved and fans the ban out to the network.
 
 		:param ban: a Bans row with its guild relationship eagerly loaded (the invite is read here).
-		:return: True when the ban was queued for broadcast, False when it is hidden, its guild or user could
+		:return: True when the ban was queued for broadcast, False when it is hidden or reported, its guild or user could
 		         not be resolved or its reason fails the auto-hide rules, in which case the ban stays pending.
 		"""
 		# Pending rows are not guaranteed to have been vetted: the hidden-server path and the
@@ -216,6 +217,10 @@ class Bans(metaclass=Singleton) :
 		if ban.hidden is True :
 			# A hidden ban is not shared; approving it here would also tell the origin server it was broadcast.
 			logging.warning(f"Skipping approval of {ban.ban_id}: the ban is hidden.")
+			return False
+		if BanReportTransactions().get_unhandled(ban.ban_id) :
+			# The banned user reported it: a staff member decides on the ban and the report together.
+			logging.warning(f"Skipping approval of {ban.ban_id}: there is an open report about it.")
 			return False
 		from classes.ban.BanChecker import BanChecker
 		verdict = await BanChecker.auto_hide_verdict(ban.reason, uid=ban.uid)

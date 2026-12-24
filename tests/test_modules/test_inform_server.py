@@ -6,7 +6,7 @@ marked as hidden until evidence is provided. Submitting that evidence returns th
 import logging
 import unittest
 from contextlib import ExitStack
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from view.buttons.banapproval import BanApproval
 from view.multiselect.selectinform import INFORM_PRESETS, SelectInform
@@ -20,13 +20,19 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 		self.stack = ExitStack()
 		self.addCleanup(self.stack.close)
 		p = lambda target, **kw : self.stack.enter_context(patch(f"view.buttons.banapproval.{target}", **kw))
+		q = lambda target, **kw : self.stack.enter_context(patch(target, **kw))
 		self.BanTransactions = p("BanTransactions")
-		self.SelectInform = p("SelectInform")
-		self.EvidenceUI = p("EvidenceUI")
-		self.send_modal = p("send_modal", new=AsyncMock(return_value="custom message"))
+		q("classes.evidencerequest.BanTransactions", new=self.BanTransactions)
+		q("classes.evidencerequest.BanReportTransactions").return_value.get_unhandled.return_value = []
+		self.revoke_bans = q("classes.evidencerequest.Bans").return_value.revoke_bans = AsyncMock()
+		q("classes.evidencerequest.staffcopies.track", new=AsyncMock())
+		self.SelectInform = q("view.multiselect.selectinform.SelectInform")
+		self.EvidenceUI = q("view.v2.EvidenceSubmission.EvidenceUI")
+		self.send_modal = q("view.multiselect.selectinform.send_modal", new=AsyncMock(return_value="custom message"))
 		self.send_response = p("send_response", new=AsyncMock())
-		self.resolve_ban_channel = p("resolve_ban_channel", new=AsyncMock(return_value=MagicMock()))
-		self.warn_missing_ban_channel = p("warn_missing_ban_channel", new=AsyncMock())
+		q("view.multiselect.selectinform.send_response", new=AsyncMock())
+		self.resolve_ban_channel = q("classes.evidencerequest.resolve_ban_channel", new=AsyncMock(return_value=MagicMock()))
+		self.warn_missing_ban_channel = q("classes.evidencerequest.warn_missing_ban_channel", new=AsyncMock())
 		self.EvidenceUI.return_value.send_embed = AsyncMock()
 
 		self.ban_entry = MagicMock(approved=False, ban_id=1234, reason="raiding")
@@ -62,7 +68,8 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 		"""Informing takes the ban out of the queue as hidden, recording the staff member who pressed it."""
 		self.BanTransactions.approver.assert_called_once_with(self.interaction.user)
 		self.BanTransactions.return_value.update.assert_called_once_with(
-			1234, approved=True, hidden=True, approved_by=self.BanTransactions.approver.return_value)
+			1234, approved=True, hidden=True, approved_by=self.BanTransactions.approver.return_value,
+			evidence_requested_at=ANY)
 
 	# ============================================================
 	async def test_preset_hides_ban_and_sends_review_request(self) :
@@ -114,6 +121,7 @@ class InformServer(unittest.IsolatedAsyncioTestCase) :
 		self._assert_hidden_with_approver()
 		self.warn_missing_ban_channel.assert_awaited_once()
 		self.EvidenceUI.assert_not_called()
+		self.assertIn("could not be delivered", self.view.reply.await_args.args[1])
 
 
 class SelectInformMessages(unittest.IsolatedAsyncioTestCase) :

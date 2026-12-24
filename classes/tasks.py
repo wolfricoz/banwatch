@@ -5,7 +5,7 @@ import os
 import discord
 from discord_py_utilities.messages import send_message
 
-from classes import staffcopies
+from classes import banreports, staffcopies
 from classes.queue import queue
 from database.current import Bans
 from database.transactions.BanTransactions import BanTransactions
@@ -68,6 +68,7 @@ async def queue_ban_for_review(bot, ban: Bans, channel: discord.TextChannel = No
 			                value=f"{proof_count} piece{'s' if proof_count > 1 else ''} of evidence attached",
 			                inline=False)
 
+		banreports.show_in_review(embed, wait_id)
 		embed.set_footer(text=f"/approve_ban {wait_id}")
 		queue().add(staffcopies.send_tracked(wait_id, channel.send(f"", embed=embed, view=BanApproval(bot, wait_id, True))),
 		            priority=2)

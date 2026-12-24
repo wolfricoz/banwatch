@@ -3,6 +3,7 @@ import logging
 import discord
 from discord_py_utilities.messages import send_response
 
+from classes import banreports
 from classes.evidence import EvidenceController
 from classes.prompts import ask_for_message
 from classes.queue import queue
@@ -53,7 +54,7 @@ class EvidenceUI(discord.ui.LayoutView) :
 			),
 			discord.ui.Separator(visible=True),
 			discord.ui.TextDisplay(
-				content=f"### {self.user} ({self.user.id}) was banned in {self.guild} ({self.guild.owner.name})"
+				content=f"### {self.user} ({self.user.id}) was banned in {self.guild} ({getattr(self.guild.owner, 'name', 'unknown owner')})"
 			),
 			discord.ui.TextDisplay(
 				content=f"\n{self.reason}"
@@ -134,6 +135,7 @@ class EvidenceUI(discord.ui.LayoutView) :
 		BanTransactions().update(self.ban, hidden=True)
 		await BansClass().revoke_bans(interaction.client, self.user.id + interaction.guild.id,
 		                              "Ban has been hidden by the server.")
+		await banreports.server_hid(interaction.client, self.user.id + interaction.guild.id)
 		await send_response(interaction, f"{self.user.mention}'s ban has been hidden by {interaction.user.name}")
 		await interaction.message.delete()
 		return None
