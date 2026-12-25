@@ -217,6 +217,12 @@ async def delete_stored_evidence(bot, evidence: Proof) -> bool :
 
 
 # ============================================================
+async def find_stored_evidence(bot, channel, evidence: Proof) -> list[int] :
+	"""The ids of the messages in the evidence channel that hold this evidence, as far as they can be found."""
+	return (await _find_stored_evidence(bot, channel, evidence))[0]
+
+
+# ============================================================
 async def _find_stored_evidence(bot, channel, evidence: Proof) -> tuple[list[int], bool] :
 	"""The ids of the messages that hold the original, and whether that is all of them.
 
