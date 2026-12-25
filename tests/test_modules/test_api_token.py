@@ -1,9 +1,10 @@
 """Tests for the API token: the API_TOKEN rename with its legacy fallback, and rotate_api_token.py.
 
 The rotation script edits live env files with a secret in them (BanWatch's, AgeVerifier's and optionally Forum
-Manager's), so the tests cover what must never go wrong: other lines survive, every file ends up with the same
-token, the legacy key is removed, nothing is written when a file is missing, and the token never appears in the
-output.
+Manager's and the dashboard's), so the tests cover what must never go wrong: other lines survive (above all the
+dashboard's BANWATCH_TOKEN, a different secret), every file ends up with the same token, the legacy key is
+removed, owners are kept, nothing is written when a file is missing or can't be replaced, and the token never
+appears in the output.
 """
 import contextlib
 import io
@@ -11,6 +12,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import rotate_api_token as rotation
@@ -100,6 +102,12 @@ class Rotate(unittest.TestCase) :
 		path.write_text("# forum\nDISCORD_TOKEN=fm\nBANWATCH_TOKEN=old\nDEBUG=FALSE\n", encoding="utf-8")
 		return path
 
+	def _dashboard(self, key_line: str = "BANWATCH_KEY=old\n") -> Path :
+		path = self.folder / "dashboard.env"
+		path.write_text(f"APP_KEY=base64:x\nBANWATCH_TOKEN=discord-bot-token\n{key_line}APP_DEBUG=false\n",
+		                encoding="utf-8")
+		return path
+
 	def _contents(self) -> dict[str, bytes] :
 		return {path.name : path.read_bytes() for path in self.folder.iterdir()}
 
@@ -186,6 +194,136 @@ class Rotate(unittest.TestCase) :
 		with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) :
 			rotation.main(["--banwatch-env", str(self.banwatch)])
 		self.assertEqual(_value(self.banwatch, "RPSECSECRET"), "old", "nothing rotated")
+
+	def test_the_dashboard_gets_the_token_and_keeps_its_discord_token(self) :
+		dashboard = self._dashboard()
+		code, output = self._main("--dashboard-env", str(dashboard))
+		self.assertEqual(code, 0)
+		token = _value(self.banwatch, "API_TOKEN")
+		self.assertEqual(_value(self.ageverifier, "BANWATCH_TOKEN"), token)
+		self.assertEqual(dashboard.read_text(encoding="utf-8"),
+		                 f"APP_KEY=base64:x\nBANWATCH_TOKEN=discord-bot-token\nBANWATCH_KEY={token}\nAPP_DEBUG=false\n")
+		self.assertNotIn(token, output)
+		self.assertNotIn("discord-bot-token", output)
+		self.assertIn(str(dashboard), output)
+		self.assertNotIn("Dashboard was not updated", output)
+		self.assertIn("php artisan config:cache", output)
+		self.assertIn("queue and schedule workers", output)
+
+	def test_the_discord_token_survives_when_the_dashboard_has_no_key_yet(self) :
+		dashboard = self._dashboard(key_line="")
+		token = rotation.rotate(self.banwatch, self.ageverifier, dashboard_env=dashboard)
+		self.assertEqual(_value(dashboard, "BANWATCH_TOKEN"), "discord-bot-token")
+		self.assertEqual(_value(dashboard, "BANWATCH_KEY"), token)
+
+	def test_the_same_file_for_two_apps_is_refused(self) :
+		dashboard = self._dashboard()
+		before = self._contents()
+		code, output = self._main("--forummanager-env", str(dashboard), "--dashboard-env", str(dashboard))
+		self.assertEqual(code, 1)
+		self.assertIn("more than one app", output)
+		self.assertEqual(self._contents(), before)
+
+	def test_a_missing_dashboard_file_changes_nothing(self) :
+		before = self._contents()
+		code, _ = self._main("--dashboard-env", str(self.folder / "missing.env"))
+		self.assertEqual(code, 1)
+		self.assertEqual(self._contents(), before)
+
+	def test_main_without_the_dashboard_leaves_it_alone_and_prints_a_reminder(self) :
+		dashboard = self._dashboard()
+		before = dashboard.read_bytes()
+		code, output = self._main()
+		self.assertEqual(code, 0)
+		self.assertEqual(dashboard.read_bytes(), before)
+		self.assertIn("Dashboard was not updated", output)
+		self.assertIn("--dashboard-env", output)
+		self.assertIn("php artisan config:cache", output)
+
+	def test_a_file_whose_owner_cannot_be_kept_changes_nothing(self) :
+		dashboard = self._dashboard()
+		before = self._contents()
+		stat = os.stat
+
+		def owned_by_the_web_server(path, *args, **kwargs) :
+			if Path(path) == dashboard.resolve() :
+				return SimpleNamespace(st_uid=33, st_gid=33, st_mode=stat(path).st_mode)
+			return stat(path, *args, **kwargs)
+
+		with patch.object(rotation.os, "stat", side_effect=owned_by_the_web_server), \
+				patch.object(rotation.os, "chown", create=True, side_effect=PermissionError("not permitted")) as chown :
+			code, output = self._main("--dashboard-env", str(dashboard))
+		self.assertEqual(code, 1)
+		self.assertEqual(chown.call_args.args[1:], (33, 33))
+		self.assertIn("sudo", output)
+		self.assertEqual(self._contents(), before, "files unchanged and no temp files left")
+
+	def test_a_symlinked_env_file_stays_a_symlink(self) :
+		dashboard = self._dashboard()
+		link = self.folder / "link.env"
+		try :
+			link.symlink_to(dashboard)
+		except OSError :
+			self.skipTest("symlinks need extra rights on Windows")
+		token = rotation.rotate(self.banwatch, self.ageverifier, dashboard_env=link)
+		self.assertTrue(link.is_symlink())
+		self.assertEqual(_value(dashboard, "BANWATCH_KEY"), token)
+
+	@unittest.skipIf(os.name == "nt", "Windows has no Unix permissions")
+	def test_permissions_are_kept(self) :
+		dashboard = self._dashboard()
+		dashboard.chmod(0o640)
+		rotation.rotate(self.banwatch, self.ageverifier, dashboard_env=dashboard)
+		self.assertEqual(dashboard.stat().st_mode & 0o777, 0o640)
+
+	def test_check_reports_each_file_without_changing_or_printing_anything_secret(self) :
+		self.banwatch.write_text("API_TOKEN=shared-secret\n", encoding="utf-8")
+		self.ageverifier.write_text("BANWATCH_TOKEN='shared-secret'\n", encoding="utf-8")
+		dashboard = self._dashboard(key_line="BANWATCH_KEY=stale-secret\n")
+		forummanager = self.folder / "forummanager.env"
+		forummanager.write_text("DEBUG=FALSE\n", encoding="utf-8")
+		before = self._contents()
+		code, output = self._main("--check", "--forummanager-env", str(forummanager), "--dashboard-env", str(dashboard))
+		self.assertEqual(code, 1)
+		self.assertIn(f"{self.ageverifier} (BANWATCH_TOKEN): match", output)
+		self.assertIn(f"{forummanager} (BANWATCH_TOKEN): not set", output)
+		self.assertIn(f"{dashboard} (BANWATCH_KEY): differs", output)
+		for secret in ("shared-secret", "stale-secret", "discord-bot-token", rotation.fingerprint("shared-secret")) :
+			self.assertNotIn(secret, output)
+		self.assertEqual(self._contents(), before)
+
+	def test_check_matches_after_a_rotation(self) :
+		dashboard = self._dashboard()
+		self._main("--dashboard-env", str(dashboard))
+		code, output = self._main("--check", "--dashboard-env", str(dashboard))
+		self.assertEqual(code, 0)
+		self.assertEqual(output.count(": match"), 2)
+
+	def test_check_uses_the_legacy_token_like_banwatch_does(self) :
+		self.assertEqual(rotation.check(self.banwatch, [(self.ageverifier, "BANWATCH_TOKEN")]),
+		                 [(self.ageverifier, "BANWATCH_TOKEN", "match")])
+
+	def test_check_says_when_banwatch_has_no_token(self) :
+		self.banwatch.write_text("DEBUG=FALSE\n", encoding="utf-8")
+		code, output = self._main("--check")
+		self.assertEqual(code, 1)
+		self.assertIn(f"{self.banwatch} (API_TOKEN): not set", output)
+		self.assertIn(f"{self.ageverifier} (BANWATCH_TOKEN): differs", output)
+
+	def test_check_only_needs_the_files_you_want_to_compare(self) :
+		output = io.StringIO()
+		with contextlib.redirect_stdout(output) :
+			code = rotation.main(["--check", "--banwatch-env", str(self.banwatch),
+			                      "--dashboard-env", str(self._dashboard())])
+		self.assertEqual(code, 0)
+
+	def test_check_refuses_restart_and_a_call_without_files(self) :
+		with contextlib.redirect_stderr(io.StringIO()), patch.object(rotation.subprocess, "run") as run :
+			with self.assertRaises(SystemExit) :
+				rotation.main(["--check", "--dashboard-env", str(self._dashboard()), "--restart", "banwatch"])
+			with self.assertRaises(SystemExit) :
+				rotation.main(["--check", "--banwatch-env", str(self.banwatch)])
+		run.assert_not_called()
 
 
 if __name__ == "__main__" :
