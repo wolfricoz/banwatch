@@ -7,13 +7,14 @@ from sqlalchemy import Select, and_, case, func, or_, select, text, update
 from sqlalchemy.orm import contains_eager, joinedload
 
 from classes.singleton import Singleton
-from database.current import BanReports, BanStatusHistory, Bans, Proof, Servers
+from database.current import (BanMessages, BanReports, BanStatusHistory, Bans, BanSuppressions, Proof, Servers,
+                              StaffChannelMessages)
 from database.transactions.DatabaseController import DatabaseTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans import ban_status
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE
 from resources.bans.ban_status import (APPROVED, CONCEALED, DISPUTED, EVIDENCE_REQUESTED, HIDDEN, LIFTED,
-                                       PENDING, RESTORABLE, SHARED, STATUSES, VERIFIED)
+                                       PENDING, RESTORABLE, SHARED, STATUSES, UNAUDITED, VERIFIED)
 
 # A reported ban whose server added evidence: staff decide on it in the review queue (classes/banreports.py).
 DISPUTED_IN_REVIEW = and_(Bans.status == DISPUTED,
@@ -78,7 +79,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			now = datetime.now(tz=timezone.utc)
 			ban = Bans(ban_id=ban_id, uid=uid, gid=gid, reason=reason, status=status, status_changed_at=now,
 			           staff=staff, deleted_at=None, **ban_status.legacy_flags(status))
-			if status in SHARED :
+			if status in SHARED and status != UNAUDITED :
 				ban.approved_by = self._approved_by_or_unknown(approved_by, ban_id)
 				ban.approved_at = now
 			if reason == AGE_REASON :
@@ -164,7 +165,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		elif status == PENDING :
 			ban.approved_by = ban.approved_at = None
 		elif old == PENDING or (old in EVIDENCE_REQUESTED and status not in EVIDENCE_REQUESTED) \
-				or (status in SHARED and ban.approved_by is None) :
+				or (status in SHARED and status != UNAUDITED and ban.approved_by is None) :
 			ban.approved_by = self._approved_by_or_unknown(changed_by, ban.ban_id)
 			ban.approved_at = now
 
@@ -300,6 +301,8 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 	# ============================================================
 	def get_audit(self, override=False) :
+		"""The bans /staff audit_bans runs through the checker: the unaudited ones, and approved ones that were never
+		broadcast."""
 		with self.createsession() as session :
 			if override :
 				return session.scalars(
@@ -309,8 +312,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 						     Servers.hidden.is_(False)))).all()
 			return session.scalars(
 				Select(Bans).join(Servers).options(joinedload(Bans.guild)).where(
-					and_(Bans.status == APPROVED,
-					     Bans.message.is_(None),
+					and_(or_(Bans.status == UNAUDITED, and_(Bans.status == APPROVED, Bans.message.is_(None))),
 					     Servers.deleted_at.is_(None),
 					     Servers.active.is_(True),
 					     Servers.hidden.is_(False)))).all()
@@ -384,7 +386,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 		:return: number of bans actually lifted.
 		"""
-		removed = self._set_status_bulk(ban_ids, LIFTED, tuple(s for s in STATUSES if s != LIFTED), "system: ban sweep",
+		removed = self._set_status_bulk(ban_ids, LIFTED, tuple(s for s in STATUSES if s != LIFTED), ban_status.SWEEP,
 		                                ban_status.UNBANNED, chunk_size)
 		logging.info(f"Bulk soft-removed {removed}/{len(ban_ids)} bans.")
 		return removed
@@ -399,6 +401,52 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		hidden = self._set_status_bulk(ban_ids, HIDDEN, RESTORABLE, changed_by, ban_status.HIDDEN_BY_RULE, chunk_size)
 		logging.info(f"Bulk hid {hidden}/{len(ban_ids)} bans.")
 		return hidden
+
+	# ============================================================
+	def get_prebanwatch(self, guild_id: int) -> list :
+		"""A server's visible or pending bans that came from the import of its existing ban list, as rows: ban_id, uid,
+		and has_copies (BanWatch posted it somewhere: in other servers or in its staff channels). See
+		classes/ban/prebanwatch.py.
+
+		Imported means the sweep approved or added it. The history starts in December 2026 and approved_by in November
+		2026; for a ban from before the history, no broadcast message means pre-BanWatch, as in the lookup. An import that
+		was broadcast before approved_by existed can't be told from a ban the server shared itself, and is left out."""
+		added = select(BanStatusHistory.id).where(BanStatusHistory.ban_id == Bans.ban_id,
+		                                          BanStatusHistory.old_status.is_(None))
+		has_copies = or_(Bans.message.is_not(None),
+		                 select(BanMessages.id).where(BanMessages.ban_id == Bans.ban_id).exists(),
+		                 select(StaffChannelMessages.id).where(StaffChannelMessages.ban_id == Bans.ban_id).exists())
+		with self.createsession() as session :
+			return session.execute(
+				select(Bans.ban_id, Bans.uid, has_copies.label("has_copies"))
+				.where(Bans.gid == guild_id, Bans.status.in_(RESTORABLE),
+				       or_(Bans.status == UNAUDITED, Bans.approved_by == ban_status.SWEEP,
+				           added.where(BanStatusHistory.changed_by == ban_status.SWEEP).exists(),
+				           and_(Bans.message.is_(None), ~added.exists())))).all()
+
+	# ============================================================
+	def get_flagged(self, guild_id: int, reason_code: str) -> list[int] :
+		"""The server's visible or pending bans that have a suppression with this code: their removal has not finished."""
+		with self.createsession() as session :
+			return list(session.scalars(
+				select(Bans.ban_id).join(BanSuppressions, BanSuppressions.ban_id == Bans.ban_id)
+				.where(Bans.gid == guild_id, Bans.status.in_(RESTORABLE), BanSuppressions.reason_code == reason_code)))
+
+	# ============================================================
+	def delete_permanent_bulk(self, ban_ids: list[int], reason: str, chunk_size: int = 200) -> int :
+		"""delete_permanent() for many visible or pending bans. The caller drops them from the lookup cache and makes sure
+		no posted copies are left behind. Returns how many were deleted."""
+		deleted = 0
+		for start in range(0, len(ban_ids), chunk_size) :
+			with self.createsession() as session :
+				bans = session.scalars(select(Bans).where(Bans.ban_id.in_(ban_ids[start :start + chunk_size]),
+				                                          Bans.status.in_(RESTORABLE))).all()
+				for ban in bans :
+					session.delete(ban)
+				self.commit(session)
+				deleted += len(bans)
+		logging.info(f"Permanently removed {deleted}/{len(ban_ids)} bans ({reason})")
+		return deleted
 
 	# ============================================================
 	def delete_permanent(self, ban: int | Type[Bans], reason: str = "no reason given") -> bool :

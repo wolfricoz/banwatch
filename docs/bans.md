@@ -30,6 +30,7 @@ Every ban in Banwatch has one status. Your own server ban is not affected by it.
 | Pending | Waiting for Banwatch staff to review it. | No |
 | Awaiting evidence | Banwatch asked your server for evidence. The ban is hidden until you add it and staff approve it. | No |
 | Disputed | The banned user reported the ban with `/appeal report`. It is hidden while Banwatch checks it. | No |
+| Unaudited (pre-BanWatch) | Shared. The ban is from before your server added Banwatch and has not been checked against the ban rules yet. | Yes |
 | Approved | Shared. Staff did not review evidence for it. | Yes |
 | Verified | Shared. Staff reviewed the evidence. | Yes |
 | Hidden | Kept private, by your server or by an automatic rule. | No |

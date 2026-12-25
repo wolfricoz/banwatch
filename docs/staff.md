@@ -53,10 +53,12 @@ within 30 days.
 
 ## Ban statuses
 
-Every ban has one status: pending, awaiting evidence, disputed, approved, verified, hidden, rejected or lifted. What they
-mean is explained in [Bans](bans.md#ban-statuses). Only approved and verified bans are shared. For staff:
+Every ban has one status: pending, awaiting evidence, disputed, unaudited, approved, verified, hidden, rejected or lifted. What they
+mean is explained in [Bans](bans.md#ban-statuses). Only unaudited, approved and verified bans are shared. For staff:
 * **Hide Ban** in the review queue makes a ban *rejected*. *Hidden* is for bans that the server or an automatic rule keeps
   private, and for `/staff banvisibility`.
+* *Unaudited* bans are from before a server added BanWatch and never went through the ban checker. `/staff audit_bans` checks them.
+* A server that opts out with `/config prebanwatch` has its imported bans deleted, not hidden. Hidden, rejected and disputed bans and bans awaiting evidence stay, so opting out and back in can't undo a staff decision.
 * **Inform Server** makes it *awaiting evidence*, or keeps it *disputed* if the banned user reported it.
 * *Disputed* only comes from a report and can't be chosen by hand. It ends when you approve or hide the ban, when the server
   hides it, or when the user is unbanned.

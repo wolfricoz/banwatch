@@ -1,11 +1,11 @@
-from sqlalchemy import Select, delete, func
+from sqlalchemy import Select, delete, func, update
 
 from database.current import BanSuppressions
 from database.transactions.DatabaseController import DatabaseTransactions
 
 
 class SuppressionTransactions(DatabaseTransactions) :
-	"""Bans removed by expiry or erasure that the sweep must not re-import; see classes/ban/retention.py."""
+	"""Removed bans the sweep must not re-import; see classes/ban/retention.py and prebanwatch.py."""
 
 	# ============================================================
 	def add(self, ban_id: int, guild_id: int, reason_code: str) -> None :
@@ -16,6 +16,29 @@ class SuppressionTransactions(DatabaseTransactions) :
 			else :
 				row.reason_code = reason_code
 			self.commit(session)
+
+	# ============================================================
+	def add_bulk(self, ban_ids: list[int], guild_id: int, reason_code: str, chunk_size: int = 500) -> None :
+		"""add() for many bans of one server."""
+		for start in range(0, len(ban_ids), chunk_size) :
+			chunk = ban_ids[start :start + chunk_size]
+			with self.createsession() as session :
+				known = set(session.scalars(Select(BanSuppressions.ban_id).where(BanSuppressions.ban_id.in_(chunk))))
+				if known :
+					session.execute(update(BanSuppressions).where(BanSuppressions.ban_id.in_(known))
+					                .values(reason_code=reason_code))
+				session.add_all([BanSuppressions(ban_id=ban_id, guild_id=guild_id, reason_code=reason_code)
+				                 for ban_id in chunk if ban_id not in known])
+				self.commit(session)
+
+	# ============================================================
+	def clear_reason(self, guild_id: int, reason_code: str) -> int :
+		"""Clears the server's suppressions with this code, so the sweep imports those bans again. Returns how many."""
+		with self.createsession() as session :
+			result = session.execute(delete(BanSuppressions).where(BanSuppressions.guild_id == guild_id,
+			                                                       BanSuppressions.reason_code == reason_code))
+			self.commit(session)
+			return result.rowcount
 
 	# ============================================================
 	def exists(self, ban_id: int) -> bool :

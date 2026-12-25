@@ -56,7 +56,8 @@ class ConfigLogFormatTests(Quiet) :
 class ConfigCommandTests(Quiet) :
 	def setUp(self) :
 		super().setUp()
-		for target in ("ConfigData", "queue", "ConfigUtils", "ServerTransactions", "OnboardingLayout", "HelpLayout") :
+		for target in ("ConfigData", "queue", "ConfigUtils", "ServerTransactions", "OnboardingLayout", "HelpLayout",
+		               "prebanwatch") :
 			patcher = patch(f"modules.Config.{target}")
 			setattr(self, target, patcher.start())
 			self.addCleanup(patcher.stop)

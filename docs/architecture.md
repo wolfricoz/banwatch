@@ -309,7 +309,9 @@ flowchart TD
 
     SCAN --> KNOWN{"Already known?"}
     KNOWN -->|yes| NEXT["Next ban"]
-    KNOWN -->|no| RUN["BanChecker.run + evaluate_ban<br/>server_only = true"]
+    KNOWN -->|no| OPT{"Server opted out and not<br/>banned since BanWatch joined?"}
+    OPT -->|yes| NEXT
+    OPT -->|no| RUN["BanChecker.run + evaluate_ban<br/>server_only = true"]
     RUN --> NEXT
     NEXT --> SCAN
 
@@ -319,7 +321,8 @@ flowchart TD
 ```
 
 `classes/bans.py:update` and `check_guild_bans`. This is also the repair path: once a server
-fixes its mod channel, the next sweep picks up every ban it missed in the meantime.
+fixes its mod channel, the next sweep picks up every ban it missed in the meantime. The opt-out for
+pre-BanWatch bans is `classes/ban/prebanwatch.py`.
 
 ---
 

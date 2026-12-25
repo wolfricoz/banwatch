@@ -17,7 +17,7 @@ import discord
 from discord_py_utilities.messages import send_message
 
 from classes.configdata import ConfigData
-from data.config.mappings import Channels
+from data.config.mappings import Channels, IMPORT_PREBANWATCH
 
 # Unlike ageverifier, BanWatch does not seed per-guild toggle rows, so an unset key has to mean
 # "on" here or nobody would ever see one of these. Turning it off writes an explicit DISABLED.
@@ -32,6 +32,7 @@ CONFIG_LABELS = {
 	"allow_appeals" : "Ban appeals",
 	"invite" : "Invite link",
 	LOG_CHANGES_KEY : "Log config changes",
+	IMPORT_PREBANWATCH : "Pre-BanWatch bans",
 }
 CHANNEL_KEYS = {str(c) for c in Channels}
 

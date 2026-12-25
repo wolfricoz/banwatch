@@ -16,6 +16,10 @@ available_toggles = {
 	'log_config_changes': "Post a notice in the mod channel whenever this server's BanWatch configuration is changed, from Discord or from the dashboard.",
 }
 
+# Whether bans made before BanWatch joined are imported (classes/ban/prebanwatch.py). Unset counts as enabled. Not in
+# available_toggles: changing it also hides or restores bans, so it has its own command, /config prebanwatch.
+IMPORT_PREBANWATCH = "import_prebanwatch"
+
 class Channels(StrEnum):
 	MOD_CHANNEL = "modchannel"
 	INVITE = "INVITE_CHANNEL"

@@ -35,7 +35,7 @@ Banwatch staff". It does not mean Banwatch has established what happened; the
 ban remains the reporting server's decision.
 
 **Ban status** — The one state a ban is in: pending, awaiting evidence, disputed,
-approved, verified, hidden, rejected or lifted. Other servers only see approved
+unaudited, approved, verified, hidden, rejected or lifted. Other servers only see unaudited, approved
 and verified bans. See [Bans](bans.md#ban-statuses).
 
 **Disputed ban** — A ban that the banned user reported to BanWatch with

@@ -5,6 +5,7 @@ import discord
 from discord_py_utilities.messages import send_response
 
 from classes.ConfigSetup import ConfigSetup
+from classes.ban import prebanwatch
 from database.transactions.ServerTransactions import ServerTransactions
 from project.data import DOCUMENTATION, TERMS_OF_SERVICE
 
@@ -37,7 +38,10 @@ To get started with BanWatch, you need to configure it. There are a few ways to 
 2. **Manual Setup**: This allows you to configure the bot manually on Discord using the `/config` command for more granular control.
 3. **Dashboard Setup**: Configure the bot through our web dashboard for an easy-to-use interface.
 
-Please select one of the setup methods below to begin.
+**First: should BanWatch import the bans you made before adding it?**
+They are imported and shared with other servers once a mod channel is set, unless you choose **Don't import**. You can change this later with `/config prebanwatch`.
+
+Then select one of the setup methods below to begin.
 
 -# By using Banwatch, your server agrees to the [Terms of Service](""" + TERMS_OF_SERVICE + """) and the [Ban Guidelines](""" + BAN_GUIDELINES + """).
 """
@@ -48,6 +52,8 @@ Please select one of the setup methods below to begin.
 	)
 
 
+	# Above the setup buttons: the import starts once setup has set a mod channel.
+	existing_bans = discord.ui.ActionRow()
 	actions = discord.ui.ActionRow()
 
 	# ============================================================
@@ -67,6 +73,20 @@ Please select one of the setup methods below to begin.
 			await send_response(interaction, "You need the **Manage Server** permission to run setup.", ephemeral=True)
 			return False
 		return True
+
+	# ============================================================
+	@existing_bans.button(label="Import existing bans", style=discord.ButtonStyle.secondary,
+	                      custom_id="onboarding_import_prebanwatch")
+	async def onboarding_import_prebanwatch(self, interaction: discord.Interaction, button: discord.ui.Button) :
+		if await self.can_run_setup(interaction) :
+			await prebanwatch.respond(interaction, True)
+
+	# ============================================================
+	@existing_bans.button(label="Don't import", style=discord.ButtonStyle.secondary,
+	                      custom_id="onboarding_skip_prebanwatch")
+	async def onboarding_skip_prebanwatch(self, interaction: discord.Interaction, button: discord.ui.Button) :
+		if await self.can_run_setup(interaction) :
+			await prebanwatch.respond(interaction, False)
 
 	# ============================================================
 	@actions.button(label="Automatic Setup", style=discord.ButtonStyle.primary, custom_id="onboarding_automatic_setup")

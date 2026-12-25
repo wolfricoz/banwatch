@@ -5,6 +5,7 @@ from discord.ext import commands
 from discord_py_utilities.messages import send_response
 from discord_py_utilities.permissions import check_missing_guild_permissions
 
+from classes.ban import prebanwatch
 from classes.config.utils import ConfigUtils
 from classes.configdata import ConfigData
 from classes.permissions import PermissionsCheck, channel_problems, permission_home
@@ -95,9 +96,12 @@ class Config(commands.GroupCog, name="config") :
 			                "some features won't work there until they're enabled.")
 		message = f"Set **{option.name}** to {channel.mention}."
 		if option.value == Channels.MOD_CHANNEL :
-			message += ("\n\nIf this is your first mod channel, BanWatch will now import your server's existing bans. "
-			            "Bans that need evidence will get a request in this channel, "
-			            "__**so expect a burst of messages there.**__")
+			if prebanwatch.opted_out(interaction.guild.id) :
+				message += "\n\nBans made before BanWatch joined are not imported, as chosen with `/config prebanwatch`."
+			else :
+				message += ("\n\nIf this is your first mod channel, BanWatch will now import your server's existing bans. "
+				            "Bans that need evidence will get a request in this channel, "
+				            "__**so expect a burst of messages there.**__ Don't want this? Run `/config prebanwatch` now.")
 			if missing_ban := check_missing_guild_permissions(interaction.guild, ["ban_members"]) :
 				warnings.append(f"⚠️ I'm missing {format_permissions(missing_ban)} server-wide, so I can't read "
 				                f"your bans to import them. Enable it under **Server Settings → Roles → {role}**.")
@@ -148,6 +152,21 @@ class Config(commands.GroupCog, name="config") :
 		                    f"Your server's visibility has been set to: {'hidden' if hide is True else 'Visible'}\n\n"
 		                    f"Your bans may temporarily still be available in the checkall cache, which is reloaded every 10 minutes",
 		                    ephemeral=True)
+
+	# ============================================================
+	@app_commands.command(name="prebanwatch", description="Choose whether bans made before BanWatch joined are imported.")
+	@app_commands.choices(bans=[Choice(name="Import them", value="yes"), Choice(name="Don't import them, delete any already imported", value="no")])
+	@app_commands.describe(bans="What to do with the bans your server made before it added BanWatch.")
+	@app_commands.checks.has_permissions(manage_guild=True)
+	@app_commands.guild_only()
+	async def prebanwatch(self, interaction: discord.Interaction, bans: Choice[str]) :
+		"""
+		Chooses whether bans made before BanWatch joined your server are added to BanWatch. If you opt out, they are not imported, and the ones that were already imported are permanently deleted from BanWatch with their evidence and appeals, without any message. New bans are not affected. Opting back in imports the bans from Discord again, without the old evidence.
+
+		**Permissions:**
+		- `Manage Server`
+		"""
+		await prebanwatch.respond(interaction, bans.value == "yes")
 
 	# ============================================================
 	@app_commands.command(name="toggles", description="Enable or disable optional BanWatch behaviour for this server.")

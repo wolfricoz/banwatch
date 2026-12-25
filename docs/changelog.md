@@ -22,6 +22,12 @@ top.
   asked for evidence. See
   [When Banwatch asks you for evidence](evidence.md#when-banwatch-asks-you-for-evidence).
 - Making a hidden ban visible gives it back the status it had before.
+- You can now **keep bans from before you added BanWatch out of it**. BanWatch
+  asks when it joins, and `/config prebanwatch` changes it later. Bans that were
+  already imported are deleted from BanWatch without any message, and come back
+  from your Discord ban list if you change your mind.
+- Bans from before a server added BanWatch that were never checked against the
+  ban rules now show the status *unaudited*. They are still shared.
 
 ## 3.4 — Warning system
 

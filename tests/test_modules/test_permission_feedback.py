@@ -228,16 +228,25 @@ class PermissionReportTests(Quiet) :
 class ConfigChangeTests(Quiet) :
 	def setUp(self) :
 		super().setUp()
-		for target in ("ConfigData", "queue", "ConfigUtils") :
+		for target in ("ConfigData", "queue", "ConfigUtils", "prebanwatch") :
 			patcher = patch(f"modules.Config.{target}")
 			setattr(self, target, patcher.start())
 			self.addCleanup(patcher.stop)
+		self.prebanwatch.opted_out.return_value = False
 
 	async def run_change(self, channel, guild, option=None) :
 		interaction = make_interaction(guild=guild, channel=channel)
 		option = option or app_commands.Choice(name="Mod Channel", value="modchannel")
 		await Config.change.callback(Config(MagicMock()), interaction, option, channel)
 		return interaction.response.send_message.call_args
+
+	async def test_the_import_notice_follows_the_prebanwatch_choice(self) :
+		guild = make_guild()
+		self.assertIn("burst of messages", (await self.run_change(make_channel(guild), guild)).args[0])
+		self.prebanwatch.opted_out.return_value = True
+		message = (await self.run_change(make_channel(guild), guild)).args[0]
+		self.assertIn("are not imported", message)
+		self.assertNotIn("burst of messages", message)
 
 	@staticmethod
 	def make_thread(guild, perms) :

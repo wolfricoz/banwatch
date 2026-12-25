@@ -474,7 +474,7 @@ class BanChecker() :
 			await warn_missing_ban_channel(guild, problem=UNREACHABLE, source="ban", exclude=mod_channel)
 
 	# ============================================================
-	async def evaluate_ban(self, guild, server_only=False, approved_by: str = "system: ban sweep",
+	async def evaluate_ban(self, guild, server_only=False, approved_by: str = ban_status.SWEEP,
 	                       notify_user: bool = False) :
 		"""this function decides the verdict. approved_by labels the automatic approvals below (the APPROVE
 		verdict, and PROMPT when server_only); callers other than the sweep say who they are. Those approvals
@@ -519,7 +519,7 @@ class BanChecker() :
 					return
 
 				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
-				                     check_result=self.status)
+				                     check_result=self.status, approved_by=approved_by)
 				return
 
 			case BanCheckerStatus.APPROVE :
@@ -564,10 +564,10 @@ class BanChecker() :
 
 			case BanCheckerStatus.SHORT :
 				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
-				                     check_result=self.status)
+				                     check_result=self.status, approved_by=approved_by)
 
 			case _ :
 				logging.info("Ban is pending review, adding to database with pending tag.")
 				self.reason = "Ban pending review: " + self.reason
 				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
-				                     check_result=self.status)
+				                     check_result=self.status, approved_by=approved_by)

@@ -29,7 +29,7 @@ Almost everything comes from the servers that use Banwatch, not from you.
 - The server that banned you, and the moderator's name
 - The ban reason, as the server wrote it or as chosen from Banwatch's list of standard reasons
 - Evidence the server added: text, and screenshots or other files
-- Status: whether the ban is waiting for review, waiting for evidence, disputed by you, shared, shared with evidence reviewed by Banwatch staff ("verified"), hidden, rejected by staff, or lifted by the server
+- Status: whether the ban is waiting for review, waiting for evidence, disputed by you, shared, shared from before the server added Banwatch and not checked yet, shared with evidence reviewed by Banwatch staff ("verified"), hidden, rejected by staff, or lifted by the server
 - A history of that status: each change, when it was made, who or what made it, and where. It does not contain the ban reason or the text of a report
 - The dates the record was created, changed, or renewed
 - Which Discord messages show the ban, so they can be updated or removed
@@ -98,6 +98,7 @@ A ban record is deleted automatically when one of these comes first:
 | Hidden or rejected ban | 90 days after Banwatch recorded it |
 | Ban that is disputed or waiting for evidence | 90 days after your report or the request for evidence, but never longer than the ban would have been kept if it had stayed shared |
 | Ban that the server lifted (unban) | 30 days after the unban |
+| Ban from before the server added Banwatch, if the server chooses not to share those | Deleted when the server makes that choice, unless the ban is hidden, rejected, disputed or waiting for evidence |
 
 When a record is deleted, its evidence, status history, appeals, reports and the messages about it in Banwatch's own staff channels go with it, and the messages in other servers are removed. The server that banned you is told the record was removed. So that a deleted ban is not imported again while it still stands, we keep a minimal entry (the ban's ID, the reason it was removed, and the date) until the server lifts the ban.
 

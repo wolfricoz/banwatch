@@ -13,6 +13,7 @@ from discord_py_utilities.invites import check_guild_invites
 from discord_py_utilities.messages import send_message
 
 from classes.appeal import inform_user
+from classes.ban import prebanwatch
 from classes.ban.ban_channel import SLOW_COOLDOWN, UNREACHABLE, UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.configdata import ConfigData
 from classes.queue import queue
@@ -35,13 +36,14 @@ SWEEP_NOTICE_DAYS = 30
 
 
 # ============================================================
-async def recently_banned_ids(guild: discord.Guild, days: int = SWEEP_NOTICE_DAYS) -> set[int] :
-	"""Ids of users banned in `guild` within `days`, read from the audit log.
+async def recently_banned_ids(guild: discord.Guild, days: int = SWEEP_NOTICE_DAYS,
+                              since: datetime | None = None) -> set[int] :
+	"""Ids of users banned in `guild` within `days`, or after `since` if given, read from the audit log.
 
 	Discord's ban list carries no date, so the audit log (kept 45 days) is the only source. Without View Audit
 	Log, or if Discord refuses, this returns an empty set and nobody from this sweep is notified: the safe
-	direction for a bulk import."""
-	since = datetime.now(tz=timezone.utc) - timedelta(days=days)
+	direction for a bulk import. An opted-out server's import skips everyone then (classes/ban/prebanwatch.py)."""
+	since = since or datetime.now(tz=timezone.utc) - timedelta(days=days)
 	recent = set()
 	try :
 		async for entry in guild.audit_logs(limit=None, action=discord.AuditLogAction.ban, after=since) :
@@ -515,8 +517,13 @@ class Bans(metaclass=Singleton) :
 		# Read from the audit log on the first new ban only, so a sweep that finds nothing costs nothing extra.
 		recent_ids: set[int] | None = None
 		# Bans removed by expiry or erasure must not come back while they stand on Discord (DPIA action 12).
+		# Those removed by the pre-BanWatch opt-out do come back once the server opts in again.
+		await prebanwatch.sync(bot, guild.id)
 		suppressed = SuppressionTransactions().get_ids_for_guild(guild.id)
 		seen: set[int] = set()
+		# Read from the audit log when an opted-out server has a ban we don't know (classes/ban/prebanwatch.py).
+		since_join: set[int] | None = None
+		skipped = 0
 
 		async for banentry in guild.bans(limit=None) :
 			scanned += 1
@@ -529,11 +536,20 @@ class Bans(metaclass=Singleton) :
 			ban_id = banentry.user.id + guild.id
 			seen.add(ban_id)
 			if ban_id in suppressed :
+				# Marks it as seen: a flagged ban whose removal still waits must not count as lifted.
+				server.check_ban(banentry.user.id)
 				continue
 			if banentry.user.bot :
 				continue
 			if server.check_ban(banentry.user.id) :
 				continue
+			# Asked per ban: the server may opt out while its list is being imported.
+			if prebanwatch.opted_out(guild.id) :
+				if since_join is None :
+					since_join = await prebanwatch.banned_since_join(guild)
+				if banentry.user.id not in since_join :
+					skipped += 1
+					continue
 			from classes.ban.BanChecker import BanChecker
 			if recent_ids is None :
 				recent_ids = await recently_banned_ids(guild)
@@ -550,6 +566,9 @@ class Bans(metaclass=Singleton) :
 		# re-ban creates a fresh record. Only after a complete scan, or a partial list would clear too much.
 		if suppressed :
 			SuppressionTransactions().clear_missing(guild.id, seen)
+
+		if skipped :
+			logging.info(f"Skipped {skipped} pre-BanWatch bans in {guild.name}({guild.id}): the server opted out")
 
 		missed_targets = server.check_missed_ids()
 		removed = server.remove_missing_ids(missed_targets)

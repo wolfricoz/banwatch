@@ -13,8 +13,8 @@ longer than it would have if it had stayed shared.
 
 Soft-deleted bans (the user was unbanned) are not handled here: modules.databasetasks purges them after 30 days.
 
-remove_ban() is the one full removal, used by expiry and by /dev erase_ban: the copies delivered to servers,
-BanWatch's staff copies, the record with its evidence, appeals and stored reports, a notice to the origin server stating the
+remove_ban() is the one full removal, used by expiry, by /dev erase_ban and by a server's pre-BanWatch opt-out: the copies
+delivered to servers, BanWatch's staff copies, the record with its evidence, appeals and stored reports, a notice to the origin server stating the
 reason, and a suppression row so the sweep does not re-import the ban while it still stands on Discord. For a
 record about a minor the notice gives no reason, type or period, so it cannot reveal the user's age.
 
@@ -261,9 +261,11 @@ async def notify_removals(bot, removals: list[Removal], day: datetime | None = N
 
 # ============================================================
 async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = None, category: str | None = None,
-                     expires_at: datetime | None = None, notify: bool = True) -> Removal | None :
+                     expires_at: datetime | None = None, notify: bool = True,
+                     silent: bool = False) -> Removal | None :
 	"""Fully removes a ban from BanWatch (see the module docstring). Returns None if the ban does not exist.
 	notify False leaves out the origin server's notice, for a caller that sends a summary instead (apply()).
+	silent also deletes the delivered copies without a reply: nobody is told (classes/ban/prebanwatch.py).
 	Discord failures are logged and never stop the database removal or the suppression."""
 	from classes.bans import Bans
 	ban = BanTransactions().get(ban_id, override=True)
@@ -273,9 +275,9 @@ async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = No
 	is_minor = bool(ban.minor_status) or reason_code in MINOR_CODES
 	text = reason_text(reason_code, None if is_minor else period, None if is_minor else category)
 	notice = None if is_minor else text
-	steps = [("delivered copies", lambda : Bans().revoke_bans(bot, ban_id, f"Removed from BanWatch: {text}")),
+	steps = [("delivered copies", lambda : Bans().revoke_bans(bot, ban_id, None if silent else f"Removed from BanWatch: {text}")),
 	         ("staff copies", lambda : staffcopies.delete_copies(bot, ban_id, ban.message))]
-	if notify :
+	if notify and not silent :
 		steps.append(("origin notice", lambda : _notify_origin(bot, ban.gid, ban_id, ban.uid, notice)))
 	for step, action in steps :
 		try :

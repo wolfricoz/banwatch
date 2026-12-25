@@ -10,16 +10,17 @@ The website reads and writes the same column (App\\Support\\BanStatus in botdash
 PENDING = "pending"  # waits for BanWatch staff
 AWAITING_EVIDENCE = "awaiting_evidence"  # hidden until the server adds evidence; no report behind it
 DISPUTED = "disputed"  # hidden while a /appeal report about it is checked; only a report leads here
+UNAUDITED = "unaudited"  # shared, from before BanWatch joined, never went through the ban checker (/staff audit_bans)
 APPROVED = "approved"  # shared, evidence not reviewed
 VERIFIED = "verified"  # shared, evidence reviewed by staff
 HIDDEN = "hidden"  # kept private by the server, by staff or by an automatic rule
 REJECTED = "rejected"  # staff reviewed it and did not share it
 LIFTED = "lifted"  # the user was unbanned; bans.deleted_at starts the 30 days until it is purged
 
-STATUSES = (PENDING, AWAITING_EVIDENCE, DISPUTED, APPROVED, VERIFIED, HIDDEN, REJECTED, LIFTED)
+STATUSES = (PENDING, AWAITING_EVIDENCE, DISPUTED, UNAUDITED, APPROVED, VERIFIED, HIDDEN, REJECTED, LIFTED)
 
 # Other servers see these.
-SHARED = (APPROVED, VERIFIED)
+SHARED = (UNAUDITED, APPROVED, VERIFIED)
 # Kept from other servers by a decision or an open question, as opposed to a new ban nobody has looked at (PENDING).
 CONCEALED = (HIDDEN, REJECTED, AWAITING_EVIDENCE, DISPUTED)
 # What a concealed ban can go back to when it is made visible again.
@@ -31,6 +32,7 @@ LABELS = {
 	PENDING           : "Pending",
 	AWAITING_EVIDENCE : "Awaiting evidence",
 	DISPUTED          : "Disputed",
+	UNAUDITED         : "Unaudited (pre-BanWatch)",
 	APPROVED          : "Approved",
 	VERIFIED          : "Verified",
 	HIDDEN            : "Hidden",
@@ -58,6 +60,9 @@ EVIDENCE_ADDED = "evidence_added"
 REVOKED = "revoked"
 UNBANNED = "unbanned"
 
+# Who made a change when the two-hourly sweep did (changed_by and approved_by).
+SWEEP = "system: ban sweep"
+
 
 # ============================================================
 def legacy_flags(status: str, approved: bool = False, verified: bool = False) -> dict[str, bool] :
@@ -65,7 +70,7 @@ def legacy_flags(status: str, approved: bool = False, verified: bool = False) ->
 	a rollback behaves as before; nothing in the bot reads them. HIDDEN and LIFTED leave approved and verified alone."""
 	if status in (HIDDEN, LIFTED) :
 		flags = {"approved" : bool(approved), "verified" : bool(verified)}
-		return {**flags, "hidden" : True} if status == HIDDEN else flags
+		return {**flags, "hidden" : True} if status != LIFTED else flags
 	if status in CONCEALED :
 		return {"approved" : True, "verified" : bool(verified), "hidden" : True}
 	return {"approved" : status != PENDING, "verified" : status == VERIFIED, "hidden" : False}

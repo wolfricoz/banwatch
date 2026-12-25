@@ -31,7 +31,7 @@ it there) or give it **Manage Threads**.
 
 | Key                        | Stored value               | Set via                                       | Description                                                                                                                                                                                                                                    |
 |----------------------------|----------------------------|-----------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `MOD_CHANNEL`              | `modchannel`               | `/config change` → *Mod Channel*              | The primary channel where BanWatch posts ban info and moderation logs. Setting it for the first time triggers an initial import of the server's existing bans, so expect a burst of messages. This is the one channel every server should set. |
+| `MOD_CHANNEL`              | `modchannel`               | `/config change` → *Mod Channel*              | The primary channel where BanWatch posts ban info and moderation logs. Setting it for the first time triggers an initial import of the server's existing bans (unless you opted out with `/config prebanwatch`), so expect a burst of messages. This is the one channel every server should set. |
 | `INVITE`                   | `INVITE_CHANNEL`           | `/invite set_channel`                         | The channel used when BanWatch generates an invite back to a server a user was banned from, so staff can review context.                                                                                                                       |
 | `WARNING_EVIDENCE_ARCHIVE` | `WARNING_EVIDENCE_ARCHIVE` | `/config change` → *Warning Evidence Archive* | The channel where evidence attached to warnings is stored.                                                                                                                                                                                     |
 | `WARNING_LOG`              | `WARNING_LOG`              | `/config change` → *Warning Log*              | The channel where issued warnings are recorded.                                                                                                                                                                                                |
@@ -89,6 +89,16 @@ A couple of per-server settings are handled outside this file:
 - **Visibility** — whether your server's bans appear in public lookups. Stored
   on the server record and toggled with `/config visibility`. Hidden bans may
   still appear in the `checkall` cache for up to 10 minutes until it refreshes.
+- **Pre-BanWatch bans** (`import_prebanwatch`) — whether bans made before
+  BanWatch joined are imported. On by default; BanWatch asks when it joins and
+  `/config prebanwatch` changes it. When off, they are not added, and any that
+  were already imported are permanently deleted from BanWatch, with their
+  evidence and appeals and without a message. Turning it back on imports the
+  bans from your Discord ban list again, without the old evidence. Bans that
+  are hidden, rejected, disputed or waiting for evidence are not deleted; other
+  servers don't see those. Bans that were shared by an import before
+  December 2026 can't always be told apart from your own shared bans; hide those
+  with `/config visibility` or ask BanWatch staff.
 
 ---
 

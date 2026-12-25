@@ -71,6 +71,13 @@ Banwatch staff checked that the evidence supports the ban reason as written.
 Banwatch does not establish what happened: the ban remains the reporting
 server's decision, and other servers make their own.
 
+**Can I keep bans from before I added BanWatch out of it?**
+Yes. Press **Don't import** in the welcome message, or run
+`/config prebanwatch` at any time. Older bans are then not added, and any that
+were already imported are deleted from BanWatch, with their evidence, without a
+message. If you change it back, BanWatch imports them from your Discord ban list
+again, but the evidence is gone. New bans work as usual.
+
 **Can I hide my server's bans from public lookups?**
 Yes. Run `/config visibility` and set it to hidden. Note your bans may still
 appear in the `checkall` cache for up to 10 minutes until it refreshes.

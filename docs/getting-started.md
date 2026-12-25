@@ -41,6 +41,9 @@ staff channel works well). The first time you do this, BanWatch adds all of your
 server's existing bans to its database, so don't be surprised by a burst of
 messages — that's normal and only happens once.
 
+Don't want your older bans in BanWatch? Press **Don't import** in the welcome
+message, or run `/config prebanwatch`, **before** you set the mod channel.
+
 That's it. BanWatch is now working in the background.
 
 ## Step 3 — Check the bot can work
