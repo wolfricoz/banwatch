@@ -1,8 +1,9 @@
 """Tests for the API token: the API_TOKEN rename with its legacy fallback, and rotate_api_token.py.
 
-The rotation script edits two live env files with a secret in them, so the tests cover what must never go
-wrong: other lines survive, both files end up with the same token, the legacy key is removed, nothing is
-written when a file is missing, and the token never appears in the output.
+The rotation script edits live env files with a secret in them (BanWatch's, AgeVerifier's and optionally Forum
+Manager's), so the tests cover what must never go wrong: other lines survive, every file ends up with the same
+token, the legacy key is removed, nothing is written when a file is missing, and the token never appears in the
+output.
 """
 import contextlib
 import io
@@ -93,6 +94,84 @@ class Rotate(unittest.TestCase) :
 		with self.assertRaises(FileNotFoundError) :
 			rotation.rotate(self.banwatch, self.folder / "missing.env")
 		self.assertEqual(self.banwatch.read_text(encoding="utf-8"), before)
+
+	def _forummanager(self) -> Path :
+		path = self.folder / "forummanager.env"
+		path.write_text("# forum\nDISCORD_TOKEN=fm\nBANWATCH_TOKEN=old\nDEBUG=FALSE\n", encoding="utf-8")
+		return path
+
+	def _contents(self) -> dict[str, bytes] :
+		return {path.name : path.read_bytes() for path in self.folder.iterdir()}
+
+	def _main(self, *extra: str) -> tuple[int, str] :
+		output = io.StringIO()
+		with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output) :
+			code = rotation.main(["--banwatch-env", str(self.banwatch), "--ageverifier-env", str(self.ageverifier),
+			                      *extra])
+		return code, output.getvalue()
+
+	def test_three_files_get_the_same_new_token(self) :
+		forummanager = self._forummanager()
+		token = rotation.rotate(self.banwatch, self.ageverifier, forummanager_env=forummanager)
+		self.assertNotEqual(token, "old")
+		self.assertEqual(_value(self.banwatch, "API_TOKEN"), token)
+		self.assertEqual(_value(self.ageverifier, "BANWATCH_TOKEN"), token)
+		self.assertEqual(forummanager.read_text(encoding="utf-8"),
+		                 f"# forum\nDISCORD_TOKEN=fm\nBANWATCH_TOKEN={token}\nDEBUG=FALSE\n")
+		self.assertEqual(sorted(self._contents()), [".env", "forummanager.env", "main.env"], "no temp files left")
+
+	def test_a_missing_third_file_changes_nothing(self) :
+		before = self._contents()
+		code, output = self._main("--forummanager-env", str(self.folder / "missing.env"))
+		self.assertEqual(code, 1)
+		self.assertIn("Not rotated", output)
+		self.assertEqual(self._contents(), before)
+
+	def test_a_failure_while_preparing_the_third_file_changes_nothing(self) :
+		forummanager = self._forummanager()
+		before = self._contents()
+		prepare = rotation._prepare
+
+		def fail_on_third(path: Path, content: str) -> Path :
+			if path == forummanager :
+				raise PermissionError("no write access")
+			return prepare(path, content)
+
+		with patch.object(rotation, "_prepare", side_effect=fail_on_third), self.assertRaises(PermissionError) :
+			rotation.rotate(self.banwatch, self.ageverifier, forummanager_env=forummanager)
+		self.assertEqual(self._contents(), before, "files unchanged and no temp files left")
+
+	def test_main_with_forummanager_lists_the_file_without_a_reminder(self) :
+		forummanager = self._forummanager()
+		code, output = self._main("--forummanager-env", str(forummanager))
+		self.assertEqual(code, 0)
+		token = _value(self.banwatch, "API_TOKEN")
+		self.assertEqual(_value(forummanager, "BANWATCH_TOKEN"), token)
+		self.assertNotIn(token, output)
+		self.assertIn(rotation.fingerprint(token), output)
+		self.assertIn(str(forummanager), output)
+		self.assertNotIn("Forum Manager was not updated", output)
+
+	def test_main_without_forummanager_leaves_it_alone_and_prints_a_reminder(self) :
+		forummanager = self._forummanager()
+		before = forummanager.read_bytes()
+		code, output = self._main()
+		self.assertEqual(code, 0)
+		self.assertEqual(forummanager.read_bytes(), before)
+		token = _value(self.banwatch, "API_TOKEN")
+		self.assertEqual(_value(self.ageverifier, "BANWATCH_TOKEN"), token)
+		self.assertNotIn(token, output)
+		self.assertIn("Forum Manager was not updated", output)
+		self.assertIn("--forummanager-env", output)
+
+	def test_restart_takes_all_three_programs(self) :
+		with patch.object(rotation.subprocess, "run") as run :
+			run.return_value.returncode = 0
+			code, _ = self._main("--forummanager-env", str(self._forummanager()),
+			                     "--restart", "banwatch", "ageverifier", "forummanager")
+		self.assertEqual(code, 0)
+		self.assertEqual([call.args[0][-1] for call in run.call_args_list],
+		                 ["banwatch", "ageverifier", "forummanager"])
 
 	def test_main_never_prints_the_token(self) :
 		output = io.StringIO()
