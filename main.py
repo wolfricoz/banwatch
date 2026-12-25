@@ -15,6 +15,7 @@ from fastapi import FastAPI
 
 import api
 # from api import bans_router, config_router
+from api.access_log import hide_user_ids_in_access_log
 from classes.bans import Bans
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
@@ -97,6 +98,8 @@ app = FastAPI(lifespan=lifespan,
               redoc_url=None,
               openapi_url=None,
               )
+# uvicorn sets up its loggers before it imports this file, so the filter goes on top of that.
+hide_user_ids_in_access_log()
 routers = []
 for router in api.__all__ :
 	try :
