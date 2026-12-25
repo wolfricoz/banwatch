@@ -28,6 +28,7 @@ Almost everything comes from the servers that use Banwatch, not from you.
 - Your Discord user ID, and your username when a message about the ban is shown
 - The server that banned you, and the moderator's name
 - The ban reason, as the server wrote it or as chosen from Banwatch's list of standard reasons
+- For a ban that a server copied from another server's ban (a cross-ban): which ban it was copied from
 - Evidence the server added: text, and screenshots or other files. For each piece: who may see it, who submitted it, which Banwatch staff member decided on it, and who asked for its removal, with the dates
 - Status: whether the ban is waiting for review, waiting for evidence, disputed by you, shared, shared with evidence reviewed by Banwatch staff ("verified"), hidden, rejected by staff, or lifted by the server
 - A history of that status: each change, when it was made, who or what made it, and where. It does not contain the ban reason or the text of a report

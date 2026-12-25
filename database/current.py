@@ -88,6 +88,10 @@ class Bans(Timestamps, Base) :
 	# lesser conduct converted to one), "serious" for a minor's serious-harm conduct record. Both live 2 years and
 	# their evidence is shown to Banwatch staff only. None for everything else.
 	minor_status: Mapped[str | None] = mapped_column(String(32, ), nullable=True)
+	# The ban_id of the ban this one was cross-banned from, set when the ban is recorded (BanChecker.cross_ban_id).
+	# None when it is not a cross-ban or the original is not known. No foreign key: the original may not have a row
+	# yet, or no longer.
+	cross_ban_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
 	proof: Mapped[List["Proof"]] = relationship("Proof", back_populates="ban",
 	                                            cascade="all, save-update, merge, delete, delete-orphan")
 	appeals: Mapped[List["Appeals"]] = relationship("Appeals", back_populates="ban",

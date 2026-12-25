@@ -59,9 +59,11 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 	# ============================================================
 	def add(self, uid: int, gid: int, reason: str, staff: str, status: str = PENDING, remove_deleted: bool = False,
-	        approved_by: str | None = None, reason_code: str = ban_status.ADDED) -> Bans | bool :
+	        approved_by: str | None = None, reason_code: str = ban_status.ADDED,
+	        cross_ban_id: int | None = None) -> Bans | bool :
 		"""approved_by: who approved the ban when it is added as shared (see approver()); it is also recorded as who made
-		the change. A ban that is already stored is re-added, see _readd()."""
+		the change. cross_ban_id: the ban this one was cross-banned from. A ban that is already stored is re-added, see
+		_readd()."""
 		if status not in STATUSES :
 			raise ValueError(f"Unknown ban status: {status}")
 		ban_id = uid + gid
@@ -72,12 +74,12 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			if ServerTransactions().exists(gid) is False :
 				return False
 			if self.exists(ban_id, remove_deleted=remove_deleted) :
-				self._readd(ban_id, status, approved_by)
+				self._readd(ban_id, status, approved_by, cross_ban_id)
 				return self.get(ban_id)
 
 			now = datetime.now(tz=timezone.utc)
 			ban = Bans(ban_id=ban_id, uid=uid, gid=gid, reason=reason, status=status, status_changed_at=now,
-			           staff=staff, deleted_at=None, **ban_status.legacy_flags(status))
+			           staff=staff, deleted_at=None, cross_ban_id=cross_ban_id, **ban_status.legacy_flags(status))
 			if status in SHARED :
 				ban.approved_by = self._approved_by_or_unknown(approved_by, ban_id)
 				ban.approved_at = now
@@ -91,7 +93,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			return ban
 
 	# ============================================================
-	def _readd(self, ban_id: int, status: str, approved_by: str | None) -> None :
+	def _readd(self, ban_id: int, status: str, approved_by: str | None, cross_ban_id: int | None = None) -> None :
 		"""Re-adds a ban we already know about (re-ban, sweep, cross-ban). That must not resurrect a concealed one: it
 		keeps its status, and making it visible goes through /staff banvisibility. What it goes back to then does follow
 		the re-add, so a verification never survives onto a ban that was added again."""
@@ -99,6 +101,9 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			current = session.scalar(select(Bans.status).where(Bans.ban_id == ban_id))
 			if current == LIFTED :
 				return
+			if cross_ban_id is not None :
+				# A re-add that doesn't know the original leaves the stored one alone.
+				session.execute(update(Bans).where(Bans.ban_id == ban_id).values(cross_ban_id=cross_ban_id))
 			if current not in CONCEALED :
 				self.commit(session)
 				self.set_status(ban_id, status, approved_by, ban_status.READDED)
