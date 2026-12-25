@@ -6,14 +6,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import discord
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from classes.ban import prebanwatch, retention
 from classes.ban.prebanwatch import OPT_OUT
 from classes.bans import Bans
 from classes.configdata import ConfigData
 from data.config.mappings import IMPORT_PREBANWATCH
-from database.current import BanStatusHistory, Proof, create_bot_database, drop_bot_database
+from database.current import Bans as BanRow, BanStatusHistory, BanSuppressions, Proof, create_bot_database, drop_bot_database
 from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
@@ -216,8 +216,57 @@ class Sweep(Case) :
 		await self.choose(True)
 		self.assertEqual(await self.sweep(), [1, 2, 3])
 
+	def set_date(self, uid, date) :
+		with self.bans.createsession() as session :
+			session.execute(update(BanRow).where(BanRow.ban_id == uid + GUILD).values(created_at=date))
+			self.bans.commit(session)
+
+	def date(self, uid) :
+		return self.bans.get(uid + GUILD, override=True).created_at.replace(tzinfo=None)
+
+	async def test_a_returning_ban_gets_its_original_date_back_once(self) :
+		old = datetime(2025, 3, 4, 5, 6, 7)
+		for uid, message in ((1, None), (2, 12)) :  # deleted at once, and through the queue
+			self.add(uid, message=message)
+			self.set_date(uid, old)
+		await self.choose(False)
+		await self.run_queue()
+		await self.choose(True)
+		await self.sweep()  # marks what is left; the checker is mocked, so nothing is stored yet
+		for uid in (1, 2) :
+			self.add(uid)
+			self.assertEqual(self.date(uid), old)
+		self.assertEqual(SuppressionTransactions().get_ids_for_guild(GUILD, returning=True), set())
+		# Banned again later: a new ban, with its own date.
+		self.bans.delete_permanent(1 + GUILD)
+		self.add(1)
+		self.assertGreater(self.date(1), old)
+
+	async def test_changing_the_choice_twice_before_a_sweep_keeps_the_date(self) :
+		old = datetime(2025, 3, 4, 5, 6, 7)
+		self.add(1)
+		self.set_date(1, old)
+		for choice in (False, True, False, True) :
+			await self.choose(choice)
+		self.add(1)
+		self.assertEqual(self.date(1), old)
+
+	async def test_a_returning_ban_lifted_meanwhile_leaves_nothing(self) :
+		self.add(9)
+		await self.choose(False)
+		await self.choose(True)
+		await self.sweep()  # user 9 is not on the ban list
+		self.assertEqual(SuppressionTransactions().get_ids_for_guild(GUILD, returning=True), set())
+
+	async def test_other_removals_store_no_date(self) :
+		self.add(1)
+		await self.choose(False)
+		SuppressionTransactions().add(1 + GUILD, GUILD, "erasure")
+		with self.bans.createsession() as session :
+			self.assertIsNone(session.scalar(select(BanSuppressions)).original_created_at)
+
 	async def test_the_sweep_clears_flags_left_after_opting_in(self) :
-		SuppressionTransactions().add_bulk([1 + GUILD], GUILD, OPT_OUT)
+		SuppressionTransactions().add_bulk({1 + GUILD : None}, GUILD, OPT_OUT)
 		SuppressionTransactions().add(2 + GUILD, GUILD, "erasure")
 		self.assertEqual(await self.sweep(), [1, 3])
 

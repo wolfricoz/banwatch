@@ -284,7 +284,8 @@ async def remove_ban(bot, ban_id: int, reason_code: str, period: str | None = No
 			await action()
 		except Exception as e :
 			logging.error(f"Removing ban {ban_id}: {step} failed: {e}", exc_info=True)
-	SuppressionTransactions().add(ban_id, ban.gid, reason_code)
+	# Only the opt-out is silent, and only its bans can come back: they keep their date.
+	SuppressionTransactions().add(ban_id, ban.gid, reason_code, ban.created_at if silent else None)
 	BanTransactions().drop_from_cache(ban)
 	BanTransactions().delete_permanent(ban_id, reason=f"removed from BanWatch: {reason_code}")
 	logging.info(f"Removed ban {ban_id} from BanWatch ({reason_code})")

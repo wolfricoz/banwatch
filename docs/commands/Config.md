@@ -57,7 +57,7 @@ Configure BanWatch for your server. Set channels, toggle features, and check per
 
 **Usage:** `/config prebanwatch <bans>`
 
-> Chooses whether bans made before BanWatch joined your server are added to BanWatch. If you opt out, they are not imported, and the ones that were already imported are permanently deleted from BanWatch with their evidence and appeals, without any message. New bans are not affected. Opting back in imports the bans from Discord again, without the old evidence.
+> Chooses whether bans made before BanWatch joined your server are added to BanWatch. If you opt out, they are not imported, and the ones that were already imported are permanently deleted from BanWatch with their evidence and appeals, without any message. New bans are not affected. Opting back in imports the bans from Discord again with their original date, but without the old evidence.
 
 **Permissions:**
 - `Manage Server`

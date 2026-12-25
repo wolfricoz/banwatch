@@ -94,7 +94,8 @@ A couple of per-server settings are handled outside this file:
   `/config prebanwatch` changes it. When off, they are not added, and any that
   were already imported are permanently deleted from BanWatch, with their
   evidence and appeals and without a message. Turning it back on imports the
-  bans from your Discord ban list again, without the old evidence. Bans that
+  bans from your Discord ban list again with their original date, but without
+  the old evidence. Bans that
   are hidden, rejected, disputed or waiting for evidence are not deleted; other
   servers don't see those. Bans that were shared by an import before
   December 2026 can't always be told apart from your own shared bans; hide those

@@ -11,6 +11,7 @@ from database.current import (BanMessages, BanReports, BanStatusHistory, Bans, B
                               StaffChannelMessages)
 from database.transactions.DatabaseController import DatabaseTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from database.transactions.SuppressionTransactions import RETURNING
 from resources.bans import ban_status
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE
 from resources.bans.ban_status import (APPROVED, CONCEALED, DISPUTED, EVIDENCE_REQUESTED, HIDDEN, LIFTED,
@@ -62,7 +63,8 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	def add(self, uid: int, gid: int, reason: str, staff: str, status: str = PENDING, remove_deleted: bool = False,
 	        approved_by: str | None = None, reason_code: str = ban_status.ADDED) -> Bans | bool :
 		"""approved_by: who approved the ban when it is added as shared (see approver()); it is also recorded as who made
-		the change. A ban that is already stored is re-added, see _readd()."""
+		the change. A ban that is already stored is re-added, see _readd(). One that was removed by its server's
+		pre-BanWatch opt-out and is imported again keeps the date BanWatch first recorded it."""
 		if status not in STATUSES :
 			raise ValueError(f"Unknown ban status: {status}")
 		ban_id = uid + gid
@@ -85,6 +87,12 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			if reason == AGE_REASON :
 				# The catalogue's age reason makes this an age ban under the minors policy (DPIA risk 5.6).
 				ban.minor_status = MINOR_AGE
+			returning = session.scalar(select(BanSuppressions).where(BanSuppressions.ban_id == ban_id,
+			                                                         BanSuppressions.reason_code == RETURNING))
+			if returning :
+				if returning.original_created_at :
+					ban.created_at = returning.original_created_at
+				session.delete(returning)
 			session.add(ban)
 			session.flush()
 			self._record(session, ban_id, None, status, approved_by, reason_code, at=now)
@@ -405,7 +413,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	# ============================================================
 	def get_prebanwatch(self, guild_id: int) -> list :
 		"""A server's visible or pending bans that came from the import of its existing ban list, as rows: ban_id, uid,
-		and has_copies (BanWatch posted it somewhere: in other servers or in its staff channels). See
+		created_at, and has_copies (BanWatch posted it somewhere: in other servers or in its staff channels). See
 		classes/ban/prebanwatch.py.
 
 		Imported means the sweep approved or added it. The history starts in December 2026 and approved_by in November
@@ -418,7 +426,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		                 select(StaffChannelMessages.id).where(StaffChannelMessages.ban_id == Bans.ban_id).exists())
 		with self.createsession() as session :
 			return session.execute(
-				select(Bans.ban_id, Bans.uid, has_copies.label("has_copies"))
+				select(Bans.ban_id, Bans.uid, Bans.created_at, has_copies.label("has_copies"))
 				.where(Bans.gid == guild_id, Bans.status.in_(RESTORABLE),
 				       or_(Bans.status == UNAUDITED, Bans.approved_by == ban_status.SWEEP,
 				           added.where(BanStatusHistory.changed_by == ban_status.SWEEP).exists(),

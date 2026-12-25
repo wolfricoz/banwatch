@@ -564,8 +564,7 @@ class Bans(metaclass=Singleton) :
 
 		# A suppressed ban that is gone from Discord was lifted while we were not watching: clear it, so a later
 		# re-ban creates a fresh record. Only after a complete scan, or a partial list would clear too much.
-		if suppressed :
-			SuppressionTransactions().clear_missing(guild.id, seen)
+		SuppressionTransactions().clear_missing(guild.id, seen)
 
 		if skipped :
 			logging.info(f"Skipped {skipped} pre-BanWatch bans in {guild.name}({guild.id}): the server opted out")

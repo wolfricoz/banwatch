@@ -4,9 +4,10 @@ By default the sweep (classes.bans.Bans.check_guild_bans) imports a server's who
 the welcome message or with /config prebanwatch. Then:
   - the sweep does not add them: no record, no evidence request, no broadcast and no notice DM;
   - the ones it added before are permanently deleted, with their evidence, appeals and posted copies, without telling
-    anyone. Each leaves a ban_suppressions row with the code OPT_OUT.
-Opting back in clears those rows, and the next sweep imports the bans from Discord again as new ones. Rows with another
-code (expiry, erasure) stay, so those bans don't come back.
+    anyone. Each leaves a ban_suppressions row with the code OPT_OUT and the ban's created_at.
+Opting back in marks those rows as RETURNING, and the next sweep imports the bans from Discord again. They are checked as
+new ones but get their old created_at back (BanTransactions.add), so the lookup shows the original date and opting out and
+in does not restart the retention period. Rows with another code (expiry, erasure) stay, so those bans don't come back.
 
 Bans that are hidden, rejected, disputed or awaiting evidence are not deleted: other servers don't see them, and a new
 import would undo a staff decision or drop a user's report. They follow the normal retention period.
@@ -70,7 +71,8 @@ async def remove(bot, guild: discord.Guild) -> int :
 	posted copies go at once; the others through the queue, because each copy is a call to Discord."""
 	newer = await banned_since_join(guild)
 	rows = [row for row in await asyncio.to_thread(BanTransactions().get_prebanwatch, guild.id) if row.uid not in newer]
-	await asyncio.to_thread(SuppressionTransactions().add_bulk, [row.ban_id for row in rows], guild.id, OPT_OUT)
+	await asyncio.to_thread(SuppressionTransactions().add_bulk, {row.ban_id : row.created_at for row in rows},
+	                        guild.id, OPT_OUT)
 	plain = [row for row in rows if not row.has_copies]
 	await asyncio.to_thread(BanTransactions().delete_permanent_bulk, [row.ban_id for row in plain],
 	                        f"removed from BanWatch: {OPT_OUT}")
@@ -84,11 +86,11 @@ async def remove(bot, guild: discord.Guild) -> int :
 # ============================================================
 async def sync(bot, guild_id: int) -> None :
 	"""Run by the sweep before it reads the suppressions. Opted out: finishes removals that a restart cut short.
-	Otherwise: clears the flags, so the sweep imports those bans again."""
+	Otherwise: marks flags that are left as returning, so the sweep imports those bans again."""
 	if opted_out(guild_id) :
 		await _queue_flagged(bot, guild_id)
 	else :
-		await asyncio.to_thread(SuppressionTransactions().clear_reason, guild_id, OPT_OUT)
+		await asyncio.to_thread(SuppressionTransactions().mark_returning, guild_id, OPT_OUT)
 
 
 # ============================================================
@@ -99,19 +101,19 @@ async def set_choice(bot, guild: discord.Guild, user, import_bans: bool) -> str 
 	queue().add(ConfigUtils.log_change(guild, {IMPORT_PREBANWATCH : "imported" if import_bans else "not imported"},
 	                                   user_name=user.mention))
 	if import_bans :
-		returning = await asyncio.to_thread(SuppressionTransactions().clear_reason, guild.id, OPT_OUT)
+		returning = await asyncio.to_thread(SuppressionTransactions().mark_returning, guild.id, OPT_OUT)
 		message = ("✅ Bans made before BanWatch joined will be **imported** by the next scan, once a mod channel is set. "
 		           "Scans run every two hours.")
 		if returning :
 			message += (f"\nThat includes {returning} removed by your earlier choice, if they are still on your ban list. "
-			            "They are checked again as new bans, without their old evidence.")
+			            "They keep their original date and are checked again, without their old evidence.")
 		return message
 	removed = await remove(bot, guild)
 	message = "✅ Bans made before BanWatch joined will **not be imported**. Your bans on Discord don't change."
 	if removed :
 		message += (f"\n{removed} that were already imported are being **deleted from BanWatch**, with their evidence and "
 		            "appeals. If you change this back with `/config prebanwatch`, BanWatch fetches the bans from Discord "
-		            "again, but not the evidence.")
+		            "again with their original date, but not the evidence.")
 	return message
 
 

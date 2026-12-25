@@ -76,7 +76,7 @@ Yes. Press **Don't import** in the welcome message, or run
 `/config prebanwatch` at any time. Older bans are then not added, and any that
 were already imported are deleted from BanWatch, with their evidence, without a
 message. If you change it back, BanWatch imports them from your Discord ban list
-again, but the evidence is gone. New bans work as usual.
+again with their original date, but the evidence is gone. New bans work as usual.
 
 **Can I hide my server's bans from public lookups?**
 Yes. Run `/config visibility` and set it to hidden. Note your bans may still
