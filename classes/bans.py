@@ -12,7 +12,7 @@ from discord_py_utilities.exceptions import NoChannelException, NoPermissionExce
 from discord_py_utilities.invites import check_guild_invites
 from discord_py_utilities.messages import send_message
 
-from classes import evidencereview
+from classes import evidencereview, staffcopies
 from classes.appeal import inform_user
 from classes.ban.ban_channel import SLOW_COOLDOWN, UNREACHABLE, UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.configdata import ConfigData
@@ -268,20 +268,29 @@ class Bans(metaclass=Singleton) :
 	# ============================================================
 	async def send_to_ban_channel(self, approved_channel, banembed, guild, user, bot: commands.Bot,
 	                              wait_id) :
-		approved_message = await approved_channel.send(embed=banembed)
+		updated = await staffcopies.update_approved_post(approved_channel, wait_id, banembed)
+		approved_message = updated or await approved_channel.send(embed=banembed)
 		BanTransactions().update(wait_id, message=approved_message.id)
 		BanMessageTransactions().add_ban_message(ban_id=wait_id, guild_id=guild.id, message_id=approved_message.id)
 
 		dev_guild: discord.Guild = bot.get_guild(bot.SUPPORTGUILD)
 
-		queue().add(self.open_thread(user, guild, approved_message, dev_guild, bot), priority=1)
+		queue().add(self.open_thread(user, guild, approved_message, dev_guild, bot, updated is not None),
+		            priority=1)
 
 	# ============================================================
-	async def open_thread(self, user, guild, approved_message, dev_guild: discord.Guild, bot) :
+	async def open_thread(self, user, guild, approved_message, dev_guild: discord.Guild, bot, updated: bool = False) :
+		"""Opens the thread with the ban's evidence. updated: the post existed already, so it may have a thread."""
 		evidence_channel = bot.get_channel(bot.BANCHANNEL)
 		wait_id = guild.id + user.id
 		mod_channel = guild.get_channel(int(ConfigData().get_key(guild.id, "modchannel")))
 		try :
+			if updated and await staffcopies.find_channel(bot, approved_message.id) is not None :
+				for evidence in ProofTransactions().get(ban_id=wait_id) :
+					# Copies from before they were recorded are still in the thread, unless clear_unshared() took them out.
+					if evidence.thread_messages is not None or evidence.submitted_by is not None :
+						queue().add(evidencereview.share_in_thread(bot, evidence))
+				return
 			thread = await approved_message.create_thread(name=f"Ban Information for {user.name}")
 			logging.info(f"Created thread {thread.name} in {thread.guild.name}")
 			prev_bans = await self.check_previous_bans(approved_message, dev_guild, user.id)

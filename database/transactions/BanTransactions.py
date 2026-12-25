@@ -506,10 +506,13 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			return session.query(Bans).filter(Bans.status == LIFTED).all()
 
 	# ============================================================
-	def get_approved_messages(self, guild_id: int) -> list[tuple[int, int | None]] :
-		"""(ban_id, approved-channel message id) of every ban record of a server, lifted ones included."""
+	def get_approved_messages(self, guild_id: int | None = None) -> list[tuple[int, int | None]] :
+		"""(ban_id, approved-channel message id) of every ban record, or of those of one server, lifted ones included."""
+		query = select(Bans.ban_id, Bans.message)
+		if guild_id is not None :
+			query = query.where(Bans.gid == guild_id)
 		with self.createsession() as session :
-			return [tuple(row) for row in session.execute(select(Bans.ban_id, Bans.message).where(Bans.gid == guild_id))]
+			return [tuple(row) for row in session.execute(query)]
 
 	# ============================================================
 	def get_retention_rows(self) -> list :

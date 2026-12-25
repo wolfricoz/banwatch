@@ -11,13 +11,17 @@ import discord
 from classes import evidencereview, staffcopies
 from classes.ban import retention
 from classes.ban.BanChecker import BanChecker
+from classes.bans import Bans
+from classes.tools.toolbox import Toolbox
 from database.transactions.ProofTransactions import CONFIDENTIAL, PUBLIC
 from database.transactions.ServerTransactions import ServerTransactions
+from database.transactions.StaffChannelMessageTransactions import StaffChannelMessageTransactions
 from modules.databasetasks import DatabaseTasks
 from resources.bans import ban_status
-from test_evidence_review import (BAN_ID, EVIDENCE_CHANNEL, ORIGIN, QUEUE_CHANNEL, ReviewTestCase, STAFF, THREAD, USER)
+from test_evidence_review import (APPROVED_CHANNEL, BAN_ID, DENIED_CHANNEL, EVIDENCE_CHANNEL, ORIGIN, QUEUE_CHANNEL, ReviewTestCase, STAFF, THREAD, USER)
 
 BOT_ID = 999
+NOT_FOUND = discord.NotFound(MagicMock(status=404), "Unknown Message")
 UPLOADED = 1300000000000000000
 
 
@@ -121,6 +125,151 @@ class StoredEvidence(CleanupTestCase) :
 			self.bans.delete_soft(BAN_ID)
 			await checker.evaluate_ban(MagicMock(id=ORIGIN))
 		self.assertEqual(self.deleted(EVIDENCE_CHANNEL), [900])
+
+
+class FailedCleanUp(CleanupTestCase) :
+	"""The record goes whatever happens, so staff must hear about everything that stays."""
+
+	def note(self) -> str :
+		self.channels[QUEUE_CHANNEL].send.assert_awaited_once()
+		return str(self.channels[QUEUE_CHANNEL].send.await_args)
+
+	async def test_a_crash_in_one_step_is_reported_and_the_others_still_run(self) :
+		StaffChannelMessageTransactions().add(BAN_ID, DENIED_CHANNEL, 800)
+		with patch.object(staffcopies, "delete_stored_evidence", side_effect=RuntimeError("bug")) :
+			self.add()
+			await staffcopies.delete_copies(self.bot, BAN_ID, THREAD)
+		self.assertEqual((self.deleted(APPROVED_CHANNEL), self.deleted(DENIED_CHANNEL)), ([THREAD], [800]))
+		self.assertIn("its evidence in the evidence channel", self.note())
+
+	async def test_an_approved_post_that_cannot_be_deleted_is_reported(self) :
+		self.refuse(APPROVED_CHANNEL)
+		self.thread.delete.side_effect = discord.Forbidden(MagicMock(status=403), "Missing Permissions")
+		await staffcopies.delete_copies(self.bot, BAN_ID, THREAD)
+		self.assertIn(f"thread <#{THREAD}>", self.note())
+		self.assertIn(f"message `{THREAD}` in <#{APPROVED_CHANNEL}>", self.note())
+
+	async def test_a_post_that_is_already_gone_is_not_reported(self) :
+		del self.channels[THREAD]
+		self.channels[APPROVED_CHANNEL].get_partial_message.return_value.delete.side_effect = NOT_FOUND
+		await staffcopies.delete_copies(self.bot, BAN_ID, THREAD)
+		self.channels[QUEUE_CHANNEL].send.assert_not_awaited()
+
+	async def test_a_note_that_cannot_be_sent_does_not_raise(self) :
+		self.refuse(APPROVED_CHANNEL)
+		self.channels[QUEUE_CHANNEL].send.side_effect = RuntimeError("Discord is down")
+		await staffcopies.delete_copies(self.bot, BAN_ID, THREAD)
+
+
+class ApprovedPost(CleanupTestCase) :
+	"""A ban has one post in the approved channel, however often it is approved."""
+
+	def setUp(self) :
+		super().setUp()
+		self.approved = self.channels[APPROVED_CHANNEL]
+		self.approved.send.return_value = MagicMock(id=510, create_thread=AsyncMock(return_value=self.thread))
+		self.existing = MagicMock(id=THREAD, create_thread=AsyncMock(return_value=self.thread))
+		self.approved.get_partial_message.return_value.edit = AsyncMock(return_value=self.existing)
+		self.jobs = []
+		self.stack.enter_context(patch("classes.bans.queue")).return_value.add.side_effect = \
+			lambda job, *_, **__ : self.jobs.append(job)
+		self.stack.enter_context(patch("classes.bans.ConfigData")).return_value.get_key.return_value = 1
+		self.stack.enter_context(patch("classes.bans.send_message", new=AsyncMock()))
+		self.stack.enter_context(patch.object(Bans, "check_previous_bans", new=AsyncMock(return_value=[])))
+
+	async def approve(self, user_id=USER) -> None :
+		guild, user = MagicMock(id=ORIGIN), MagicMock(id=user_id)
+		await Bans().send_to_ban_channel(self.approved, discord.Embed(title="new"), guild, user, self.bot,
+		                                 user_id + ORIGIN)
+		while self.jobs :
+			await self.jobs.pop(0)
+
+	async def test_approving_again_updates_the_post_and_keeps_its_thread(self) :
+		await self.approve()
+		self.approved.send.assert_not_awaited()
+		self.approved.get_partial_message.assert_called_once_with(THREAD)
+		self.assertEqual(self.approved.get_partial_message.return_value.edit.await_args.kwargs["embed"].title, "new")
+		self.existing.create_thread.assert_not_awaited()
+		self.assertEqual(self.bans.get(BAN_ID).message, THREAD)
+
+	async def test_evidence_taken_out_during_a_dispute_comes_back(self) :
+		evidence = self.add(PUBLIC)
+		self.proofs.set_messages(evidence.id, thread_messages=[[THREAD, 601]])
+		self.bans.set_status(BAN_ID, ban_status.DISPUTED)
+		await evidencereview.clear_unshared(self.bot)
+		self.bans.set_status(BAN_ID, ban_status.APPROVED)
+		await self.approve()
+		await self.approve()
+		self.thread.send.assert_awaited_once()
+
+	async def test_older_evidence_that_is_still_in_the_thread_is_not_posted_twice(self) :
+		self.add(PUBLIC, submitted_by=None)
+		await self.approve()
+		self.thread.send.assert_not_awaited()
+
+	async def test_a_first_approval_gets_a_new_post(self) :
+		self.bans.add(USER + 1, ORIGIN, "Spammed", "staff", status=ban_status.APPROVED, approved_by="t")
+		await self.approve(USER + 1)
+		self.approved.send.assert_awaited_once()
+		self.assertEqual(self.bans.get(BAN_ID + 1).message, 510)
+
+	async def test_a_deleted_post_or_thread_is_made_again(self) :
+		del self.channels[THREAD]
+		await self.approve()
+		self.existing.create_thread.assert_awaited_once()
+		self.approved.get_partial_message.return_value.edit.side_effect = NOT_FOUND
+		await self.approve()
+		self.assertEqual(self.bans.get(BAN_ID).message, 510)
+
+	async def test_a_post_that_cannot_be_updated_still_goes_with_the_record(self) :
+		self.approved.get_partial_message.return_value.edit.side_effect = \
+			discord.Forbidden(MagicMock(status=403), "Missing Permissions")
+		await self.approve()
+		self.assertEqual(self.bans.get(BAN_ID).message, 510)
+		self.approved.get_partial_message.reset_mock()
+		await staffcopies.delete_copies(self.bot, BAN_ID, 510)
+		self.assertEqual(self.deleted(APPROVED_CHANNEL), [510, THREAD])
+		self.thread.delete.assert_awaited_once()
+
+
+class ForgottenPosts(CleanupTestCase) :
+	"""Posts from before a ban kept one post, deleted through /dev toolbox."""
+
+	def post(self, message_id, ban_id, author=BOT_ID) :
+		embed = discord.Embed()
+		embed.set_footer(text=f"Server Invite: x Server Owner: y ban ID: {ban_id} ")
+		return MagicMock(id=message_id, embeds=[embed], author=MagicMock(id=author))
+
+	def setUp(self) :
+		super().setUp()
+		self.bans.add(USER + 1, ORIGIN, "Spammed", "staff", status=ban_status.APPROVED, approved_by="t")
+		self.history(APPROVED_CHANNEL, self.post(400, BAN_ID), self.post(THREAD, BAN_ID), self.post(401, 12345),
+		             self.post(402, BAN_ID + 1), self.post(403, 12345, author=STAFF), MagicMock(id=404, embeds=[]))
+
+	async def test_only_posts_no_record_points_to_are_found(self) :
+		"""402: that ban has no recorded post, so this may be the right one."""
+		self.assertEqual(await staffcopies.find_forgotten_posts(self.bot), [(400, BAN_ID), (401, 12345)])
+
+	async def run_tool(self, confirmed) :
+		interaction = MagicMock(client=self.bot, guild_id=1, response=AsyncMock(), followup=AsyncMock())
+		with patch("classes.tools.toolbox.Confirm") as confirm :
+			confirm.return_value = MagicMock(wait=AsyncMock(), value=confirmed)
+			return await Toolbox().run(interaction, "DeleteForgottenPosts")
+
+	async def test_nothing_is_deleted_without_confirmation(self) :
+		for answer in (None, False) :
+			self.assertEqual(await self.run_tool(answer), "Nothing was deleted.")
+		self.assertEqual(self.deleted(APPROVED_CHANNEL), [])
+
+	async def test_confirmed_posts_are_deleted(self) :
+		self.assertIn("Deleted 2", await self.run_tool(True))
+		self.assertEqual(self.deleted(APPROVED_CHANNEL), [400, 401])
+
+	async def test_a_post_that_became_the_recorded_one_is_kept(self) :
+		posts = await staffcopies.find_forgotten_posts(self.bot)
+		self.bans.update(BAN_ID, message=400)
+		await staffcopies.delete_forgotten_posts(self.bot, posts)
+		self.assertEqual(self.deleted(APPROVED_CHANNEL), [401])
 
 
 class ThreadOfAnUnsharedBan(CleanupTestCase) :

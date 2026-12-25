@@ -93,11 +93,15 @@ You see all evidence in the support server and in the bot's DMs only. In any oth
 because the evidence is posted in the channel where you ask for it.
 
 When a ban is no longer shared (hidden, disputed, back in review, lifted, or marked as about a minor), its evidence is taken
-out of the ban's thread within a few minutes. It is not deleted. If the ban is shared again, mark the evidence public again
-to put it back in the thread.
+out of the ban's thread within a few minutes. It is not deleted. Approving the ban again puts its public evidence back.
+If the ban is shared again in another way, mark the evidence public again to put it back in the thread.
+
+A ban has one post in the approved channel. When it is approved again, Banwatch updates that post, and what you wrote in its
+thread stays. Older bans can still have a forgotten second post: a developer can list and delete those with `/dev toolbox`.
 
 Evidence from before this review existed is public. When evidence or a whole ban is deleted, Banwatch also deletes the
-original in the evidence channel. If it can't find or delete one, it tells you in the review channel, so you can do it by hand.
+original in the evidence channel. If it can't find or delete something, it tells you in the review channel, so you can do it
+by hand.
 
 ## Handling reports
 

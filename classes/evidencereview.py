@@ -273,18 +273,15 @@ async def _delete_recorded(bot, evidence: Proof, forget: bool = True) -> list[li
 # ============================================================
 async def _thread(bot, thread_id: int) :
 	"""The thread, or None when it no longer exists. Raises when Discord can't say, so nothing is forgotten by mistake."""
-	try :
-		return bot.get_channel(int(thread_id)) or await bot.fetch_channel(int(thread_id))
-	except discord.NotFound :
-		return None
+	return await staffcopies.find_channel(bot, thread_id)
 
 
 # ============================================================
 async def clear_unshared(bot, limit: int = CLEAR_PER_RUN) -> int :
 	"""Takes evidence out of the threads of bans that other servers may no longer see: hidden, disputed, back in review,
 	lifted, or about a minor. A task runs this every minute (modules/tasks.py), so it also covers changes made in bulk or
-	on the website. The evidence itself stays. It does not return to the thread by itself when the ban is shared again:
-	marking it public again posts it. Returns how many bans were cleared."""
+	on the website. The evidence itself stays. Approving the ban again puts it back in the thread (Bans.open_thread);
+	after any other change that shares the ban again, marking the evidence public again does. Returns how many bans were cleared."""
 	now = time.monotonic()
 	for ban_id in [ban_id for ban_id, retry_at in _retry_at.items() if retry_at <= now] :
 		del _retry_at[ban_id]

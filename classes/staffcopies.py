@@ -3,7 +3,8 @@
 Two mechanisms, decided per channel:
 
   Deleted with the ban record (delete_copies), when the record is permanently deleted:
-    - the approved channel: the ban's message (bans.message) and its thread, which has the same id;
+    - the approved channel: the ban's message (bans.message) and its thread, which has the same id.
+      A ban has one post there: approving it again updates that post (update_approved_post);
     - the originals of its evidence, with their files, in the evidence channel (delete_stored_evidence);
     - review-queue and denied channel posts recorded in staff_channel_messages (track / send_tracked).
       Posts from before that table existed are not recorded; the review-queue purge removes those.
@@ -22,7 +23,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 import discord
-from discord_py_utilities.messages import MAX_LENGTH
+from discord_py_utilities.messages import MAX_LENGTH, send_message
 
 from database.current import Proof
 from database.transactions.BanTransactions import BanTransactions
@@ -83,38 +84,106 @@ async def resolve_channel(bot, channel_id: int) :
 
 
 # ============================================================
+async def find_channel(bot, channel_id: int) :
+	"""The channel or thread, or None when it no longer exists. Raises when Discord can't say, so that nothing is taken for
+	deleted by mistake; resolve_channel() makes no difference between the two."""
+	try :
+		return bot.get_channel(int(channel_id)) or await bot.fetch_channel(int(channel_id))
+	except discord.NotFound :
+		return None
+
+
+# ============================================================
+async def update_approved_post(channel, ban_id: int, embed: discord.Embed) :
+	"""Shows `embed` in the post that the ban already has in the approved channel, for a ban that is approved again.
+	One post per ban: bans.message holds one id, so a second post would leave the first behind for good. It also keeps
+	what staff wrote in the thread. Returns the message, or None when there is no post to update."""
+	ban = BanTransactions().get(ban_id, override=True)
+	if ban is None or not ban.message :
+		return None
+	try :
+		return await channel.get_partial_message(ban.message).edit(embed=embed)
+	except discord.NotFound :
+		return None
+	except discord.HTTPException as e :
+		logging.warning(f"Could not update the approved post {ban.message} of ban {ban_id}; it gets a new one: {e}")
+		StaffChannelMessageTransactions().add(ban_id, channel.id, ban.message)
+		return None
+
+
+# ============================================================
 async def delete_copies(bot, ban_id: int, approved_message_id: int | None = None) -> int :
 	"""Deletes every Banwatch staff-channel copy of a ban: the approved-channel message and its thread, the originals of
 	its evidence, and the recorded review-queue and denied posts. Call it before the ban row is permanently deleted,
-	since the rows hold the message ids. Staff get a note about originals that could not be deleted.
+	since the rows hold the message ids. The record goes whatever happens here, so a failure never raises: staff get a
+	note about everything that could not be deleted.
 	Returns how many messages, threads and evidence originals were deleted."""
-	deleted = 0
+	deleted, left = 0, []
+	steps = [("its evidence in the evidence channel", _delete_evidence),
+	         ("its posts in the review and denied channels", _delete_tracked)]
 	if approved_message_id :
-		thread = await resolve_channel(bot, approved_message_id)
-		if isinstance(thread, discord.Thread) :
-			try :
+		steps.insert(0, ("its post and thread in the approved channel",
+		                 lambda bot, _ : _delete_post(bot, bot.APPROVALCHANNEL, approved_message_id)))
+	for name, step in steps :
+		try :
+			count, missed = await step(bot, ban_id)
+		except Exception as e :
+			logging.error(f"Deleting the staff copies of ban {ban_id} failed at {name}: {e}", exc_info=True)
+			count, missed = 0, [name]
+		deleted += count
+		left += missed
+	logging.info(f"Deleted {deleted} staff-channel copies of ban {ban_id}")
+	if left :
+		await _report_left(bot, ban_id, left)
+	return deleted
+
+
+# ============================================================
+async def _delete_post(bot, channel_id: int, message_id: int) -> tuple[int, list[str]] :
+	"""Deletes a post, and its thread when it is in the approved channel. Returns how many went, and what is left."""
+	deleted, left = 0, []
+	if channel_id == bot.APPROVALCHANNEL :
+		try :
+			thread = await find_channel(bot, message_id)
+			if isinstance(thread, discord.Thread) :
 				await thread.delete()
 				deleted += 1
-			except (discord.Forbidden, discord.HTTPException) as e :
-				logging.warning(f"Could not delete the thread of ban {ban_id}: {e}")
-		approved = await resolve_channel(bot, bot.APPROVALCHANNEL)
-		if approved is not None and await delete_message(approved, approved_message_id) :
-			deleted += 1
-	left = []
+		except discord.NotFound :
+			pass  # already gone
+		except discord.HTTPException as e :
+			logging.warning(f"Could not delete the thread of post {message_id}: {e}")
+			left.append(f"thread <#{message_id}>")
+	try :
+		channel = await find_channel(bot, channel_id)
+		if channel is None :
+			return deleted, left
+		if await delete_message(channel, message_id) :
+			return deleted + 1, left
+	except discord.HTTPException as e :
+		logging.warning(f"Could not reach staff channel {channel_id}: {e}")
+	return deleted, left + [f"message `{message_id}` in <#{channel_id}>"]
+
+
+# ============================================================
+async def _delete_evidence(bot, ban_id: int) -> tuple[int, list[str]] :
+	deleted, left = 0, []
 	for evidence in ProofTransactions().get(ban_id=ban_id, staff=True) :
 		if await delete_stored_evidence(bot, evidence) :
 			deleted += 1
 		else :
-			left.append(evidence.id)
+			left.append(f"evidence `{evidence.id}` in <#{evidence_channel_id()}> (look for `Evidence for {ban_id}`)")
+	return deleted, left
+
+
+# ============================================================
+async def _delete_tracked(bot, ban_id: int) -> tuple[int, list[str]] :
+	deleted, left = 0, []
 	for row in StaffChannelMessageTransactions().get_by_ban_id(ban_id) :
-		channel = await resolve_channel(bot, row.channel_id)
-		if channel is not None and await delete_message(channel, row.message_id) :
-			deleted += 1
+		count, missed = await _delete_post(bot, row.channel_id, row.message_id)
+		deleted += count
+		left += missed
 	StaffChannelMessageTransactions().delete_by_ban_id(ban_id)
-	logging.info(f"Deleted {deleted} staff-channel copies of ban {ban_id}")
-	if left :
-		await _report_left_evidence(bot, ban_id, left)
-	return deleted
+	return deleted, left
 
 
 # ============================================================
@@ -183,18 +252,55 @@ async def _find_stored_evidence(bot, channel, evidence: Proof) -> tuple[list[int
 
 
 # ============================================================
-async def _report_left_evidence(bot, ban_id: int, evidence_ids: list[int]) -> None :
-	"""Tells staff which originals they have to delete by hand. A failure must not stop the removal of the ban."""
-	names = ", ".join(f"`{evidence_id}`" for evidence_id in evidence_ids)
-	logging.warning(f"The originals of evidence {names} of ban {ban_id} were not found or could not be deleted.")
+async def _report_left(bot, ban_id: int, left: list[str]) -> None :
+	"""Tells staff what they have to delete by hand. A failure must not stop the removal of the ban."""
+	logging.warning(f"Not everything of ban {ban_id} was found and deleted: {', '.join(left)}")
+	lines = "\n".join(f"- {item}" for item in left)
 	try :
 		channel = await resolve_channel(bot, bot.BANCHANNEL)
 		if channel is not None :
-			await channel.send(f"Ban `{ban_id}` is removed, but the original of evidence {names} could not be found or deleted. "
-			                   f"Please look for `Evidence for {ban_id}` in <#{evidence_channel_id()}> and delete what is "
-			                   f"left by hand.")
-	except discord.HTTPException as e :
-		logging.warning(f"Could not tell staff about the evidence of ban {ban_id}: {e}")
+			await send_message(channel, f"Ban `{ban_id}` is removed, but Banwatch could not find or delete everything "
+			                            f"that belongs to it. Please check this and delete what is left by hand:\n{lines}")
+	except Exception as e :
+		logging.warning(f"Could not tell staff what is left of ban {ban_id}: {e}")
+
+
+# ============================================================
+async def find_forgotten_posts(bot) -> list[tuple[int, int]] :
+	"""Banwatch's posts in the approved channel that no ban record points to, as (message id, ban id).
+
+	Until 2026-12-25 a ban that was approved again got a second post, and the first was forgotten. Posts of bans without
+	a recorded post are left out (one of them may be the right one), and so are posts of the last hour."""
+	channel = await find_channel(bot, bot.APPROVALCHANNEL)
+	if channel is None :
+		return []
+	posts = []
+	async for message in channel.history(limit=None, before=datetime.now(tz=timezone.utc) - timedelta(hours=1)) :
+		if message.author.id != bot.user.id or not message.embeds :
+			continue
+		match = re.search(r"ban ID: (\d+)", message.embeds[0].footer.text or "")
+		if match :
+			posts.append((message.id, int(match.group(1))))
+	return _forgotten(posts)
+
+
+# ============================================================
+def _forgotten(posts: list[tuple[int, int]]) -> list[tuple[int, int]] :
+	recorded = dict(BanTransactions().get_approved_messages())
+	return [(message_id, ban_id) for message_id, ban_id in posts
+	        if ban_id not in recorded or recorded[ban_id] not in (None, message_id)]
+
+
+# ============================================================
+async def delete_forgotten_posts(bot, posts: list[tuple[int, int]]) -> tuple[int, list[str]] :
+	"""Deletes posts from find_forgotten_posts() with their threads, after checking the records once more. Returns how
+	many posts went, and what is left."""
+	deleted, left = 0, []
+	for message_id, _ in _forgotten(posts) :
+		missed = (await _delete_post(bot, bot.APPROVALCHANNEL, message_id))[1]
+		deleted += not missed
+		left += missed
+	return deleted, left
 
 
 # ============================================================
