@@ -14,7 +14,7 @@ If you want the ban to be shown when someone uses the lookup command, but not be
 
 However now in version 3.0 when you do not add these, you will get an embed with the choices: 
 * 'share': The ban will be broadcasted to all the servers where the user is present.
-* 'share with proof': This will broadcast the ban after proof is supplied, proof helps other servers to make more informed choices. Evidence is also required for your ban to be verified by BanWatch staff.
+* 'share with proof': This will broadcast the ban after proof is supplied, proof helps other servers to make more informed choices. Other servers see the proof once BanWatch staff approve it. Evidence is also required for your ban to be verified by BanWatch staff.
 * 'silent': This will not broadcast the ban, but the ban will not be hidden; meaning that when the user joins a server with BanWatch this ban will still be displayed to the staff of the server.
 * 'hide': This completely hides the ban from all the servers, it will not be announced and only BanWatch staff can see it.
 

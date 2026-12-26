@@ -53,6 +53,7 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 		p("send_message", new=MagicMock())
 		p("send_response", new=AsyncMock())
 		self.inform_user = p("inform_user", new=MagicMock())
+		self.delete_lifted_copies = p("staffcopies.delete_lifted_copies", new=AsyncMock())
 		p("os")
 
 		self.checker = self.BanChecker.return_value
@@ -92,6 +93,16 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 				self.view.status.assert_called_with(
 					self.interaction.client, self.guild, self.user, "waiting_approval", "raiding",
 					word="Short ban reason", message=self.interaction.message, silent=silent)
+
+	# ============================================================
+	async def test_the_copies_of_a_lifted_ban_go_before_a_new_record_replaces_it(self) :
+		self.delete_lifted_copies.side_effect = lambda *_ : self.Bans.return_value.add_ban.assert_not_called()
+		for options in ({}, {"hidden" : True}) :
+			with self.subTest(options=options) :
+				self.Bans.reset_mock()
+				bans = await self._process(BanCheckerStatus.PROMPT, reason="raiding the whole server repeatedly", **options)
+				self.delete_lifted_copies.assert_awaited_with(self.interaction.client, self.user.id + self.guild.id)
+				bans.add_ban.assert_called_once()
 
 	# ============================================================
 	async def test_review_goes_to_review(self) :

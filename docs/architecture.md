@@ -389,13 +389,18 @@ only have one open appeal per server.
 ```mermaid
 flowchart TD
     E(["Evidence submitted<br/>/evidence add or a button"]) --> STORE["Mirror the attachments into<br/>the BanWatch evidence channel"]
-    STORE --> ROW["Store the text + attachment URLs<br/>against the ban"]
-    ROW --> STATE{"Ban status"}
-    STATE -->|anything but approved or verified| BACK(["Return it to the staff<br/>approval queue for review"])
-    STATE -->|already shared| THREAD(["Add it to the ban's thread<br/>so other servers can see it"])
+    STORE --> ROW["Store the text + attachment URLs<br/>against the ban, status pending"]
+    ROW --> REVIEW{"BanWatch staff decide<br/>(Discord or website)"}
+    REVIEW -->|public, ban shared| THREAD(["Add it to the ban's thread<br/>so other servers can see it"])
+    REVIEW -->|confidential or hidden| KEEP(["Keep it out of the thread"])
+    REVIEW -->|delete| GONE(["Delete the row and<br/>BanWatch's copies"])
+    THREAD & KEEP -->|removal requested| REVIEW
 ```
 
-`classes/evidence.py`. Attachments are re-uploaded to a BanWatch-controlled channel so the
+`classes/evidence.py` stores it, `classes/evidencereview.py` handles the decisions, and
+`ProofTransactions` decides who sees which status. The website reads the database and sends its
+decisions to `api/review.py`. Evidence for a hidden ban also returns that ban to the approval
+queue. Attachments are re-uploaded to a BanWatch-controlled channel so the
 evidence survives the original message being deleted; the database stores URLs, not files.
 
 ---
@@ -459,6 +464,7 @@ erDiagram
         bigint uid "submitter"
         string proof
         string attachments "JSON list of URLs"
+        string status "pending / public / confidential / hidden / removal"
     }
     APPEALS {
         bigint id PK

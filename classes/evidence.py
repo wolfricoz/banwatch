@@ -6,12 +6,12 @@ import discord
 import requests
 from discord_py_utilities.messages import send_message, send_response
 
-from classes import banreports, staffcopies
+from classes import banreports, evidencereview, staffcopies
 from classes.bans import Bans
 from classes.queue import queue
 from database.current import Proof
 from database.transactions.BanTransactions import BanTransactions
-from database.transactions.ProofTransactions import ProofTransactions
+from database.transactions.ProofTransactions import PUBLIC, ProofTransactions
 from resources.bans import ban_status
 from view.buttons.CleanupButtons import CleanupButtons
 
@@ -85,10 +85,11 @@ class EvidenceController() :
 	# ============================================================
 	@staticmethod
 	async def _announce(interaction: discord.Interaction, ban, user: discord.User, result: Proof, attachments: list) -> None :
-		"""Shows stored evidence to staff. A shared ban gets it in its thread. Any other ban goes back to the
-		review queue (intended: new evidence on a hidden ban is how it gets reviewed again), together with any open
-		report about it; other servers don't see it until staff approve it again."""
-		queue().add(send_message(interaction.channel, f"Proof for {user.name}({user.id}) has been added to the evidence channel."), priority=2)
+		"""Sends stored evidence to staff for approval; other servers see nothing of it until staff mark it public. A
+		ban that is not shared also goes back to the review queue itself (intended: new evidence on a hidden ban is how
+		it gets reviewed again), together with any open report about it."""
+		queue().add(send_message(interaction.channel, f"Proof for {user.name}({user.id}) has been sent to BanWatch staff for approval."), priority=2)
+		queue().add(evidencereview.post(interaction.client, ProofTransactions().get_one(result.id), attachments), priority=2)
 		ban_id = ban.ban_id
 		if ban.status not in ban_status.SHARED :
 			from view.buttons.banapproval import BanApproval
@@ -108,18 +109,9 @@ class EvidenceController() :
 			banreports.show_in_review(embed, ban_id)
 			view = BanApproval(interaction.client, ban_id)
 			queue().add(staffcopies.send_tracked(ban_id, send_message(channel,
-			                         f"Ban ID {ban_id} has been updated with new evidence:\n"
-			                         f"{result.proof}\n\n"
-			                         f"{'-# This ban has been returned to the queue for review.' if ban.status != ban_status.PENDING else ''}", files=attachments, embed=embed, view=view)))
-			return
-		ban_entry, _ = await Bans().find_ban_record(interaction.client, ban_id)
-		if ban_entry is None :
-			logging.info(f"pre-banwatch ban {ban_id} added evidence: {result.id}")
-			return
-		thread = await ban_entry.fetch_thread()
-		if thread is None :
-			thread = await ban_entry.create_thread(name=f"Evidence for {user.name}({user.id})")
-		queue().add(thread.send(f"Ban ID {ban_id} has been updated with new evidence:\n{result.proof}", files=attachments))
+			                         f"Ban ID {ban_id} has new evidence (evidence {result.id}, posted separately). Review the evidence "
+			                         f"first: a ban can only be verified with approved evidence.\n\n"
+			                         f"{'-# This ban has been returned to the queue for review.' if ban.status != ban_status.PENDING else ''}", embed=embed, view=view)))
 
 	# ============================================================
 	@staticmethod
@@ -132,7 +124,8 @@ class EvidenceController() :
 		attachments = [await a.to_file() for a in stored.attachments if a is not None]
 		attachments_urls = [a.url for a in stored.attachments]
 		result = ProofTransactions().add(ban_id=ban_id, user_id=user_id, proof=reason,
-		                                 attachments=attachments_urls)
+		                                 attachments=attachments_urls, submitted_by=interaction.user.id,
+		                                 stored_message_id=stored.id)
 		return attachments, result
 
 
@@ -153,8 +146,10 @@ class EvidenceController() :
 			stored = evidence
 		attachments = [await a.to_file() for a in stored.attachments]
 		attachments_urls = [a.url for a in stored.attachments]
+		# A rebuild (/dev, log_evidence=False) re-reads stored evidence; whoever runs it did not submit it.
 		result = ProofTransactions().add(ban_id=ban_id, user_id=user_id, proof=f"{evidence.content} {f'forwarded: {snapshot_message}' if snapshot_message else ''}",
-		                                 attachments=attachments_urls)
+		                                 attachments=attachments_urls, submitted_by=interaction.user.id if log_evidence else None,
+		                                 stored_message_id=stored.id)
 
 		if log_evidence is False:
 			return attachments, result
@@ -192,10 +187,9 @@ class EvidenceController() :
 		await send_message(interaction.channel, f"## __Proof for {ban_id}__")
 		evidence: Proof
 		for evidence in entries :
-			proof = '\n'.join(evidence.get_attachments())
-			content = (f"**{evidence.ban_id}**:"
-			           f"\n**ban reason**: {evidence.ban.reason}"
-			           f"\n**Provided Proof**: {evidence.proof}"
-			           f"\n**attachments:**\n {proof}")
+			content = evidencereview.describe(evidence)
+			if evidence.status != PUBLIC :
+				content += (f"\n**{evidencereview.LABELS[evidence.status]}**: "
+				            f"{evidencereview.EXPLANATIONS[evidence.status]}")
 			buttons = CleanupButtons()
 			await send_message(interaction.channel, content, view=buttons)
