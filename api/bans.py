@@ -41,7 +41,7 @@ async def bans_get(ban_request: BanRequest, request: Request) :
 # ============================================================
 @router.get("/bans/count/{user_id}", )
 async def bans_count(user_id: int, request: Request) :
-	# Only for the operator's own bots, AgeVerifier and Forum Manager. If this goes public it needs rate limiting.
+	# Only for the operator's own bots, AgeVerifier and Community Weaver. If this goes public it needs rate limiting.
 	if not await Auth(request).verify() :
 		# the error is usually raised in the verify function, but this is just a final catch.
 		raise HTTPException(status_code=403)

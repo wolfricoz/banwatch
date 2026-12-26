@@ -158,7 +158,7 @@ class Rotate(unittest.TestCase) :
 		self.assertNotIn(token, output)
 		self.assertIn(rotation.fingerprint(token), output)
 		self.assertIn(str(forummanager), output)
-		self.assertNotIn("Forum Manager was not updated", output)
+		self.assertNotIn("Community Weaver was not updated", output)
 
 	def test_main_without_forummanager_leaves_it_alone_and_prints_a_reminder(self) :
 		forummanager = self._forummanager()
@@ -169,7 +169,7 @@ class Rotate(unittest.TestCase) :
 		token = _value(self.banwatch, "API_TOKEN")
 		self.assertEqual(_value(self.ageverifier, "BANWATCH_TOKEN"), token)
 		self.assertNotIn(token, output)
-		self.assertIn("Forum Manager was not updated", output)
+		self.assertIn("Community Weaver was not updated", output)
 		self.assertIn("--forummanager-env", output)
 
 	def test_restart_takes_all_three_programs(self) :
