@@ -6,7 +6,7 @@ nav_order: 15
 
 # Privacy Policy
 
-Last updated: 24-12-2026
+Last updated: 25-12-2026
 
 This policy explains what Banwatch does with personal data, why, who receives it, how long it is kept, and what you can do about it. "Servers" means Discord servers (called guilds in Discord's API).
 
@@ -55,7 +55,7 @@ We do **not** receive your email address, IP address, payment details or private
 
 ## Why we use it, and on what basis
 
-- **To help servers protect their communities.** Sharing bans lets moderators make informed decisions about who they admit. The legal basis is legitimate interests (Art. 6(1)(f) GDPR): the interest of Discord communities in preventing harassment, scams, raids and other harm. We have weighed that against your interests, and limit what is shared (see below) to keep the balance fair.
+- **To help servers protect their communities.** Sharing bans lets moderators make informed decisions about who they admit to their server and who they keep in it. The legal basis is legitimate interests (Art. 6(1)(f) GDPR): the interest of Discord communities in preventing harassment, scams, raids and other harm. We have weighed that against your interests, and limit what is shared (see below) to keep the balance fair.
 - **To handle appeals, reports and requests**, also on the basis of legitimate interests.
 - **To keep Banwatch running and secure** (logs, error reports, abuse prevention), on the basis of legitimate interests.
 
@@ -74,6 +74,7 @@ You can object to any of this at any time; see "Your rights".
 
 - **Moderators of participating servers.** A shared ban is shown in a server's private moderation channel when you join that server, when its moderators look you up, or when the server has chosen to receive all bans. Bans stored as "log only" are not announced, but are still shown on join and in lookups. Bans that are hidden, disputed, rejected, or waiting for review or evidence are not shown to other servers.
 - **AgeVerifier**, another bot run by Stryker Development, can look up a user's shared bans (how many, and their IDs) when that user goes through age verification in a server using it.
+- **Forum Manager**, another bot run by Stryker Development, can ask how many shared bans Banwatch knows for a member of a server. It does this only for servers that switched it on (it is off by default), when that server's staff look at how a member is doing, or when the member asks Forum Manager for their own data. The server does not have to use Banwatch itself. Forum Manager sends the member's Discord user ID and gets a number back, nothing else: no servers, reasons or evidence. The number is a small part of an overview for that server's staff, and nothing happens automatically because of it. Forum Manager keeps the number in memory for 5 minutes and does not store it.
 - **Banwatch staff**, a small team of volunteers who review bans, evidence and appeals.
 - **Our service providers**, who process data only on our instructions:
   - Hetzner Online GmbH: hosting of the bot and database (Germany/Finland)
