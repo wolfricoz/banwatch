@@ -85,6 +85,10 @@ the ban. You can change the status later with `/evidence manage` or on the websi
 **Removal requests:** when the server asks for its evidence to be removed, other servers stop seeing it at once and you get
 a post to decide on. Delete it, or give it a status again to keep it.
 
+**Names of uninvolved people:** on the website, press **Redact** next to a picture, choose who stays visible (usually the
+banned user) and press **Replace evidence**. Banwatch then deletes the original from the evidence channel, the review channel
+and the ban's thread, and tells you when it could not find one. This can't be undone. The evidence keeps its status.
+
 **On the website:** the admin panel has a **Review Queue** with the evidence that waits for a decision and the bans that wait
 for approval, with the same choices as in Discord. When a colleague was faster, you get a message instead of overwriting
 their decision.

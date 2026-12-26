@@ -443,6 +443,7 @@ erDiagram
         bool approved "legacy copy of status"
         bool verified "legacy copy of status"
         bool hidden "legacy copy of status"
+        bigint cross_ban_id "ban this one was cross-banned from, empty if none or unknown"
         string staff
         datetime edited
         string edited_by

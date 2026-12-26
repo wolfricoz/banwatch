@@ -635,9 +635,11 @@ class Bans(metaclass=Singleton) :
 
 	# ============================================================
 	async def add_ban(self, user_id, guild_id, reason, staff, status: str = ban_status.PENDING, remove_deleted=True,
-	                  check_result="Not set", approved_by: str | None = None, reason_code: str = ban_status.ADDED) :
+	                  check_result="Not set", approved_by: str | None = None, reason_code: str = ban_status.ADDED,
+	                  cross_ban_id: int | None = None) :
 		"""Adds a ban to the database with a status (ban_status). A ban without a usable reason is always hidden.
-		approved_by: who approved it, or made this change. check_result: what the ban rules said, for the log."""
+		approved_by: who approved it, or made this change. check_result: what the ban rules said, for the log.
+		cross_ban_id: the ban this one was cross-banned from; read from the reason when it is not given."""
 		if reason is None or reason == "" or reason.lower() == "none" :
 			status = ban_status.HIDDEN
 			reason = "No reason given"
@@ -650,10 +652,13 @@ class Bans(metaclass=Singleton) :
 		if reason.lower().startswith('[hidden]') :
 			status = ban_status.HIDDEN
 			reason = reason[8 :]
+		if cross_ban_id is None :
+			cross_ban_id = BanChecker.cross_ban_id(reason, user_id, guild_id)
 		# No reason in the log line (DPIA 5.8).
 		logging.info(f"Adding ban for {user_id} in {guild_id}, status: {status} (check: {check_result})")
 		return BanTransactions().add(user_id, guild_id, reason, staff, status=status,
-		                             remove_deleted=remove_deleted, approved_by=approved_by, reason_code=reason_code)
+		                             remove_deleted=remove_deleted, approved_by=approved_by, reason_code=reason_code,
+		                             cross_ban_id=cross_ban_id)
 
 	# ============================================================
 	async def delete_ban(self, user_id, guild_id, permanent=False) :

@@ -237,7 +237,7 @@ async def remove_from_thread(bot, evidence: Proof, forget: bool = True) -> None 
 	"""Deletes the recorded copies in the ban's thread. Copies from before they were recorded can't be found, so staff
 	get a note when there may be one."""
 	copies = evidence.get_thread_messages()
-	failed = await _delete_recorded(bot, evidence, forget) if copies else []
+	failed = await delete_recorded(bot, evidence, forget) if copies else []
 	# submitted_by is recorded for all evidence since approval was introduced, and that is always tracked.
 	untracked = evidence.thread_messages is None and evidence.submitted_by is None and evidence.ban.message
 	if not failed and not untracked :
@@ -250,7 +250,7 @@ async def remove_from_thread(bot, evidence: Proof, forget: bool = True) -> None 
 
 
 # ============================================================
-async def _delete_recorded(bot, evidence: Proof, forget: bool = True) -> list[list[int]] :
+async def delete_recorded(bot, evidence: Proof, forget: bool = True) -> list[list[int]] :
 	"""Deletes the recorded thread copies and, with forget, their record. Returns the ones that are still there."""
 	copies = evidence.get_thread_messages()
 	failed = []
@@ -307,7 +307,7 @@ async def _clear_thread(bot, ban_id: int) -> bool :
 	done, unrecorded = True, []
 	for evidence in ProofTransactions().get_to_clear(ban_id) :
 		if evidence.get_thread_messages() :
-			done = not await _delete_recorded(bot, evidence) and done
+			done = not await delete_recorded(bot, evidence) and done
 		else :
 			unrecorded.append(evidence)
 	if unrecorded :

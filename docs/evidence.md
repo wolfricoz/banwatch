@@ -32,13 +32,15 @@ Evidence from before this check existed is public, unless staff change it.
 
 The server owner finds the evidence for the server's bans, with its status, on the **Evidence** page of the [dashboard](https://strykerdevelopment.com). Evidence that staff have hidden is not listed there.
 
+**Redacting evidence:** press **Redact** next to a picture on the Evidence page to make a copy without names and avatars, and save it. To use it as evidence, add it with `/evidence add` and ask for the removal of the old one. Banwatch staff can replace a picture with its redacted copy.
+
 **Removing evidence:** use the button in `/evidence manage` or on the Evidence page. Other servers stop seeing the evidence at once, and Banwatch staff then delete it or keep it. Copies that moderators of other servers saved themselves can't be taken back.
 
 Other servers only see the public evidence of bans that are shared with them. Evidence of a ban that is hidden, still waiting for review, disputed, or removed (for example because the user was unbanned) is not shown to other servers. Your own server keeps seeing the evidence of its own bans while they are hidden or under review, so you can still manage it. Evidence of a ban about a minor is seen by Banwatch staff only, also not by the server that made the ban.
 
 Do's:
 * Provide evidence with enough context.
-* Blur out unrelated names, we don't want to create targets for harassment.
+* Black out unrelated names, we don't want to create targets for harassment. The free [screenshot redactor](https://strykerdevelopment.com/moderator-tools/screenshot-redactor) finds the names and avatars in a Discord screenshot for you.
 * Provide both text describing what happened, and pictures or videos to back up those claims.
 
 Dont's:

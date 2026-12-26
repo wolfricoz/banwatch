@@ -194,6 +194,18 @@ class ProofTransactions(DatabaseTransactions) :
 			self.commit(session)
 
 	# ============================================================
+	def replace_attachment(self, proof_id: int, part: str, link: str) -> bool :
+		"""Replaces the attachment link that contains `part`. False when the evidence or that link is gone."""
+		with self.createsession() as session :
+			proof = session.scalar(Select(Proof).where(Proof.id == proof_id).with_for_update())
+			links = proof.get_attachments() if proof else []
+			if not any(part in old for old in links) :
+				return False
+			proof.attachments = json.dumps([link if part in old else old for old in links])
+			self.commit(session)
+			return True
+
+	# ============================================================
 	def delete_expected(self, proof_id: int, expected: str) -> bool :
 		"""Deletes evidence that still has the mark the staff member was looking at."""
 		with self.createsession() as session :

@@ -3,6 +3,8 @@
 The rules that matter: a decision made on an outdated view is refused, copies that other servers can read exist only
 for public evidence of a shared ban, and the API trusts neither the staff id nor the server id it is given.
 """
+import asyncio
+import base64
 import logging
 import os
 import unittest
@@ -13,7 +15,7 @@ import discord
 from fastapi import HTTPException
 
 from api import review
-from classes import banreview, evidencereview
+from classes import banreview, evidenceredaction, evidencereview
 from classes.access import AccessControl
 from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanReportTransactions import BanReportTransactions, HANDLED, REVIEW, WAITING
@@ -169,6 +171,97 @@ class Decisions(ReviewTestCase) :
 		self.assertIsNotNone(evidencereview.removal_refusal(None, ORIGIN))
 		self.bans.update(BAN_ID, minor_status="age")
 		self.assertIsNotNone(evidencereview.removal_refusal(self.add(PUBLIC), ORIGIN))
+
+
+class Redaction(ReviewTestCase) :
+	"""Replacing a picture, and removing every copy of the original."""
+
+	def setUp(self) :
+		super().setUp()
+		self.bot.user.id = 1
+		self.files = [self.file(501), self.file(502)]
+		self.message = MagicMock(id=900, attachments=self.files)
+		self.message.author.id = 1
+		self.message.edit = AsyncMock(return_value=MagicMock(attachments=[self.file(777), self.files[1]]))
+		self.channels[EVIDENCE_CHANNEL].fetch_message.return_value = self.message
+
+	@staticmethod
+	def file(file_id) :
+		file = MagicMock(id=file_id, url=f"https://cdn.discordapp.com/attachments/24/{file_id}/chat.png?ex=1")
+		file.filename = "chat.jpg"
+		return file
+
+	def add(self, status=PENDING, **options) :
+		evidence = super().add(status, **options)
+		self.proofs.replace_attachment(evidence.id, "a.png", self.files[0].url)
+		return self.proofs.get_one(evidence.id)
+
+	def replace(self, evidence_id, file_id=501) :
+		return evidenceredaction.replace_file(self.bot, evidence_id, file_id, b"png", STAFF)
+
+	def review_posts(self, footers: dict) -> None :
+		"""Tracked posts in the review channel: message id -> footer."""
+		posts = {}
+		for message_id, footer in footers.items() :
+			StaffChannelMessageTransactions().add(BAN_ID, QUEUE_CHANNEL, message_id)
+			posts[message_id] = MagicMock(id=message_id, embeds=[MagicMock()] if footer else [])
+			if footer :
+				posts[message_id].embeds[0].footer.text = footer
+		self.channels[QUEUE_CHANNEL].fetch_message.side_effect = posts.get
+
+	async def test_only_the_chosen_file_is_replaced(self) :
+		evidence = self.add(PUBLIC)
+		self.assertIsNone(await self.replace(evidence.id))
+		new, kept = self.message.edit.await_args.kwargs["attachments"]
+		self.assertEqual((new.filename, kept), ("chat-redacted.png", self.files[1]))
+		stored = self.proofs.get_one(evidence.id)
+		self.assertEqual((stored.get_attachments(), stored.status), ([self.file(777).url], PUBLIC))
+
+	async def test_nothing_changes_when_it_can_not_be_replaced(self) :
+		evidence = self.add()
+		self.assertEqual(await self.replace(evidence.id + 1), evidencereview.GONE)
+		self.assertEqual(await self.replace(evidence.id, file_id=502), evidencereview.CHANGED)
+		self.message.attachments = self.files[1:]
+		self.assertEqual(await self.replace(evidence.id), evidenceredaction.NOT_FOUND)
+		self.message.attachments = self.files
+		self.message.author.id = 2
+		self.assertEqual(await self.replace(evidence.id), evidenceredaction.NOT_FOUND)
+		self.message.edit.assert_not_awaited()
+		self.message.author.id = 1
+		self.message.edit.side_effect = discord.HTTPException(MagicMock(status=413), "too large")
+		self.assertEqual(await self.replace(evidence.id), evidenceredaction.FAILED)
+		self.assertEqual(self.proofs.get_one(evidence.id).get_attachments(), [self.files[0].url])
+
+	async def test_copies_of_the_original_are_deleted(self) :
+		evidence = self.add(PUBLIC)
+		self.proofs.set_messages(evidence.id, thread_messages=[[THREAD, 601]])
+		self.review_posts({701 : f"Evidence {evidence.id} | Marked public by staff", 702 : f"Evidence {evidence.id}0 | Public",
+		                   703 : None})
+		await evidenceredaction.after_replace(self.bot, evidence.id, "staff")
+		self.assertEqual(self.deleted(QUEUE_CHANNEL), [701])
+		self.assertEqual(self.deleted(THREAD), [601])
+		self.thread.send.assert_awaited_once()
+		# Only the note: this evidence is not waiting for a decision.
+		self.channels[QUEUE_CHANNEL].send.assert_awaited_once()
+		self.assertNotIn("by hand", self.channels[QUEUE_CHANNEL].send.await_args.args[0])
+
+	async def test_waiting_evidence_gets_a_new_review_post(self) :
+		evidence = self.add()
+		self.review_posts({701 : f"Evidence {evidence.id} | Waiting for approval"})
+		await evidenceredaction.after_replace(self.bot, evidence.id, "staff")
+		self.assertEqual(self.deleted(QUEUE_CHANNEL), [701])
+		self.assertEqual(self.channels[QUEUE_CHANNEL].send.await_count, 2)
+		self.assertEqual(self.proofs.get_one(evidence.id).review_message_id, QUEUE_CHANNEL * 100)
+		self.thread.send.assert_not_awaited()
+
+	async def test_staff_are_told_what_is_left(self) :
+		evidence = self.add(PUBLIC, submitted_by=None)
+		self.review_posts({701 : f"Evidence {evidence.id} | Public"})
+		self.channels[QUEUE_CHANNEL].get_partial_message.return_value.delete.side_effect = discord.Forbidden(MagicMock(), "no")
+		await evidenceredaction.after_replace(self.bot, evidence.id, "staff")
+		note = self.channels[QUEUE_CHANNEL].send.await_args.args[0]
+		self.assertIn("`701`", note)
+		self.assertIn(f"<#{THREAD}>", note)
 
 
 class Buttons(ReviewTestCase) :
@@ -328,6 +421,29 @@ class Api(ReviewTestCase) :
 		await self.assert_refused(409, ask(ORIGIN))
 		# Another server gets the same answer as for evidence that does not exist.
 		await self.assert_refused(404, ask(OTHER))
+
+	def redact(self, staff_id=STAFF, image=b"\x89PNG\r\n\x1a\n...") :
+		return review.redact_evidence(5, review.Redaction(staff_id=staff_id, file_id=501, image=base64.b64encode(image)),
+		                              self.request)
+
+	async def test_redacting(self) :
+		self.bot.loop = asyncio.get_running_loop()
+		replace = self.stack.enter_context(patch.object(evidenceredaction, "replace_file", new=AsyncMock(return_value=None)))
+		self.stack.enter_context(patch.object(evidenceredaction, "after_replace", new=MagicMock()))
+		await self.assert_refused(403, self.redact(staff_id=MODERATOR))
+		await self.assert_refused(422, self.redact(image=b"GIF89a"))
+		replace.assert_not_awaited()
+		for refusal, status in ((evidencereview.GONE, 404), (evidenceredaction.NOT_FOUND, 409)) :
+			replace.return_value = refusal
+			await self.assert_refused(status, self.redact())
+		replace.return_value = None
+		await self.redact()
+		replace.assert_awaited_with(self.bot, 5, 501, b"\x89PNG\r\n\x1a\n...", STAFF)
+		self.queue.return_value.add.assert_called_once()
+
+	async def test_redacting_needs_the_token(self) :
+		self.auth.return_value.verify = AsyncMock(side_effect=HTTPException(403))
+		await self.assert_refused(403, self.redact())
 
 	async def test_a_handled_ban_is_refused(self) :
 		await self.assert_refused(409, review.review_ban(BAN_ID, review.BanDecision(staff_id=STAFF, action="approve"), self.request))

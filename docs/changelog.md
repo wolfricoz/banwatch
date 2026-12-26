@@ -32,6 +32,9 @@ top.
   delete it or keep it.
 - New **Evidence page** on the dashboard, with the status of the evidence for
   your server's bans.
+- New [screenshot redactor](https://strykerdevelopment.com/moderator-tools/screenshot-redactor)
+  on the website: it finds the names and avatars in a Discord screenshot and
+  blacks them out. Everyone can use it, and it also works on evidence pictures.
 
 ## 3.4 — Warning system
 
