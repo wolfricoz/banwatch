@@ -88,6 +88,16 @@ class ConfigTransactions(DatabaseTransactions) :
 	
 	
 	# ============================================================
+	def config_key_get(self, guildid: int, key: str) -> list[str] :
+		"""Every value stored under a key that can have several rows, oldest first."""
+		with self.createsession() as session :
+
+			return list(session.scalars(
+				Select(db.Config.value).where(db.Config.guild == guildid, db.Config.key == key.upper()).order_by(db.Config.id)))
+
+	
+	
+	# ============================================================
 	def config_key_add(self, guildid: int, key: str, value, overwrite) :
 		with self.createsession() as session :
 

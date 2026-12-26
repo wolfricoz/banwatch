@@ -19,6 +19,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ConfigTransactions import ConfigTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from view.buttons.bottrap import bottrap
+from view.multiselect.selectreason import BAN_PRESET_KEY
 
 
 # ============================================================
@@ -202,7 +203,8 @@ class Premium(GroupCog, name="premium") :
 		Choice(name="remove", value="remove")
 	])
 	@AccessControl().check_premium()
-	async def ban_presets(self, interaction: discord.Interaction, operation: Choice[str], name: str = None) :
+	async def ban_presets(self, interaction: discord.Interaction, operation: Choice[str],
+	                      name: app_commands.Range[str, 1, 99] = None) :
 		"""
 		Manages preset ban reasons for quick moderation. They will appear on the top of the ban reason list when banning a user with the ban command.
 		Allows adding, removing, and listing presets.
@@ -211,32 +213,47 @@ class Premium(GroupCog, name="premium") :
 		- `Manage Server`
 		- `Premium Server`
 		"""
+		guild_id = interaction.guild.id
+		presets = ConfigTransactions().config_key_get(guild_id, BAN_PRESET_KEY)
 		if operation.value == "list" :
-			presets = ConfigTransactions().config_key_get(interaction.guild.id, "BAN_PRESET")
 			if not presets :
 				return await send_response(interaction, "No ban presets found.", ephemeral=True)
-			preset_list = "\n".join([f"- {preset}" for preset in presets.split(",")])
-			await send_response(interaction, f"Current Ban Presets:\n{preset_list}", ephemeral=True)
-		elif operation.value == "add" :
+			# Split over several messages: send_response posts a reply over Discord's 2000 characters in the channel.
+			pages = ["Current Ban Presets:"]
+			for preset in presets :
+				line = f"\n- {preset}"
+				if len(pages[-1]) + len(line) > 2000 :
+					pages.append("")
+				pages[-1] += line
+			await send_response(interaction, pages[0], ephemeral=True)
+			for page in pages[1 :] :
+				await interaction.followup.send(page, ephemeral=True)
+			return
+
+		name = (name or "").strip()
+		# Matched without case, like the reason menu does, and on the stored spelling when removing.
+		existing = next((preset for preset in presets if preset.lower() == name.lower()), None)
+		if operation.value == "add" :
 			if not name :
 				return await send_response(interaction, "Please provide a name for the ban preset.", ephemeral=True)
-			existing = ConfigTransactions().config_key_get(interaction.guild.id, "BAN_PRESET", key_value=name)
-			if existing :
-				return await send_response(interaction, f"Ban preset `{name}` already exists.", ephemeral=True)
-			ConfigTransactions().config_unique_add(interaction.guild.id, "BAN_PRESET", name)
-			queue().add(ConfigUtils.log_change(interaction.guild, {"BAN_PRESET" : f"added preset `{name}`"},
+			if name.lower() == "custom" :
+				return await send_response(interaction, "`Custom` is the option for writing your own reason, please pick another name.",
+				                           ephemeral=True)
+			# config_key_add compares in the database, whose collation can also match accented spellings.
+			if existing or not ConfigTransactions().config_key_add(guild_id, BAN_PRESET_KEY, name, overwrite=False) :
+				return await send_response(interaction, f"Ban preset `{existing or name}` already exists.", ephemeral=True)
+			queue().add(ConfigUtils.log_change(interaction.guild, {BAN_PRESET_KEY : f"added preset `{name}`"},
 			                                   user_name=interaction.user.mention))
 			await send_response(interaction, f"Added ban preset `{name}`.", ephemeral=True)
 		elif operation.value == "remove" :
 			if not name :
 				return await send_response(interaction, "Please provide the name of the ban preset to remove.", ephemeral=True)
-			existing = ConfigTransactions().config_key_get(interaction.guild.id, "BAN_PRESET", key_value=name)
 			if not existing :
 				return await send_response(interaction, f"Ban preset `{name}` does not exist.", ephemeral=True)
-			ConfigTransactions().config_unique_remove(interaction.guild.id, "BAN_PRESET", name)
-			queue().add(ConfigUtils.log_change(interaction.guild, {"BAN_PRESET" : f"removed preset `{name}`"},
+			ConfigTransactions().config_key_remove(guild_id, BAN_PRESET_KEY, existing)
+			queue().add(ConfigUtils.log_change(interaction.guild, {BAN_PRESET_KEY : f"removed preset `{existing}`"},
 			                                   user_name=interaction.user.mention))
-			await send_response(interaction, f"Removed ban preset `{name}`.", ephemeral=True)
+			await send_response(interaction, f"Removed ban preset `{existing}`.", ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="search_bans", description="Search bans for specific words.")
