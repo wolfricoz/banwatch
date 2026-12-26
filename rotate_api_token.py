@@ -1,12 +1,12 @@
 r"""Rotates the API token BanWatch shares with its other apps (compliance/04-dpia.md, action 4).
 
-AgeVerifier calls BanWatch's /bans API with the token in the X-Auth-Token header, Forum Manager uses the same
+AgeVerifier calls BanWatch's /bans API with the token in the X-Auth-Token header, Community Weaver uses the same
 token for the ban count (/bans/count/{user_id}), and the Bot Dashboard uses it for /config. Every side has to
 change at once, so this writes a new random token into all the env files in one step:
 
   BanWatch      main.env  API_TOKEN=...       (also removes the legacy RPSECSECRET line)
   AgeVerifier   .env      BANWATCH_TOKEN=...
-  Forum Manager .env      BANWATCH_TOKEN=...  (only with --forummanager-env)
+  Community Weaver .env      BANWATCH_TOKEN=...  (only with --forummanager-env)
   Bot Dashboard .env      BANWATCH_KEY=...    (only with --dashboard-env)
 
 The dashboard's .env also has a BANWATCH_TOKEN, but that is BanWatch's Discord bot token: it is never touched.
@@ -143,7 +143,7 @@ def _resolve(paths: list[Path]) -> list[Path] :
 # ============================================================
 def rotate(banwatch_env: Path, ageverifier_env: Path, token: str | None = None,
            forummanager_env: Path | None = None, dashboard_env: Path | None = None) -> str :
-	"""Writes a new token to the env files (Forum Manager's and the dashboard's only if given) and returns it.
+	"""Writes a new token to the env files (Community Weaver's and the dashboard's only if given) and returns it.
 	Raises before touching any file if one is missing or can't be replaced; once every temp file is written, the
 	replacements happen back to back."""
 	targets = [(banwatch_env, BANWATCH_KEY, (LEGACY_BANWATCH_KEY,)), (ageverifier_env, AGEVERIFIER_KEY, ())]
@@ -199,9 +199,9 @@ def _run_check(banwatch_env: Path, others: list[tuple[Path, str]]) -> int :
 
 # ============================================================
 def _print_reminders(args: argparse.Namespace) -> None :
-	"""What still has to be done by hand for Forum Manager and the dashboard."""
+	"""What still has to be done by hand for Community Weaver and the dashboard."""
 	if args.forummanager_env is None :
-		print(f"Forum Manager was not updated. If it uses the ban count it needs this token too: copy {BANWATCH_KEY} "
+		print(f"Community Weaver was not updated. If it uses the ban count it needs this token too: copy {BANWATCH_KEY} "
 		      f"from {args.banwatch_env} to {FORUMMANAGER_KEY} in its .env and restart it. Next time, pass "
 		      f"--forummanager-env.")
 	if args.dashboard_env is None :
@@ -215,13 +215,13 @@ def _print_reminders(args: argparse.Namespace) -> None :
 # ============================================================
 def main(argv: list[str] | None = None) -> int :
 	parser = argparse.ArgumentParser(description="Rotate the API token BanWatch shares with AgeVerifier, "
-	                                             "Forum Manager and the Bot Dashboard.")
+	                                             "Community Weaver and the Bot Dashboard.")
 	parser.add_argument("--banwatch-env", type=Path, default=Path(__file__).resolve().parent / "main.env",
 	                    help="BanWatch env file (default: main.env next to this script)")
 	parser.add_argument("--ageverifier-env", type=Path,
 	                    help="AgeVerifier's .env; required to rotate, since rotating one side only breaks its lookups")
 	parser.add_argument("--forummanager-env", type=Path,
-	                    help="Forum Manager's .env; pass it if Forum Manager uses the ban count")
+	                    help="Community Weaver's .env; pass it if Community Weaver uses the ban count")
 	parser.add_argument("--dashboard-env", type=Path,
 	                    help=f"the Bot Dashboard's .env; only {DASHBOARD_KEY} is changed. Run `php artisan "
 	                         f"config:cache` there afterwards and restart its workers")
