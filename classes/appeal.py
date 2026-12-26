@@ -8,6 +8,7 @@ from discord_py_utilities.messages import send_message
 from classes.configdata import ConfigData
 from data.variables.messages import contact_notice, rights_notice
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans import ban_status
 
 
 # ============================================================
@@ -33,11 +34,15 @@ def build_notice(guild_name: str, appeals_allowed: bool, invite: str | None) -> 
 # ============================================================
 def ban_visibility(ban) -> str :
 	"""What other servers can see of the appealed ban; shown to the moderators on the appeal embed."""
-	if ban.hidden :
+	if ban.status == ban_status.DISPUTED :
+		return "⚖️ **Disputed**: the user reported this ban to BanWatch. Other servers can't see it while it is checked."
+	if ban.status == ban_status.AWAITING_EVIDENCE :
+		return "🙈 **Awaiting evidence**: other servers can't see this ban until you add evidence and BanWatch staff approve it."
+	if ban.status in ban_status.CONCEALED :
 		return "🙈 **Hidden**: other servers can't see this ban."
 	if getattr(ban.guild, "hidden", False) :
 		return "🙈 **Hidden**: this server's bans are hidden from other servers."
-	if not ban.approved :
+	if ban.status == ban_status.PENDING :
 		return "⏳ **Not shared yet**: this ban is waiting for review by the BanWatch staff."
 	return "👁️ **Shared**: other servers can see this ban."
 

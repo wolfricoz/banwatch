@@ -22,6 +22,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StaffTransactions import StaffTransactions
+from resources.bans.ban_status import APPROVED, HIDDEN, PENDING
 
 ORIGIN = 395614061393477632
 OTHER = 395614061393477633
@@ -41,7 +42,7 @@ class EvidenceTestCase(unittest.IsolatedAsyncioTestCase) :
 		for guild_id in (ORIGIN, OTHER) :
 			ServerTransactions().add(guild_id, "owner", str(guild_id), 100, "invite")
 		self.bans = BanTransactions()
-		self.bans.add(USER, ORIGIN, "Spammed invites", "staff", approved=True, approved_by="t")
+		self.bans.add(USER, ORIGIN, "Spammed invites", "staff", status=APPROVED, approved_by="t")
 		StaffTransactions().add(STAFF, "rep")
 		# AccessControl is a singleton that caches the staff list: load it from this database, drop it afterwards.
 		AccessControl().add_staff_to_dict()
@@ -86,7 +87,7 @@ class AddCommand(EvidenceTestCase) :
 		self.assert_refused(standalone, respond, EvidenceController.NOT_ORIGIN)
 
 	async def test_another_servers_moderator_is_refused_on_a_hidden_ban(self) :
-		self.bans.update(BAN_ID, hidden=True)
+		self.bans.set_status(BAN_ID, HIDDEN)
 		standalone, respond = await self.add(MODERATOR, OTHER, ban_id=str(BAN_ID))
 		self.assert_refused(standalone, respond, EvidenceController.NOT_ORIGIN)
 		self.assertTrue(self.bans.get(BAN_ID, override=True).hidden)
@@ -164,7 +165,7 @@ class AddEvidenceController(EvidenceTestCase) :
 		self.assertEqual(self.proofs(), [(BAN_ID, USER), (BAN_ID, USER)])
 
 	async def test_soft_deleted_ban_is_not_revived(self) :
-		self.bans.update(BAN_ID, hidden=True)
+		self.bans.set_status(BAN_ID, HIDDEN)
 		self.bans.delete_soft(BAN_ID)
 		for add in (self.add_by_message, self.add_standalone) :
 			with self.subTest(add=add.__name__) :
@@ -181,7 +182,7 @@ class AddEvidenceController(EvidenceTestCase) :
 		BanMessageTransactions().add_ban_message(BAN_ID, OTHER, 501)
 		await self.bans.populate_cache()
 		self.assertIn(str(BAN_ID), self.bans.local_cache.get(str(USER), {}))
-		self.bans.update(BAN_ID, hidden=True)
+		self.bans.set_status(BAN_ID, HIDDEN)
 		self.interaction.client.get_guild.side_effect = lambda gid : MagicMock(id=gid)
 
 		await self.add_by_message()
@@ -200,7 +201,7 @@ class AddEvidenceController(EvidenceTestCase) :
 
 	async def test_standalone_evidence_returns_a_hidden_ban_to_review_too(self) :
 		# Evidence requests point servers to /evidence add, so its text and file options must count as well.
-		self.bans.update(BAN_ID, hidden=True)
+		self.bans.set_status(BAN_ID, HIDDEN)
 		await self.add_standalone()
 		ban = self.bans.get(BAN_ID, override=True)
 		self.assertEqual((ban.hidden, ban.approved, ban.verified), (False, False, False))
@@ -212,7 +213,7 @@ class PendingBanLookup(EvidenceTestCase) :
 
 	def setUp(self) :
 		super().setUp()
-		self.bans.update(BAN_ID, approved=False)
+		self.bans.set_status(BAN_ID, PENDING)
 		from modules import MemberLookup as module
 		self.module = module
 		bot = MagicMock()

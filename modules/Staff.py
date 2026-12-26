@@ -28,6 +28,7 @@ from database.transactions.BanReportTransactions import BanReportTransactions, O
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE, MINOR_SERIOUS
+from resources.bans import ban_status
 from view.buttons.confirm import Confirm
 
 GUILD = int(os.getenv("GUILD"))
@@ -40,7 +41,8 @@ def parse_ban_ids(raw: str) -> list[str] :
 	return list(dict.fromkeys(part.strip() for part in raw.split(",") if part.strip()))
 
 
-async def set_ban_visibility(bot, raw_id: str, hide: bool, revoke: bool, reason: str | None) -> str :
+async def set_ban_visibility(bot, raw_id: str, hide: bool, revoke: bool, reason: str | None,
+                             changed_by: str | None = None) -> str :
 	"""Hides or shows one ban for /staff banvisibility; with hide and revoke it also pulls the copies
 	already shared (Bans.hide_and_revoke). Returns one line saying what happened to it."""
 	try :
@@ -50,13 +52,19 @@ async def set_ban_visibility(bot, raw_id: str, hide: bool, revoke: bool, reason:
 	if not BanTransactions().get(ban_id, override=True) :
 		return f"`{ban_id}`: not found"
 	if hide and revoke :
-		copies = await Bans().hide_and_revoke(bot, ban_id, reason)
+		copies = await Bans().hide_and_revoke(bot, ban_id, reason, changed_by)
 		if copies is None :
-			return f"`{ban_id}`: not found"
+			return f"`{ban_id}`: lifted by its server, nothing changed"
 		return f"`{ban_id}`: hidden, {copies} shared {'copy' if copies == 1 else 'copies'} queued for deletion"
-	if not BanTransactions().update(ban_id, hidden=hide) :
-		return f"`{ban_id}`: not found"
-	return f"`{ban_id}`: {'hidden' if hide else 'visible'}"
+	ban = (BanTransactions().set_status(ban_id, ban_status.HIDDEN, changed_by, ban_status.HIDDEN_BY_STAFF) if hide else
+	       BanTransactions().unhide(ban_id, changed_by))
+	if not ban :
+		return f"`{ban_id}`: lifted by its server, nothing changed"
+	if hide :
+		return f"`{ban_id}`: hidden"
+	# Back to what it was before it was hidden; a ban nobody approved yet still waits for review.
+	return f"`{ban_id}`: {ban.status}, " + ("visible to other servers" if ban.status in ban_status.SHARED else
+	                                        "waiting for staff review, so not visible yet")
 
 
 def hidden_copies_report(bot, copies: dict[int, list[tuple[int, int]]]) -> tuple[str, str] :
@@ -216,7 +224,7 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 	@app_commands.guilds(GUILD)
 	async def verifyban(self, interaction: discord.Interaction, ban_id: str, status: bool, provide_proof: bool) :
 		"""
-		Changes the verification status of a ban. Verified bans are considered confirmed and may be treated with higher priority. Proof is required to verify.
+		Changes the verification status of a ban. Verified bans are considered confirmed and may be treated with higher priority. Proof is required to verify, and only a shared ban can be verified.
 
 		**Permissions:**
 		- Requires BanWatch Staff access.
@@ -224,8 +232,12 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		ban = BanTransactions().get(int(ban_id), override=True)
 		if not ban :
 			return await send_response(interaction, f"Ban not found.")
-		if ban.verified == status :
+		if (ban.status == ban_status.VERIFIED) == status :
 			return await send_response(interaction, f"This ban already has that status.")
+		if ban.status not in ban_status.SHARED :
+			return await send_response(interaction, f"This ban is {ban_status.LABELS[ban.status].lower()}. Only a shared ban "
+			                                        "can be verified: decide on it in the review queue, or make it visible "
+			                                        "with `/staff banvisibility` first. Nothing was changed.")
 		user = self.bot.get_user(ban.uid)
 		if provide_proof :
 			evidence = await ask_for_message(interaction, evidence_message_template.format(user=user.name, ban_id=ban_id))
@@ -234,10 +246,11 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 				return
 			channel = self.bot.get_channel(int(os.getenv("APPROVED")))
 			await EvidenceController.add_evidence(interaction, evidence, ban_id, user)
-			ban = BanTransactions().get(int(ban_id))
+			ban = BanTransactions().get(int(ban_id), override=True)
 		if len(ban.proof) < 1 and status is True :
 			return await send_response(interaction, f"Evidence is required to approve a ban.")
-		BanTransactions().update(ban, verified=status)
+		BanTransactions().set_status(ban, ban_status.VERIFIED if status else ban_status.APPROVED,
+		                             BanTransactions.approver(interaction.user), ban_status.VERIFICATION)
 		await send_response(interaction, f"{ban_id} verified status changed to {status} by {interaction.user.mention}")
 
 	# ============================================================
@@ -253,11 +266,11 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 	async def banvisibility(self, interaction: discord.Interaction, ban_id: str, hide: bool, revoke: bool = False,
 	                        reason: str = WITHDRAW_REASON) :
 		"""
-		Changes the visibility of one or more bans (comma-separated IDs). Hidden bans will not appear in public logs or commands, making them visible only to staff.
+		Changes the visibility of one or more bans (comma-separated IDs). Hidden bans will not appear in public logs or commands, making them visible only to staff. Making a ban visible again gives it back the status it had before it was hidden; one that was never approved goes back to pending.
 
 		With revoke (only together with hide), the copies already posted in other servers' mod channels are deleted as
-		well, so the recipients learn the record was withdrawn. Unlike /staff revokeban this keeps the ban's approved and
-		verified flags and does not put it back in the review queue: it is hidden first and never visible in between.
+		well, so the recipients learn the record was withdrawn. Unlike /staff revokeban this does not put
+		the ban back in the review queue: it is hidden first and never visible in between.
 
 		**Permissions:**
 		- Requires BanWatch Staff access.
@@ -271,12 +284,12 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 
 		# Pulling copies looks up a mod channel per server, which can take longer than Discord's 3 seconds.
 		await interaction.response.defer(thinking=True)
-		results = [await set_ban_visibility(self.bot, raw, hide, revoke, reason) for raw in ban_ids]
-		if not hide :
-			# Making a ban visible while its server was asked for evidence ends that request.
-			for raw in ban_ids :
-				if raw.isdigit() :
-					await banreports.decided(self.bot, int(raw), interaction.user.id)
+		results = [await set_ban_visibility(self.bot, raw, hide, revoke, reason,
+		                                    BanTransactions.approver(interaction.user)) for raw in ban_ids]
+		# Hiding a disputed ban, or making it visible, is a decision on it: that ends the dispute.
+		for raw in ban_ids :
+			if raw.isdigit() :
+				await banreports.decided(self.bot, int(raw), interaction.user.id)
 		logging.info(f"[banvisibility] {interaction.user} set hidden={hide} on {len(ban_ids)} ban(s), revoke={revoke}.")
 		header = (f"Ban visibility changed by {interaction.user.mention} "
 		          f"({'hidden' if hide else 'visible'}{', pulling shared copies' if revoke else ''}):")
@@ -323,7 +336,7 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		if not view.value :
 			return await interaction.followup.send("Hiding the flagged bans cancelled.", ephemeral=True)
 
-		hidden = await asyncio.to_thread(recheck.hide, targets)
+		hidden = await asyncio.to_thread(recheck.hide, targets, BanTransactions.approver(interaction.user))
 		logging.info(f"[hide flagged] {interaction.user} hid {hidden}/{len(targets)} flagged bans.")
 		await send_message(interaction.channel,
 		                   f"Hid {hidden} shared bans that fail the current ban rules "
@@ -382,7 +395,8 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		# queue itself, so there is no bulk pending_bans() sweep here any more - it would repost
 		# the same ban a second time, plus up to 50 unrelated ones.
 		for ban_id in ban_ids :
-			await Bans().revoke_bans(self.bot, ban_id, reason, staff=True)
+			await Bans().revoke_bans(self.bot, ban_id, reason, staff=True,
+			                         changed_by=BanTransactions.approver(interaction.user))
 
 	# ============================================================
 	@app_commands.command(name="amistaff", description="[DEV] check if you're a BanWatch staff member.")
@@ -519,9 +533,9 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		- Requires BanWatch Staff access.
 		"""
 		ban = BanTransactions().get(int(ban_id), override=True) if ban_id.isdigit() else None
-		if ban is None or ban.deleted_at is not None :
+		if ban is None or ban.status == ban_status.LIFTED :
 			return await send_response(interaction, f"Ban `{ban_id}` was not found.", ephemeral=True)
-		if handling.value == MINOR_SERIOUS and not ban.verified :
+		if handling.value == MINOR_SERIOUS and ban.status != ban_status.VERIFIED :
 			return await send_response(interaction, "A minor's conduct record is only kept with evidence reviewed by staff. "
 			                                        "Review the evidence first (Approve with Proof), or mark it as an age ban.",
 			                           ephemeral=True)
@@ -535,7 +549,8 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 		else :
 			BanTransactions().update(ban.ban_id, minor_status=MINOR_SERIOUS)
 		logging.info(f"[minors] {interaction.user.id} marked ban {ban.ban_id} as {handling.value}")
-		expires = retention.expiry_of(BanTransactions().get(ban.ban_id, override=True)).expires_at
+		expires = retention.expiry_of(BanTransactions().get(ban.ban_id, override=True),
+		                              BanTransactions().previous_status(ban.ban_id)).expires_at
 		await send_response(interaction, f"Ban `{ban.ban_id}` marked ({handling.name.split(':')[0].lower()}). It expires on "
 		                                 f"{expires:%Y-%m-%d}; its evidence is now shown to Banwatch staff only.",
 		                    ephemeral=True)

@@ -28,6 +28,7 @@ import discord
 
 from classes.ban.BanChecker import BanChecker, BanCheckerStatus
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans.ban_status import VERIFIED
 
 # Discord rejects messages over 2000 characters; the full list goes in the attached file.
 PREVIEW_LINES = 10
@@ -87,7 +88,7 @@ async def find_flagged(bans, terms: dict[str, list] | None = None) -> list[Flagg
 			action, rule, detail = verdict
 		guild = ban.guild.name if ban.guild is not None else str(ban.gid)
 		approved_by = getattr(ban, "approved_by", None)
-		flagged = FlaggedBan(ban.ban_id, guild, rule, ban.reason or "", bool(ban.verified), ban.edited_by, ban.uid,
+		flagged = FlaggedBan(ban.ban_id, guild, rule, ban.reason or "", ban.status == VERIFIED, ban.edited_by, ban.uid,
 		                     action=action, detail=detail,
 		                     approved_by=approved_by if isinstance(approved_by, str) else None)
 		(hide if action == HIDE else review).append(flagged)
@@ -137,9 +138,9 @@ def select(flagged: list[FlaggedBan], include_reviewed: bool = False) -> tuple[l
 
 
 # ============================================================
-def hide(flagged: list[FlaggedBan]) -> int :
+def hide(flagged: list[FlaggedBan], changed_by: str | None = None) -> int :
 	"""Hides the given bans, exactly as /staff banvisibility hide:True does. Returns how many changed."""
-	hidden = BanTransactions().hide_bulk([ban.ban_id for ban in flagged])
+	hidden = BanTransactions().hide_bulk([ban.ban_id for ban in flagged], changed_by=changed_by)
 	for ban in flagged :
 		if ban.uid is not None :
 			BanTransactions().drop_from_cache(ban)

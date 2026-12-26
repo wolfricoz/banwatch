@@ -34,8 +34,18 @@ checked against the ban reason. Shown to servers as "evidence reviewed by
 Banwatch staff". It does not mean Banwatch has established what happened; the
 ban remains the reporting server's decision.
 
+**Ban status** — The one state a ban is in: pending, awaiting evidence, disputed,
+approved, verified, hidden, rejected or lifted. Other servers only see approved
+and verified bans. See [Bans](bans.md#ban-statuses).
+
+**Disputed ban** — A ban that the banned user reported to BanWatch with
+`/appeal report`. It is hidden from other servers while BanWatch checks it, and
+the server that made it is told that the user disputes it.
+
+**Rejected ban** — A ban that BanWatch staff reviewed and decided not to share.
+
 **Hidden ban** — A ban that is not broadcast and can't be seen by regular users.
-Bans with no reason, a `[hidden]` tag, or insufficient proof end up hidden. Only
+Bans with no reason or a `[hidden]` tag end up hidden. Only
 BanWatch staff can see them.
 
 **Silent ban** — A ban that isn't broadcast to other servers, but is still shown

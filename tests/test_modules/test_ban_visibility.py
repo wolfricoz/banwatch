@@ -13,6 +13,7 @@ from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from classes.bans import Bans
+from resources.bans.ban_status import CONCEALED, DISPUTED, HIDDEN, PENDING, VERIFIED
 
 # modules.Staff reads int(GUILD) at import, and the test env leaves GUILD empty.
 with patch.dict(os.environ, {"GUILD" : os.getenv("GUILD") or "0"}) :
@@ -52,8 +53,8 @@ class SetBanVisibility(unittest.IsolatedAsyncioTestCase) :
 
 	async def test_hide_and_revoke_pulls_the_copies(self) :
 		line = await set_ban_visibility(self.bot, "12", True, True, WITHDRAW_REASON)
-		self.bans.hide_and_revoke.assert_awaited_once_with(self.bot, 12, WITHDRAW_REASON)
-		self.transactions.update.assert_not_called()
+		self.bans.hide_and_revoke.assert_awaited_once_with(self.bot, 12, WITHDRAW_REASON, None)
+		self.transactions.set_status.assert_not_called()
 		self.assertEqual(line, "`12`: hidden, 3 shared copies queued for deletion")
 
 	async def test_one_copy_is_singular(self) :
@@ -61,19 +62,28 @@ class SetBanVisibility(unittest.IsolatedAsyncioTestCase) :
 		self.assertIn("1 shared copy queued", await set_ban_visibility(self.bot, "12", True, True, None))
 
 	async def test_hide_alone_only_sets_the_flag(self) :
-		line = await set_ban_visibility(self.bot, "12", True, False, None)
-		self.transactions.update.assert_called_once_with(12, hidden=True)
+		line = await set_ban_visibility(self.bot, "12", True, False, None, "mod (1)")
+		self.transactions.set_status.assert_called_once_with(12, HIDDEN, "mod (1)", "hidden_by_staff")
 		self.bans.hide_and_revoke.assert_not_awaited()
 		self.assertEqual(line, "`12`: hidden")
 
-	async def test_show_sets_the_flag_back(self) :
-		self.assertEqual(await set_ban_visibility(self.bot, "12", False, False, None), "`12`: visible")
-		self.transactions.update.assert_called_once_with(12, hidden=False)
+	async def test_show_restores_the_status_and_says_which(self) :
+		for status, text in ((VERIFIED, "`12`: verified, visible to other servers"),
+		                     (PENDING, "`12`: pending, waiting for staff review, so not visible yet")) :
+			with self.subTest(status=status) :
+				self.transactions.unhide.return_value = MagicMock(status=status)
+				self.assertEqual(await set_ban_visibility(self.bot, "12", False, False, None, "mod (1)"), text)
+				self.transactions.unhide.assert_called_with(12, "mod (1)")
+
+	async def test_a_lifted_ban_is_left_alone(self) :
+		self.transactions.unhide.return_value = self.transactions.set_status.return_value = None
+		for hide in (True, False) :
+			self.assertIn("nothing changed", await set_ban_visibility(self.bot, "12", hide, False, None))
 
 	async def test_unknown_ban_is_reported_and_left_alone(self) :
 		self.transactions.get.return_value = None
 		self.assertEqual(await set_ban_visibility(self.bot, "12", True, True, None), "`12`: not found")
-		self.transactions.update.assert_not_called()
+		self.transactions.set_status.assert_not_called()
 		self.bans.hide_and_revoke.assert_not_awaited()
 
 	async def test_text_is_not_a_ban_id(self) :
@@ -91,7 +101,9 @@ class BanVisibilityCommand(unittest.IsolatedAsyncioTestCase) :
 		self.set_visibility = stack.enter_context(patch.object(
 			staff_module, "set_ban_visibility", new=AsyncMock(side_effect=lambda bot, raw, *a : f"`{raw}`: done")))
 		self.cog = Staff(MagicMock())
+		self.decided = stack.enter_context(patch.object(staff_module.banreports, "decided", new=AsyncMock()))
 		self.interaction = MagicMock()
+		self.interaction.user.id, self.interaction.user.name = 7, "staffer"
 		self.interaction.response.defer = AsyncMock()
 		self.interaction.followup.send = AsyncMock()
 
@@ -106,8 +118,8 @@ class BanVisibilityCommand(unittest.IsolatedAsyncioTestCase) :
 	async def test_each_id_is_handled_and_reported(self) :
 		await self._run("12, 34", True, revoke=True)
 		self.assertEqual(self.set_visibility.await_args_list, [
-			call(self.cog.bot, "12", True, True, WITHDRAW_REASON),
-			call(self.cog.bot, "34", True, True, WITHDRAW_REASON)])
+			call(self.cog.bot, "12", True, True, WITHDRAW_REASON, "staffer (7)"),
+			call(self.cog.bot, "34", True, True, WITHDRAW_REASON, "staffer (7)")])
 		self.interaction.response.defer.assert_awaited_once()
 		sent = self.interaction.followup.send.await_args.args[0]
 		self.assertIn("`12`: done\n`34`: done", sent)
@@ -134,18 +146,18 @@ class HideAndRevoke(unittest.IsolatedAsyncioTestCase) :
 
 	async def test_hides_first_then_pulls_without_requeueing(self) :
 		order = MagicMock()
-		order.attach_mock(self.transactions.update, "update")
+		order.attach_mock(self.transactions.set_status, "set_status")
 		order.attach_mock(self.revoke, "revoke")
 		self.assertEqual(await Bans().hide_and_revoke(self.bot, self.BAN_ID, "why"), 2)
-		# Only the calls themselves: the truth test on update()'s result is recorded too.
-		calls = [c for c in order.mock_calls if c[0] in ("update", "revoke")]
-		self.assertEqual(calls, [call.update(self.BAN_ID, hidden=True),
+		# Only the calls themselves: the truth test on set_status()'s result is recorded too.
+		calls = [c for c in order.mock_calls if c[0] in ("set_status", "revoke")]
+		self.assertEqual(calls, [call.set_status(self.BAN_ID, HIDDEN, None, "hidden_by_staff"),
 		                         call.revoke(self.bot, self.BAN_ID, "why")])
-		# staff stays False: no reset of approved/verified/hidden and no trip back to the review queue.
+		# staff stays False: no trip back to the review queue.
 		self.return_to_queue.assert_not_awaited()
 
 	async def test_missing_ban_pulls_nothing(self) :
-		self.transactions.update.return_value = False
+		self.transactions.set_status.return_value = None
 		self.assertIsNone(await Bans().hide_and_revoke(self.bot, self.BAN_ID, "why"))
 		self.revoke.assert_not_awaited()
 
@@ -196,38 +208,51 @@ class HiddenBansAreNotShared(unittest.IsolatedAsyncioTestCase) :
 		stack.enter_context(patch("classes.bans.ConfigData"))
 		stack.enter_context(patch.object(Bans, "send_to_ban_channel", new=MagicMock()))
 		self.inform_server = stack.enter_context(patch.object(Bans, "inform_server", new=MagicMock()))
-		self.approval = stack.enter_context(patch.object(Bans, "change_ban_approval_status", new=AsyncMock()))
-		self.is_hidden = stack.enter_context(patch.object(Bans, "is_hidden", return_value=True))
+		self.set_status = stack.enter_context(patch("classes.bans.BanTransactions")).return_value.set_status
+		self.status = stack.enter_context(patch.object(Bans, "status_of", return_value=HIDDEN))
 		self.user = MagicMock()
 		self.bot = MagicMock(guilds=[MagicMock(id=2, members=[self.user])])
 
-	async def _broadcast(self) :
-		await Bans().check_guilds(None, self.bot, MagicMock(id=1), self.user, MagicMock(), 99, approved_by="mod (1)")
+	async def _broadcast(self, **kwargs) :
+		await Bans().check_guilds(None, self.bot, MagicMock(id=1), self.user, MagicMock(), 99, approved_by="mod (1)", **kwargs)
 
-	async def test_hidden_ban_is_approved_but_not_sent_to_other_servers(self) :
-		await self._broadcast()
+	async def test_a_concealed_ban_is_not_shared_and_keeps_its_status(self) :
+		for status in sorted(CONCEALED) :
+			with self.subTest(status=status) :
+				self.status.return_value = status
+				await self._broadcast()
+				self.inform_server.assert_not_called()
+				self.set_status.assert_not_called()
+
+	async def test_only_the_staff_decision_shares_a_disputed_ban(self) :
+		self.status.return_value = DISPUTED
+		await self._broadcast(decided=True)
+		self.inform_server.assert_called()
+		self.set_status.assert_called_once_with(99, "approved", "mod (1)", "decided")
+
+	async def test_a_staff_decision_does_not_share_a_hidden_ban(self) :
+		await self._broadcast(decided=True)
 		self.inform_server.assert_not_called()
-		self.approval.assert_awaited_once()
 
 	async def test_visible_ban_is_still_sent(self) :
-		self.is_hidden.return_value = False
+		self.status.return_value = PENDING
 		await self._broadcast()
 		self.inform_server.assert_called()
 
 	async def test_bulk_approval_skips_a_hidden_ban(self) :
 		check_guilds = AsyncMock()
 		with patch.object(Bans, "check_guilds", new=check_guilds) :
-			self.assertFalse(await Bans().approve_ban(self.bot, MagicMock(ban_id=5, hidden=True, reason="scammer")))
+			self.assertFalse(await Bans().approve_ban(self.bot, MagicMock(ban_id=5, status=HIDDEN, reason="scammer")))
 		check_guilds.assert_not_awaited()
 
 
 class IsHidden(unittest.TestCase) :
-	def test_reads_the_stored_flag(self) :
+	def test_reads_the_stored_status(self) :
 		with patch("classes.bans.BanTransactions") as transactions :
 			get = transactions.return_value.get
-			get.return_value = MagicMock(hidden=True)
+			get.return_value = MagicMock(status=HIDDEN)
 			self.assertTrue(Bans.is_hidden(5))
-			get.return_value = MagicMock(hidden=False)
+			get.return_value = MagicMock(status=PENDING)
 			self.assertFalse(Bans.is_hidden(5))
 			get.return_value = None
 			self.assertFalse(Bans.is_hidden(5))

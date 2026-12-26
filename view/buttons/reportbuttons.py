@@ -20,6 +20,7 @@ from classes import banreports, evidencerequest, staffcopies
 from classes.access import AccessControl
 from database.transactions.BanReportTransactions import BanReportTransactions, HANDLED, OUTCOMES
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans import ban_status
 from view.base.secureview import SecureView
 from view.modals.inputmodal import send_modal
 from view.multiselect.selectinform import choose_message
@@ -183,10 +184,28 @@ class ReportOutcome(discord.ui.View) :
 		self.add_item(select)
 
 	# ============================================================
+	def settle_dispute(self, outcome: str, user) -> str | None :
+		"""A dispute only ends with a decision on the ban, so its report can't be closed from under it. "Ban hidden" is
+		such a decision and is carried out here. Returns why this outcome can't be picked, or None to go ahead."""
+		report = BanReportTransactions().get(self.report_id)
+		ban = BanTransactions().get(report.ban_id, override=True) if report is not None else None
+		if ban is None or report.status == HANDLED or ban.status != ban_status.DISPUTED :
+			return None
+		if outcome != "ban_hidden" :
+			return ("This ban is disputed, so decide on the ban itself; that closes the report. To share it again, approve it "
+			        f"in the review queue or run `/staff banvisibility ban_id:{ban.ban_id} hide:False`. To keep it hidden, "
+			        "close this report with that outcome. Nothing was changed.")
+		BanTransactions().set_status(ban.ban_id, ban_status.REJECTED, BanTransactions.approver(user), ban_status.DECIDED)
+		return None
+
+	# ============================================================
 	async def pick(self, interaction: discord.Interaction) :
 		if not AccessControl().access_all(interaction.user.id) :
 			return await send_response(interaction, "You don't have permission to do that!", ephemeral=True)
 		outcome = self.select.values[0]
+		if refusal := self.settle_dispute(outcome, interaction.user) :
+			self.stop()
+			return await interaction.response.edit_message(content=refusal, view=None)
 		before = BanReportTransactions().get(self.report_id)
 		report = BanReportTransactions().close(self.report_id, outcome, interaction.user.id)
 		self.stop()
@@ -197,6 +216,10 @@ class ReportOutcome(discord.ui.View) :
 		await interaction.response.edit_message(content=f"Report {report.id} closed: {OUTCOMES[outcome]}.", view=None)
 		if before is not None and before.outcome == outcome :
 			return  # picked the same outcome again: the reporter already has it
-		if not await banreports.tell_outcome(interaction.client, report) :
+		told = await banreports.tell_outcome(interaction.client, report)
+		if outcome == "ban_hidden" :
+			# Other reports the same dispute was opened or joined for.
+			await banreports.decided(interaction.client, report.ban_id, interaction.user.id, (report.reporter_id,))
+		if not told :
 			await interaction.followup.send("The reporter could not be told the outcome; their DMs may be closed.",
 			                                ephemeral=True)

@@ -6,6 +6,7 @@ import discord
 from discord_py_utilities.bans import ban_user
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import banreports
 from classes.bans import Bans as BansClass
 from classes.evidence import EvidenceController
 from classes.prompts import ask_for_message
@@ -14,6 +15,7 @@ from data.variables.messages import evidence_message_template
 from database.current import Bans
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans import ban_status
 from view.buttons.lookup import LookUp
 from view.modals.inputmodal import send_modal
 from view.multiselect.selectreason import SelectReason
@@ -147,9 +149,11 @@ class BanInfo(discord.ui.LayoutView) :
 	async def hide(self, interaction: discord.Interaction) :
 		if not self.check_perms(interaction) :
 			return await send_response(interaction, f"You don't have permission for this action", ephemeral=True)
-		BanTransactions().update(self.ban_entry, hidden=True)
+		BanTransactions().set_status(self.ban_entry, ban_status.HIDDEN, BanTransactions.approver(interaction.user),
+		                             ban_status.HIDDEN_BY_SERVER)
 		await BansClass().revoke_bans(interaction.client, self.user.id + interaction.guild.id,
 		                              "Ban has been hidden by the server.")
+		await banreports.server_hid(interaction.client, self.user.id + interaction.guild.id)
 		await send_response(interaction, f"{self.user.mention}'s ban has been hidden by {interaction.user.name}")
 
 	# ============================================================

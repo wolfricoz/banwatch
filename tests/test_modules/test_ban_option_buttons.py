@@ -87,7 +87,7 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 				self.Bans.reset_mock()
 				bans = await self._process(BanCheckerStatus.SHORT, silent=silent)
 				_, kwargs = bans.add_ban.call_args
-				self.assertFalse(kwargs.get("approved"))
+				self.assertEqual(kwargs.get("status", "pending"), "pending")
 				bans.check_guilds.assert_not_called()
 				self.view.status.assert_called_with(
 					self.interaction.client, self.guild, self.user, "waiting_approval", "raiding",
@@ -96,13 +96,13 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 	# ============================================================
 	async def test_review_goes_to_review(self) :
 		bans = await self._process(BanCheckerStatus.REVIEW)
-		self.assertFalse(bans.add_ban.call_args.kwargs.get("approved"))
+		self.assertEqual(bans.add_ban.call_args.kwargs.get("status", "pending"), "pending")
 		bans.check_guilds.assert_not_called()
 
 	# ============================================================
 	async def test_prompt_is_approved_and_broadcast(self) :
 		bans = await self._process(BanCheckerStatus.PROMPT, reason="raiding the whole server repeatedly")
-		self.assertTrue(bans.add_ban.call_args.kwargs.get("approved"))
+		self.assertEqual(bans.add_ban.call_args.kwargs.get("status"), "approved")
 		bans.check_guilds.assert_called_once()
 
 	# ============================================================
@@ -110,7 +110,7 @@ class ProcessRouting(unittest.IsolatedAsyncioTestCase) :
 		# None + str used to raise here, so the ban was never recorded at all.
 		bans = await self._process(BanCheckerStatus.HIDE, reason=None)
 		args, kwargs = bans.add_ban.call_args
-		self.assertTrue(kwargs.get("hidden"))
+		self.assertEqual(kwargs.get("status"), "hidden")
 		self.assertIn("HIDDEN DUE TO BLOCKLIST", args[2])
 		bans.check_guilds.assert_not_called()
 

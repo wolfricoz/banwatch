@@ -21,6 +21,7 @@ from classes.bans import Bans
 from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans.ban_status import APPROVED, HIDDEN, PENDING
 
 HIDE = BanCheckerStatus.HIDE
 PROMPT = BanCheckerStatus.PROMPT
@@ -38,8 +39,8 @@ def checker(reason, uid=UID) :
 	return BanChecker(MagicMock(), SimpleNamespace(reason=reason, user=SimpleNamespace(id=uid, bot=False)))
 
 
-def source_row(approved=True) :
-	return SimpleNamespace(approved=approved)
+def source_row(status=APPROVED) :
+	return SimpleNamespace(status=status)
 
 
 class MigratedReason(unittest.TestCase) :
@@ -94,7 +95,7 @@ class MigratedVetting(unittest.IsolatedAsyncioTestCase) :
 		self.BanTransactions = patcher.start()
 		self.addCleanup(patcher.stop)
 		self.source = self.BanTransactions.return_value.get
-		self.source.return_value = source_row(approved=True)
+		self.source.return_value = source_row()
 
 	# ============================================================
 	async def short_run(self, reason) :
@@ -132,7 +133,7 @@ class MigratedVetting(unittest.IsolatedAsyncioTestCase) :
 
 	# ============================================================
 	async def test_copy_of_a_pending_source_is_hidden(self) :
-		self.source.return_value = source_row(approved=False)
+		self.source.return_value = source_row(PENDING)
 		check = await self.short_run(copy_of("raiding the whole server repeatedly"))
 		self.assertEqual((check.status, check.reason), (HIDE, "Migrated ban"))
 
@@ -152,7 +153,7 @@ class MigratedVetting(unittest.IsolatedAsyncioTestCase) :
 	# ============================================================
 	async def test_source_rule_outranks_a_review_term(self) :
 		# A review verdict would put the copy in the staff queue, where approving it shares it before the source.
-		self.source.return_value = source_row(approved=False)
+		self.source.return_value = source_row(PENDING)
 		check = checker(copy_of("raiding the whole server repeatedly"))
 		with patch("classes.ban.BanChecker.TermsChecker") as terms, \
 				patch("classes.ban.BanChecker.AccessControl") as access :
@@ -173,7 +174,7 @@ class MigratedVetting(unittest.IsolatedAsyncioTestCase) :
 
 	# ============================================================
 	async def test_recheck_flags_the_legacy_none_copy_as_low_value(self) :
-		row = MagicMock(ban_id=1, uid=UID, gid=TARGET_ID, reason="[Migrated from Old]None", verified=False,
+		row = MagicMock(ban_id=1, uid=UID, gid=TARGET_ID, reason="[Migrated from Old]None", status=APPROVED,
 		                edited_by=None, approved_by=None)
 		flagged = await recheck.find_flagged([row])
 		self.assertEqual([(f.ban_id, f.rule) for f in flagged], [(1, "Low Value Ban")])
@@ -260,27 +261,27 @@ class CleanUp(unittest.IsolatedAsyncioTestCase) :
 		servers.add(SOURCE_ID + 1, "other", "Source", 100, "invite", owner_id=7)
 
 	# ============================================================
-	def _ban(self, uid, gid, reason, approved=True, hidden=False) :
-		return BanTransactions().add(uid, gid, reason, "staff", approved=approved, hidden=hidden)
+	def _ban(self, uid, gid, reason, status=APPROVED) :
+		return BanTransactions().add(uid, gid, reason, "staff", status=status)
 
 	# ============================================================
 	async def test_plan(self) :
 		hidden_source, pending_source, shared_source, no_source, no_reason, foreign = (UID + n for n in range(6))
-		self._ban(hidden_source, SOURCE_ID, "No reason given", hidden=True)
+		self._ban(hidden_source, SOURCE_ID, "No reason given", status=HIDDEN)
 		self._ban(hidden_source, TARGET_ID, "[Migrated from Source]None")
-		self._ban(pending_source, SOURCE_ID, "raiding the whole server", approved=False)
+		self._ban(pending_source, SOURCE_ID, "raiding the whole server", status=PENDING)
 		self._ban(pending_source, TARGET_ID, "[Migrated from Source]raiding the whole server")
 		self._ban(shared_source, SOURCE_ID, "raiding the whole server")
 		self._ban(shared_source, TARGET_ID, "[Migrated from Source]raiding the whole server")
 		self._ban(no_source, TARGET_ID, f"[Migrated from Source ({SOURCE_ID})] raiding the whole server")
 		self._ban(no_reason, SOURCE_ID, "raiding the whole server")
-		self._ban(no_reason, TARGET_ID, f"[Migrated from Source ({SOURCE_ID})]", approved=False)
+		self._ban(no_reason, TARGET_ID, f"[Migrated from Source ({SOURCE_ID})]", status=PENDING)
 		# The only same-named source with a ban for this user belongs to another owner.
 		self._ban(foreign, SOURCE_ID + 1, "raiding the whole server")
 		self._ban(foreign, TARGET_ID, "[Migrated from Source]raiding the whole server")
 		# Not copies, or already hidden: left out.
 		self._ban(UID + 10, TARGET_ID, "raiding the whole server")
-		self._ban(UID + 11, TARGET_ID, "[Migrated from Source]None", hidden=True)
+		self._ban(UID + 11, TARGET_ID, "[Migrated from Source]None", status=HIDDEN)
 
 		plan = await migrated.find_copies()
 		by_uid = {row.uid : row for row in plan}

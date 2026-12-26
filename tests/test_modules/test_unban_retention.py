@@ -29,6 +29,7 @@ from database.transactions.ServerTransactions import ServerTransactions
 from listeners.on_member_ban import BanEvents
 from listeners.on_member_unban import UnBanEvents
 from modules.databasetasks import DatabaseTasks
+from resources.bans.ban_status import APPROVED
 
 GUILD = 395614061393477632
 USER = 188647277181665280
@@ -67,7 +68,7 @@ class UnbanThenPurge(unittest.IsolatedAsyncioTestCase) :
 	def setUp(self) :
 		create_bot_database()
 		ServerTransactions().add(GUILD, "owner", "server", 100, "invite")
-		BanTransactions().add(USER, GUILD, "Abused the report feature", "staff", approved=True, approved_by="t")
+		BanTransactions().add(USER, GUILD, "Abused the report feature", "staff", status=APPROVED, approved_by="t")
 
 	def tearDown(self) :
 		drop_bot_database()
@@ -155,7 +156,7 @@ class OtherHardDeletesSayWhy(unittest.IsolatedAsyncioTestCase) :
 	def setUp(self) :
 		create_bot_database()
 		ServerTransactions().add(GUILD, "owner", "server", 100, "invite")
-		BanTransactions().add(USER, GUILD, "Abused the report feature", "staff", approved=True, approved_by="t")
+		BanTransactions().add(USER, GUILD, "Abused the report feature", "staff", status=APPROVED, approved_by="t")
 
 	def tearDown(self) :
 		drop_bot_database()

@@ -5,19 +5,20 @@ production Postgres database and the MySQL test database.
 """
 from datetime import datetime, timedelta
 
-from sqlalchemy import Select, and_, exists, func
+from sqlalchemy import Select, and_, exists, func, or_
 
 from database.current import AppealMsgs, Appeals, Bans, Proof, Servers, WarningEvidence, Warnings
+from database.transactions.BanTransactions import DISPUTED_IN_REVIEW
 from database.transactions.DatabaseController import DatabaseTransactions
+from resources.bans.ban_status import CONCEALED, PENDING, RESTORABLE, VERIFIED
 
 
 def _between(column, start: datetime, end: datetime) :
 	return and_(column >= start, column < end)
 
 
-# The review queue, matching BanTransactions.count("pending").
-PENDING_REVIEW = and_(Bans.approved.is_(False), Bans.verified.is_(False), Bans.hidden.is_(False),
-                      Bans.deleted_at.is_(None))
+# The review queue, matching BanTransactions.get_all_pending().
+PENDING_REVIEW = or_(Bans.status == PENDING, DISPUTED_IN_REVIEW)
 
 
 class StatsTransactions(DatabaseTransactions) :
@@ -32,8 +33,8 @@ class StatsTransactions(DatabaseTransactions) :
 
 			return {
 				"new"        : count(created),
-				"hidden"     : count(created, Bans.hidden.is_(True)),
-				"verified"   : count(created, Bans.verified.is_(True)),
+				"hidden"     : count(created, Bans.status.in_(CONCEALED)),
+				"verified"   : count(created, Bans.status == VERIFIED),
 				"with_proof" : count(created, exists().where(Proof.ban_id == Bans.ban_id)),
 				"removed"    : count(_between(Bans.deleted_at, start, end)),
 			}
@@ -114,7 +115,7 @@ class StatsTransactions(DatabaseTransactions) :
 			def count(*where) :
 				return session.scalar(Select(func.count(Bans.ban_id)).where(added, *where)) or 0
 
-			return {"added" : count(), "shared" : count(Bans.hidden.is_(False), Bans.deleted_at.is_(None))}
+			return {"added" : count(), "shared" : count(Bans.status.in_(RESTORABLE))}
 
 
 def _age(now: datetime, moment: datetime | None) -> timedelta | None :

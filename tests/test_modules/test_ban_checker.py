@@ -649,7 +649,7 @@ class EvaluateBanRouting(unittest.IsolatedAsyncioTestCase) :
 			await checker.evaluate_ban(self._guild(), server_only=False)
 		bans.add_ban.assert_awaited_once()
 		args, kwargs = bans.add_ban.await_args
-		self.assertTrue(kwargs.get("hidden"))
+		self.assertEqual(kwargs.get("status"), "hidden")
 		self.assertTrue(str(args[2]).startswith("Ban hidden:"))  # reason is a str, never a list
 
 	# ============================================================
@@ -661,7 +661,7 @@ class EvaluateBanRouting(unittest.IsolatedAsyncioTestCase) :
 			await checker.evaluate_ban(self._guild(), server_only=False)
 		bans.add_ban.assert_awaited_once()
 		_, kwargs = bans.add_ban.await_args
-		self.assertFalse(kwargs.get("approved"))
+		self.assertEqual(kwargs.get("status", "pending"), "pending")
 
 	# ============================================================
 	async def test_review_records_original_reason_unapproved(self) :
@@ -672,11 +672,11 @@ class EvaluateBanRouting(unittest.IsolatedAsyncioTestCase) :
 		with patch("classes.bans.Bans", return_value=bans) :
 			await checker.evaluate_ban(self._guild(), server_only=False)
 		args, kwargs = bans.add_ban.await_args
-		# NOTE: the REVIEW branch stores the ORIGINAL ban.reason (approved=False). The prefixed
+		# NOTE: the REVIEW branch stores the ORIGINAL ban.reason (as pending). The prefixed
 		# "Ban marked for review: ..." (self.reason) is only used for the EvidenceUI in the
 		# server_only path, not for the stored ban row.
 		self.assertEqual(args[2], "some detailed ban reason here")
-		self.assertFalse(kwargs.get("approved"))
+		self.assertEqual(kwargs.get("status", "pending"), "pending")
 
 	# ============================================================
 	async def test_prompt_shows_review_buttons(self) :

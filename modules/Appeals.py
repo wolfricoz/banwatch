@@ -16,13 +16,14 @@ from data.variables.messages import contact_notice
 from database.transactions.AppealsTransactions import AppealsDbTransactions
 from database.transactions.BanReportTransactions import BanReportTransactions, REVIEW
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans.ban_status import LIFTED
 from view.buttons.appealbuttons import AppealButtons
 from view.buttons.reportbuttons import ReportButtons
 from view.modals import inputmodal
 
 # What the reporter is told right after a report.
 SERVER_BAN = "This is about BanWatch only: your ban in the server itself still stands. You will get the outcome in your DMs."
-HIDDEN = ("Your ban is hidden from other servers while it is checked. It stays hidden unless the server provides evidence "
+HIDDEN = ("Your ban is marked as disputed and hidden from other servers while it is checked. It stays hidden unless the server provides evidence "
           f"and BanWatch staff approve it. {SERVER_BAN}")
 IN_REVIEW = f"Your ban is being reviewed by BanWatch staff. Other servers can't see it until they decide. {SERVER_BAN}"
 ALREADY_HIDDEN = f"Other servers already can't see this ban. BanWatch staff will read your report. {SERVER_BAN}"
@@ -60,7 +61,7 @@ class Appeals(commands.GroupCog, name="appeal") :
 		ban_id = interaction.user.id + int(guild)
 		# Hidden bans can be appealed too; the user is still banned in that server.
 		ban = BanTransactions().get(ban_id, override=True)
-		if ban is None or ban.deleted_at is not None :
+		if ban is None or ban.status == LIFTED :
 			return await send_response(interaction, "We could not find a ban to appeal in that server.", ephemeral=True)
 		appeal = AppealsDbTransactions().exist(ban_id)
 		if appeal :
@@ -105,7 +106,7 @@ class Appeals(commands.GroupCog, name="appeal") :
 				return await send_response(interaction,
 				                           "You must appeal your ban with the server; please only report bans after all possible appeal options have been exhausted.")
 		reason = await inputmodal.send_modal(interaction,
-		                                     f"Thank you for the report, we will investigate this and get back to you. Keep your DMs open, the staff responds to your report there.\n{contact_notice}")
+		                                     f"Thank you for the report, we will investigate this and get back to you. Keep your DMs open, the staff responds to your report there. The server may be told that you dispute the ban, but never what you wrote here.\n{contact_notice}")
 		ban_id = interaction.user.id + int(guild)
 		guild_id = int(guild)
 		guild = self.bot.get_guild(guild_id)
@@ -145,7 +146,7 @@ class Appeals(commands.GroupCog, name="appeal") :
 		if open_report := evidencerequest.running(ban, earlier) :
 			reports.set_status([report.id], open_report.status)
 			if open_report.status == REVIEW :
-				return ("The ban is already back in the review queue. That decision closes this report too.", IN_REVIEW)
+				return ("The ban is already in the review queue. That decision closes this report too.", IN_REVIEW)
 			if open_report.request_sent_at :
 				reports.set_request_sent([report.id], open_report.request_sent_at)
 			return ("The request from an earlier report is still open; the server was not asked again. "
@@ -164,7 +165,7 @@ class Appeals(commands.GroupCog, name="appeal") :
 			return "Failed to start. Check whether the ban is hidden, then press **Request evidence**.", WITH_STAFF
 		next_step = ("Nothing to do until evidence arrives." if result == evidencerequest.SENT else
 		             "Press **Request evidence** to try again.")
-		return f"The ban is hidden and its copies are withdrawn. {evidencerequest.DELIVERY[result]} {next_step}", HIDDEN
+		return f"The ban is disputed: it is hidden and its copies are withdrawn. {evidencerequest.DELIVERY[result]} {next_step}", HIDDEN
 
 
 async def setup(bot: commands.Bot) :

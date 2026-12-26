@@ -14,6 +14,7 @@ from classes.permissions import REQUIRED_CHANNEL_PERMS
 from classes.permissions_notice import bot_role_name, format_permissions
 from classes.replies import reply
 from database.transactions.ProofTransactions import ProofTransactions
+from resources.bans import ban_status
 from view.base.secureview import SecureView
 from view.multiselect.selectban import SelectBan
 
@@ -110,12 +111,12 @@ class LookUp(SecureView) :
 				guild_name = f"{guild.name} ({guild.id})"
 
 
-			staff_data = f"approved: {ban.approved}, hidden: {ban.hidden}"
+			staff_data = f"status: {ban_status.LABELS[ban.status]}"
 			edited = f", edited: {ban.edited.strftime('%m/%d/%Y')}" if ban.edited else ""
 			embed.add_field(
 				name=f"{guild_name} (ban_id: {ban.ban_id})",
 				value=f"{ban.reason}\n"
-				      f"evidence reviewed: {'Yes' if ban.verified else 'No'}, {record_date(ban)}{f', {staff_data}' if override else ''}{edited}",
+				      f"evidence reviewed: {'Yes' if ban.status == ban_status.VERIFIED else 'No'}, {record_date(ban)}{f', {staff_data}' if override else ''}{edited}",
 				inline=False
 			)
 

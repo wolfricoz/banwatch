@@ -9,6 +9,7 @@ from classes.prompts import ask_for_message
 from classes.queue import queue
 from data.variables.messages import evidence_message_template
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans import ban_status
 
 
 class EvidenceUI(discord.ui.LayoutView) :
@@ -132,7 +133,8 @@ class EvidenceUI(discord.ui.LayoutView) :
 			return await send_response(interaction,
 			                           f"Failed to load ban data, please try again or open a ticket in the support server if this issue persists.",
 			                           ephemeral=True)
-		BanTransactions().update(self.ban, hidden=True)
+		BanTransactions().set_status(self.ban, ban_status.HIDDEN, BanTransactions.approver(interaction.user),
+		                             ban_status.HIDDEN_BY_SERVER)
 		await BansClass().revoke_bans(interaction.client, self.user.id + interaction.guild.id,
 		                              "Ban has been hidden by the server.")
 		await banreports.server_hid(interaction.client, self.user.id + interaction.guild.id)

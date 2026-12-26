@@ -12,9 +12,8 @@ fresh links (POST /attachments/refresh-urls, up to 50 per call). Only Discord's 
 link is listed in evidence/manifest.csv and left alone.
 
 The export is an internal working copy, not something to forward as it is: it holds data about other people too
-(moderators and staff in staff/approved_by/edited_by/renewed_by/handled_by, other users in evidence, appeal messages
-and ban reports), which
-the procedure says to redact before anything goes to the requester.
+(moderators and staff in staff/approved_by/changed_by/edited_by/renewed_by/handled_by, other users in
+evidence, appeal messages and ban reports), which the procedure says to redact before anything goes to the requester.
 
 What it cannot reach: the Discord messages themselves (delivered copies, approved-channel threads, review-queue
 posts; the export lists where they are), the 7-day log files, Sentry and backups.
@@ -41,8 +40,10 @@ import discord
 from sqlalchemy import inspect, or_, select
 
 from classes.ban import retention
-from database.current import (AppealMsgs, Appeals, BanMessages, BanReports, BanSuppressions, Bans, Proof, Servers,
+from database.current import (AppealMsgs, Appeals, BanMessages, BanReports, BanStatusHistory,
+                              BanSuppressions, Bans, Proof, Servers,
                               Staff, StaffChannelMessages, WarningEvidence, Warnings)
+from database.transactions.BanTransactions import BanTransactions
 from database.transactions.DatabaseController import DatabaseTransactions
 
 CONFIG_PATH = os.path.join("settings", "Config.json")
@@ -62,6 +63,8 @@ SAFE_INTEGER = 2 ** 53
 SECTIONS = {
 	"bans"                : "Every ban record about the user: hidden, pending and soft-deleted ones included, with the "
 	                        "origin server's name and when retention would remove it",
+	"ban_status_history"  : "Every status those bans have had, when it changed and who changed it. Bans from before "
+	                        "this was recorded have no history from before then",
 	"delivered_copies"    : "Servers that received a copy of one of those bans (Art. 19 recipients)",
 	"evidence"            : "Evidence for those bans, or filed against the user. The attachments are in "
 	                        "evidence/<ban_id>/; evidence/manifest.csv says which file belongs to which row",
@@ -117,11 +120,13 @@ def collect(user_id: int) -> dict[str, list[dict]] :
 		ban_ids = [ban.ban_id for ban in bans]
 		ban_rows = []
 		for ban in bans :
-			expiry = retention.expiry_of(ban) if ban.created_at is not None else None
+			expiry = retention.expiry_of(ban, BanTransactions().previous_status(ban.ban_id)) if ban.created_at is not None else None
 			ban_rows.append(_row(ban, server_name=server_names.get(ban.gid),
 			                     retention_category=expiry.category if expiry else None,
 			                     retention_expires_at=expiry.expires_at if expiry else None))
 
+		history = session.scalars(select(BanStatusHistory).where(BanStatusHistory.ban_id.in_(ban_ids))
+		                          .order_by(BanStatusHistory.ban_id, BanStatusHistory.id)).all()
 		copies = session.scalars(select(BanMessages).where(BanMessages.ban_id.in_(ban_ids))
 		                         .order_by(BanMessages.ban_id, BanMessages.created_at)).all()
 		evidence = session.scalars(select(Proof).where(or_(Proof.ban_id.in_(ban_ids), Proof.uid == user_id))
@@ -156,6 +161,7 @@ def collect(user_id: int) -> dict[str, list[dict]] :
 
 		return {
 			"bans"                : ban_rows,
+			"ban_status_history"  : [_row(h) for h in history],
 			"delivered_copies"    : [_row(c, server_name=server_names.get(c.server_id)) for c in copies],
 			"evidence"            : [_row(p) for p in evidence],
 			"appeals"             : [_row(a) for a in appeals],
@@ -392,7 +398,7 @@ def readme(export: dict, files: list[EvidenceFile] | None = None) -> str :
 		f"Made {export['generated_at']} by /dev export_user.",
 		"",
 		"INTERNAL WORKING COPY. It also holds data about other people: moderators and staff (staff, approved_by,",
-		"edited_by, renewed_by, handled_by, sender/recipient), other users in evidence and appeal messages, and in",
+		"changed_by, edited_by, renewed_by, handled_by, sender/recipient), other users in evidence and appeal messages, and in",
 		"ban_reports with role 'subject' the person who reported the user's ban (reporter_id, and the reason they",
 		"wrote). Redact them as compliance/06 section 4 says before anything goes to the requester.",
 		"",

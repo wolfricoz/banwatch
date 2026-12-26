@@ -18,6 +18,7 @@ from data.config.mappings import premium_toggles
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ConfigTransactions import ConfigTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans import ban_status
 from view.buttons.bottrap import bottrap
 
 
@@ -256,7 +257,8 @@ class Premium(GroupCog, name="premium") :
 				if word in ban_entry.reason :
 					file.write(f"ban id: {ban_entry.uid} - Reason: {ban_entry.reason}\n")
 					if hide :
-						BanTransactions().update(ban_entry, hidden=True)
+						BanTransactions().set_status(ban_entry, ban_status.HIDDEN, BanTransactions.approver(interaction.user),
+		                             ban_status.HIDDEN_BY_SERVER)
 		# Send the file to the channel
 		await interaction.followup.send(f"Here are all your bans with `{word}`!", file=discord.File("bans.txt"))
 

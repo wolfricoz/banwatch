@@ -12,6 +12,7 @@ from classes.evidence import EvidenceController
 from classes.queue import queue
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
+from resources.bans import ban_status
 from view.base.secureview import SecureView
 from view.modals.inputmodal import send_modal
 from view.multiselect.selectinform import choose_message
@@ -40,7 +41,7 @@ class BanApproval(SecureView) :
 		if ban_entry is None :
 			await send_response(interaction, "Ban not found", ephemeral=True)
 			return
-		if ban_entry.approved :
+		if not BanTransactions().in_review(ban_entry) :
 			# A bulk approval (/staff approve_pending) leaves these review messages live in the ban
 			# channel with working buttons. Without this guard a second press runs check_guilds
 			# again and broadcasts the ban to the whole network twice.
@@ -70,13 +71,13 @@ class BanApproval(SecureView) :
 		if self.silent :
 			# Silent = approved and stored, not broadcast (as the share prompt's silent option does). This
 			# used to return without approving, which left the ban pending and the decision unrecorded.
-			await Bans().change_ban_approval_status(self.wait_id, True, verified=True, approved_by=approver)
+			BanTransactions().set_status(self.wait_id, ban_status.VERIFIED, approver, ban_status.DECIDED)
 			queue().add(inform_user(guild, user), 0)
 			await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 
 			return
 		await Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, self.create_thread, verified=True,
-		                          approved_by=approver)
+		                          approved_by=approver, decided=True)
 		await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 
 	# ============================================================
@@ -104,7 +105,7 @@ class BanApproval(SecureView) :
 		if ban_entry is None :
 			await send_response(interaction, "Ban not found", ephemeral=True)
 			return
-		if ban_entry.approved :
+		if not BanTransactions().in_review(ban_entry) :
 			await send_response(interaction, "This ban has already been handled and is no longer pending.",
 			                    ephemeral=True)
 			return
@@ -198,8 +199,8 @@ class BanApproval(SecureView) :
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
 		banembed.set_footer(text=f"Ban Hidden: {deny_reason}")
-		BanTransactions().update(self.wait_id, approved=True, hidden=True,
-		                         approved_by=BanTransactions.approver(interaction.user))
+		BanTransactions().set_status(self.wait_id, ban_status.REJECTED, BanTransactions.approver(interaction.user),
+		                             ban_status.DECIDED)
 		await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 		await self.update_embed(interaction, "hide")
 		await send_response(interaction,
@@ -228,8 +229,8 @@ class BanApproval(SecureView) :
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
 		banembed.set_footer(text=f"Ban Hidden")
-		BanTransactions().update(self.wait_id, approved=True, hidden=True,
-		                         approved_by=BanTransactions.approver(interaction.user))
+		BanTransactions().set_status(self.wait_id, ban_status.REJECTED, BanTransactions.approver(interaction.user),
+		                             ban_status.DECIDED)
 		await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 		await self.update_embed(interaction, "hidesilent")
 		await send_response(interaction,
@@ -278,7 +279,7 @@ class BanApproval(SecureView) :
 		if ban_entry is None :
 			await send_response(interaction, "Ban not found", ephemeral=True)
 			return
-		if ban_entry.approved :
+		if not BanTransactions().in_review(ban_entry) :
 			# A bulk approval (/staff approve_pending) leaves these review messages live in the ban
 			# channel with working buttons. Without this guard a second press runs check_guilds
 			# again and broadcasts the ban to the whole network twice.
@@ -306,7 +307,7 @@ class BanApproval(SecureView) :
 		approver = BanTransactions.approver(interaction.user)
 		if self.silent :
 			# Silent = approved and stored, not broadcast; see verify().
-			await Bans().change_ban_approval_status(self.wait_id, True, approved_by=approver)
+			BanTransactions().set_status(self.wait_id, ban_status.APPROVED, approver, ban_status.DECIDED)
 			queue().add(inform_user(guild, user), 0)
 			await banreports.decided(self.bot, self.wait_id, interaction.user.id)
 
@@ -316,7 +317,8 @@ class BanApproval(SecureView) :
 	# ============================================================
 	async def share(self, guild, user, banembed, approver: str, staff_id: int) -> None :
 		"""Broadcasts the approved ban, then closes the reports that were reviewed with it."""
-		await Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, False, approved_by=approver)
+		await Bans().check_guilds(None, self.bot, guild, user, banembed, self.wait_id, False, approved_by=approver,
+		                          decided=True)
 		await banreports.decided(self.bot, self.wait_id, staff_id)
 
 	# ============================================================

@@ -9,6 +9,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StatsTransactions import StatsTransactions
+from resources.bans.ban_status import APPROVED, HIDDEN, PENDING
 
 
 class TestStatsTransactions(unittest.TestCase) :
@@ -28,7 +29,7 @@ class TestStatsTransactions(unittest.TestCase) :
 	# ============================================================
 	def _ban(self, uid: int, created: datetime, **values) -> int :
 		ban = BanTransactions().add(uid, self.guild_id, "reason", "staff",
-		                            approved=values.pop("approved", False), hidden=values.pop("hidden", False))
+		                            status=values.pop("status", PENDING))
 		with self.stats.createsession() as session :
 			row = session.scalar(Select(Bans).where(Bans.ban_id == ban.ban_id))
 			row.created_at = created
@@ -41,7 +42,7 @@ class TestStatsTransactions(unittest.TestCase) :
 	def test_bans_split_by_window(self) :
 		with_proof = self._ban(1, self.now - timedelta(days=1))
 		ProofTransactions().add(with_proof, 1, "proof", [])
-		self._ban(2, self.now - timedelta(days=2), hidden=True)
+		self._ban(2, self.now - timedelta(days=2), status=HIDDEN)
 		self._ban(3, self.now - timedelta(days=10), deleted_at=self.now - timedelta(days=1))
 
 		this_week = self.stats.bans(self.start, self.now)
@@ -54,7 +55,7 @@ class TestStatsTransactions(unittest.TestCase) :
 	def test_review_queue(self) :
 		self._ban(1, self.now - timedelta(days=3))
 		self._ban(2, self.now - timedelta(days=1))
-		self._ban(3, self.now - timedelta(days=5), approved=True)
+		self._ban(3, self.now - timedelta(days=5), status=APPROVED)
 
 		queue = self.stats.review_queue(self.now)
 
@@ -103,7 +104,7 @@ class TestStatsTransactions(unittest.TestCase) :
 	def test_bans_from_server(self) :
 		joined = self.now - timedelta(days=2)
 		self._ban(1, self.now - timedelta(days=1))
-		self._ban(2, self.now - timedelta(days=1), hidden=True)
+		self._ban(2, self.now - timedelta(days=1), status=HIDDEN)
 		self._ban(3, self.now - timedelta(days=5))
 
 		self.assertEqual(self.stats.bans_from_server(self.guild_id, joined), {"added" : 2, "shared" : 1})

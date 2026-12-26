@@ -3,14 +3,22 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Type
 
-from sqlalchemy import Select, and_, select, text, update
+from sqlalchemy import Select, and_, case, func, or_, select, text, update
 from sqlalchemy.orm import contains_eager, joinedload
 
 from classes.singleton import Singleton
-from database.current import Bans, Proof, Servers
+from database.current import BanReports, BanStatusHistory, Bans, Proof, Servers
 from database.transactions.DatabaseController import DatabaseTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans import ban_status
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE
+from resources.bans.ban_status import (APPROVED, CONCEALED, DISPUTED, EVIDENCE_REQUESTED, HIDDEN, LIFTED,
+                                       PENDING, RESTORABLE, SHARED, STATUSES, VERIFIED)
+
+# A reported ban whose server added evidence: staff decide on it in the review queue (classes/banreports.py).
+DISPUTED_IN_REVIEW = and_(Bans.status == DISPUTED,
+                          select(BanReports.id).where(BanReports.ban_id == Bans.ban_id,
+                                                      BanReports.status == "review").exists())
 
 
 class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
@@ -27,7 +35,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				"guild"    : ban.guild.name,
 				"reason"   : ban.reason,
 				"date"     : ban.created_at.strftime("%m/%d/%Y") if ban.message is not None else 'Pre-BanWatch',
-				"verified" : "yes" if ban.verified else 'No'
+				"verified" : "yes" if ban.status == VERIFIED else 'No'
 			}
 			if str(ban.uid) not in self.local_cache :
 				self.local_cache[str(ban.uid)] = {}
@@ -50,34 +58,157 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			return session.scalar(Select(Bans).where(Bans.ban_id == ban_id))
 
 	# ============================================================
-	def add(self, uid: int, gid: int, reason: str, staff: str, approved: bool = False, verified: bool = False,
-	        hidden: bool = False, remove_deleted: bool = False, approved_by: str | None = None) -> Bans | bool :
-		"""approved_by: who approved the ban when approved=True (see approver()); ignored otherwise."""
+	def add(self, uid: int, gid: int, reason: str, staff: str, status: str = PENDING, remove_deleted: bool = False,
+	        approved_by: str | None = None, reason_code: str = ban_status.ADDED) -> Bans | bool :
+		"""approved_by: who approved the ban when it is added as shared (see approver()); it is also recorded as who made
+		the change. A ban that is already stored is re-added, see _readd()."""
+		if status not in STATUSES :
+			raise ValueError(f"Unknown ban status: {status}")
+		ban_id = uid + gid
 		with self.createsession() as session :
 
 			# No reason in the log line: log files are copied into join-leaver files (DPIA 5.8, 5.12).
 			logging.info(f"Adding ban {uid} in {gid} by {staff}")
 			if ServerTransactions().exists(gid) is False :
 				return False
-			if self.exists(uid + gid, remove_deleted=remove_deleted) :
-				# Re-adding a ban we already know about (re-ban, sweep, cross-ban) must not resurrect
-				# a hidden one: hidden=False is passed down as None so the stored flag survives.
-				# Only an explicit hidden=True hides here; un-hiding goes through /staff banvisibility.
-				self.update(ban=uid + gid, gid=gid, uid=uid, approved=approved, verified=verified,
-				            hidden=True if hidden else None, approved_by=approved_by)
-				return self.get(uid + gid)
+			if self.exists(ban_id, remove_deleted=remove_deleted) :
+				self._readd(ban_id, status, approved_by)
+				return self.get(ban_id)
 
-			ban = Bans(ban_id=uid + gid, uid=uid, gid=gid, reason=reason, approved=approved, verified=verified, hidden=hidden,
-			           staff=staff, deleted_at=None)
-			if approved :
-				ban.approved_by = self._approved_by_or_unknown(approved_by, uid + gid)
-				ban.approved_at = datetime.now(tz=timezone.utc)
+			now = datetime.now(tz=timezone.utc)
+			ban = Bans(ban_id=ban_id, uid=uid, gid=gid, reason=reason, status=status, status_changed_at=now,
+			           staff=staff, deleted_at=None, **ban_status.legacy_flags(status))
+			if status in SHARED :
+				ban.approved_by = self._approved_by_or_unknown(approved_by, ban_id)
+				ban.approved_at = now
 			if reason == AGE_REASON :
 				# The catalogue's age reason makes this an age ban under the minors policy (DPIA risk 5.6).
 				ban.minor_status = MINOR_AGE
 			session.add(ban)
+			session.flush()
+			self._record(session, ban_id, None, status, approved_by, reason_code, at=now)
 			self.commit(session)
 			return ban
+
+	# ============================================================
+	def _readd(self, ban_id: int, status: str, approved_by: str | None) -> None :
+		"""Re-adds a ban we already know about (re-ban, sweep, cross-ban). That must not resurrect a concealed one: it
+		keeps its status, and making it visible goes through /staff banvisibility. What it goes back to then does follow
+		the re-add, so a verification never survives onto a ban that was added again."""
+		with self.createsession() as session :
+			current = session.scalar(select(Bans.status).where(Bans.ban_id == ban_id))
+			if current == LIFTED :
+				return
+			if current not in CONCEALED :
+				self.commit(session)
+				self.set_status(ban_id, status, approved_by, ban_status.READDED)
+				return
+			if status in RESTORABLE and self._previous_status(session, ban_id) != status :
+				# Two steps that cancel out: the record says when and to what the ban was re-added.
+				self._record(session, ban_id, current, status, approved_by, ban_status.READDED)
+				self._record(session, ban_id, status, current, approved_by, ban_status.READDED)
+			self.commit(session)
+
+	# ============================================================
+	@staticmethod
+	def _record(session, ban_id: int, old: str | None, new: str, changed_by: str | None, reason_code: str | None,
+	            source: str = ban_status.BOT, at: datetime | None = None) -> None :
+		"""Adds one row to the status history, in the session (and so the transaction) that makes the change."""
+		session.add(BanStatusHistory(ban_id=ban_id, old_status=old, new_status=new, changed_by=changed_by, source=source,
+		                             reason_code=reason_code, changed_at=at or datetime.now(tz=timezone.utc)))
+		# One insert at a time: ids are the order of the changes.
+		session.flush()
+
+	# ============================================================
+	def set_status(self, ban_id: int | Bans, status: str, changed_by: str | None = None,
+	               reason_code: str | None = None) -> Type[Bans] | None :
+		"""Moves a ban to another status: stamps status_changed_at, adds the history row and keeps the lookup cache and
+		the old flags right. The only way to change a stored ban's status, next to the bulk versions below.
+
+		changed_by: a label from approver() or 'system: ...'. It is also kept as approved_by when this takes the ban out
+		of review; the first decision stands until the ban goes back to pending.
+		Returns the ban as it is now, or None when it does not exist or was lifted. Setting the status it already has
+		changes nothing and adds no history."""
+		if status not in STATUSES :
+			raise ValueError(f"Unknown ban status: {status}")
+		ban_id = getattr(ban_id, "ban_id", ban_id)
+		with self.createsession() as session :
+			# Locked, so that two changes at once each record the status they really replaced.
+			ban = session.get(Bans, ban_id, with_for_update=True)
+			if ban is None :
+				logging.error(f"Ban {ban_id} not found.")
+				return None
+			old = ban.status
+			if old == LIFTED and status != LIFTED :
+				logging.info(f"Ban {ban_id} was lifted; its status stays that way.")
+				return None
+			if old != status :
+				self._apply(ban, status, changed_by)
+				self._record(session, ban_id, old, status, changed_by, reason_code, at=ban.status_changed_at)
+				logging.info(f"Ban {ban_id}: {old} -> {status} ({reason_code})")
+			self.commit(session)
+		if status not in SHARED :
+			# /user checkall reads the cache, not the database, and it is only rebuilt on the full ban sweep. Without this
+			# a ban that is no longer shared keeps being reported until then.
+			self.drop_from_cache(ban)
+		return self.get(ban_id, override=True)
+
+	# ============================================================
+	def _apply(self, ban: Bans, status: str, changed_by: str | None) -> None :
+		old, now = ban.status, datetime.now(tz=timezone.utc)
+		ban.status, ban.status_changed_at, ban.updated_at = status, now, datetime.now()
+		for flag, value in ban_status.legacy_flags(status, ban.approved, ban.verified).items() :
+			setattr(ban, flag, value)
+		if status == LIFTED :
+			ban.deleted_at = datetime.now()
+		elif status == PENDING :
+			ban.approved_by = ban.approved_at = None
+		elif old == PENDING or (old in EVIDENCE_REQUESTED and status not in EVIDENCE_REQUESTED) \
+				or (status in SHARED and ban.approved_by is None) :
+			ban.approved_by = self._approved_by_or_unknown(changed_by, ban.ban_id)
+			ban.approved_at = now
+
+	# ============================================================
+	@staticmethod
+	def _previous_status(session, ban_id: int) -> str :
+		"""What a concealed ban was before it was concealed; PENDING when it never was anything else."""
+		return session.scalar(select(BanStatusHistory.old_status)
+		                      .where(BanStatusHistory.ban_id == ban_id, BanStatusHistory.old_status.in_(RESTORABLE),
+		                             BanStatusHistory.new_status.in_(CONCEALED))
+		                      .order_by(BanStatusHistory.id.desc()).limit(1)) or PENDING
+
+	# ============================================================
+	def previous_status(self, ban_id: int) -> str :
+		with self.createsession() as session :
+			return self._previous_status(session, ban_id)
+
+	# ============================================================
+	def unhide(self, ban_id: int, changed_by: str | None = None) -> Type[Bans] | None :
+		"""Gives a concealed ban the status it had before; a ban that isn't concealed keeps the one it has. A ban that was
+		never approved goes back to pending, so this never shares a ban nobody decided on. None: not found or lifted."""
+		ban = self.get(ban_id, override=True)
+		if ban is None or ban.status == LIFTED :
+			return None
+		if ban.status not in CONCEALED :
+			return ban
+		return self.set_status(ban_id, self.previous_status(ban_id), changed_by, ban_status.UNHIDDEN)
+
+	# ============================================================
+	def get_history(self, ban_id: int) -> list[BanStatusHistory] :
+		with self.createsession() as session :
+			return list(session.scalars(select(BanStatusHistory).where(BanStatusHistory.ban_id == ban_id)
+			                            .order_by(BanStatusHistory.id)).all())
+
+	# ============================================================
+	def in_review(self, ban: Bans | Type[Bans]) -> bool :
+		"""True when staff can decide on this ban in the review queue: it is pending, or disputed with evidence from its
+		server. Anything else was already handled, or waits for the server."""
+		if ban.status == PENDING :
+			return True
+		if ban.status != DISPUTED :
+			return False
+		with self.createsession() as session :
+			return session.scalar(select(Bans.ban_id).where(Bans.ban_id == ban.ban_id, DISPUTED_IN_REVIEW)) is not None
 
 	# ============================================================
 	@staticmethod
@@ -115,8 +246,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				.options(contains_eager(Bans.guild), contains_eager(Bans.proof)) \
 				.filter(
 				Bans.ban_id == ban_id,
-				Bans.deleted_at.is_(None),
-				Bans.hidden.is_(False),
+				Bans.status.in_(RESTORABLE),
 				Servers.deleted_at.is_(None),
 				Servers.hidden.is_(False)
 			).first()
@@ -129,21 +259,19 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 					Select(Bans).options(joinedload(Bans.guild)).join(Servers).where(Bans.uid == user_id)).all()
 			return session.query(Bans).options(joinedload(Bans.guild)).join(Servers).filter(
 				and_(Bans.uid == user_id,
-				     Bans.deleted_at.is_(None),
-				     Bans.hidden.is_(False),
+				     Bans.status.in_(SHARED),
 				     Servers.deleted_at.is_(None),
-				     Bans.approved.is_(True),
 				     Servers.hidden.is_(False),
 				     Servers.active.is_(True))).all()
 
 	# ============================================================
 	def get_appealable(self, user_id) :
 		"""The bans a user can appeal: every live ban in a server BanWatch is still in, hidden or not.
-		Hiding and approval only decide whether other servers see the ban; the user is banned either way."""
+		The status only decides whether other servers see the ban; the user is banned either way, until it is lifted."""
 		with self.createsession() as session :
 			return session.query(Bans).options(joinedload(Bans.guild)).join(Servers).filter(
 				and_(Bans.uid == user_id,
-				     Bans.deleted_at.is_(None),
+				     Bans.status != LIFTED,
 				     Servers.deleted_at.is_(None),
 				     Servers.active.is_(True))).all()
 
@@ -155,10 +283,8 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			# Same filters as get_all_user, so the count matches the bans a lookup shows.
 			return session.query(Bans).join(Servers).filter(
 				and_(Bans.uid == user_id,
-				     Bans.deleted_at.is_(None),
-				     Bans.hidden.is_(False),
+				     Bans.status.in_(SHARED),
 				     Servers.deleted_at.is_(None),
-				     Bans.approved.is_(True),
 				     Servers.hidden.is_(False),
 				     Servers.active.is_(True))).count()
 
@@ -169,7 +295,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				return session.scalars(Select(Bans).options(joinedload(Bans.guild))).all()
 			return session.scalars(
 				Select(Bans).join(Servers).options(joinedload(Bans.guild)).where(
-					and_(Bans.deleted_at.is_(None), Bans.hidden.is_(False), Bans.approved.is_(True), Servers.deleted_at.is_(None),
+					and_(Bans.status.in_(SHARED), Servers.deleted_at.is_(None),
 					     Servers.hidden.is_(False)))).all()
 
 	# ============================================================
@@ -178,16 +304,12 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			if override :
 				return session.scalars(
 					Select(Bans).join(Servers).options(joinedload(Bans.guild)).where(
-						and_(Bans.deleted_at.is_(None),
-						     Bans.hidden.is_(False),
+						and_(Bans.status.in_(RESTORABLE),
 						     Servers.deleted_at.is_(None),
 						     Servers.hidden.is_(False)))).all()
 			return session.scalars(
 				Select(Bans).join(Servers).options(joinedload(Bans.guild)).where(
-					and_(Bans.deleted_at.is_(None),
-					     Bans.verified.is_(False),
-					     Bans.hidden.is_(False),
-					     Bans.approved.is_(True),
+					and_(Bans.status == APPROVED,
 					     Bans.message.is_(None),
 					     Servers.deleted_at.is_(None),
 					     Servers.active.is_(True),
@@ -195,113 +317,86 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 	# ============================================================
 	def get_all_pending(self) :
+		"""The staff review queue: every pending ban, and the disputed ones whose server added evidence."""
 		with self.createsession() as session :
 			return session.scalars(
 				Select(Bans).join(Servers).options(joinedload(Bans.proof)).where(
-					and_(Bans.deleted_at.is_(None), Bans.hidden.is_(False), Servers.deleted_at.is_(None),
+					and_(or_(Bans.status == PENDING, DISPUTED_IN_REVIEW), Servers.deleted_at.is_(None),
 					     Servers.hidden.is_(False)))).unique().all()
 
 	# ============================================================
-	# noinspection SqlResolve
 	def count(self, result_type="all", server_id = None) :
+		"""How many bans there are, of one kind or in total, optionally for one server.
+
+		:param result_type: a status, or one of "available" (not concealed or lifted), "concealed", "prebanwatch", "all".
 		"""
-		This function takes: available, approved, hidden, and deleted as result type, leave empty for all bans
-		:param result_type:
-		:return:
-		"""
-		server = ""
-		params: dict = {}
+		conditions = {
+			"available"   : [Bans.status.in_(RESTORABLE)],
+			"concealed"   : [Bans.status.in_(CONCEALED)],
+			"prebanwatch" : [Bans.message.is_(None), Bans.status.in_(RESTORABLE)],
+			"all"         : [],
+		}
+		result_type = result_type.lower()
+		where = [Bans.status == result_type] if result_type in STATUSES else conditions[result_type]
 		if server_id :
-			server = " AND GID = :gid"
-			params["gid"] = server_id
-
+			where = [*where, Bans.gid == server_id]
 		with self.createsession() as session :
-
-			match result_type.lower() :
-				case "available" :
-					return session.execute(text(f"SELECT count(*) FROM bans WHERE hidden = false AND deleted_at IS NULL {server}"), params).scalar()
-				case "verified" :
-					return session.execute(
-						text(f"SELECT count(*) FROM bans WHERE approved = TRUE AND verified = TRUE AND hidden = FALSE {server}"), params).scalar()
-				case "hidden" :
-					return session.execute(text(f"SELECT count(*) FROM bans WHERE hidden = true {server}"), params).scalar()
-				case "deleted" :
-					return session.execute(text(f"SELECT count(*) FROM bans WHERE deleted_at IS NOT NULL {server}"), params).scalar()
-				case "approved" :
-					return session.execute(
-						text(f"SELECT count(*) FROM bans WHERE approved = TRUE AND verified = FALSE AND hidden = FALSE {server}"), params).scalar()
-				case "pending" :
-					return session.execute(
-						text(f"SELECT count(*) FROM bans WHERE approved = FALSE AND verified = FALSE AND hidden = FALSE {server}"), params).scalar()
-				case "prebanwatch" :
-					return session.execute(text(f"SELECT count(*) FROM bans WHERE message IS NULL and hidden = false {server}"), params).scalar()
-				case _ :
-					return session.execute(text(f"SELECT count(*) FROM bans {server}"), params).scalar()
+			return session.scalar(select(func.count(Bans.ban_id)).where(*where)) or 0
 
 	# ============================================================
-	def delete_soft(self, ban_id: int) -> bool :
-		with self.createsession() as session :
-			# override=True: this is a maintenance path, so it must find hidden bans and bans in
-			# hidden/deleted servers too. The filtered lookup silently returns None for those.
-			ban = self.get(ban_id, session, override=True)
-			if not ban or ban.deleted_at :
-				logging.info(f"Ban {ban_id} not found or already removed, skipping.")
-				return False
-			ban.deleted_at = datetime.now()
-			self.commit(session)
-			logging.info(f"Ban soft removed {ban_id}.")
-			return True
+	def delete_soft(self, ban_id: int, changed_by: str | None = None) -> bool :
+		"""Marks a ban as lifted, whatever its status or server: a ban that is gone from Discord is gone here too. The
+		record is purged 30 days later (modules/databasetasks.py)."""
+		ban = self.get(ban_id, override=True)
+		if not ban or ban.status == LIFTED or not self.set_status(ban_id, LIFTED, changed_by, ban_status.UNBANNED) :
+			logging.info(f"Ban {ban_id} not found or already removed, skipping.")
+			return False
+		logging.info(f"Ban soft removed {ban_id}.")
+		return True
+
+	# ============================================================
+	def _set_status_bulk(self, ban_ids: list[int], status: str, from_statuses: tuple, changed_by: str | None,
+	                     reason_code: str, chunk_size: int = 500) -> int :
+		"""set_status() for many bans, with a few statements per chunk instead of several per ban. Only touches bans in one
+		of from_statuses. Does not touch the lookup cache or approved_by. Returns how many changed."""
+		changed = 0
+		for start in range(0, len(ban_ids), chunk_size) :
+			with self.createsession() as session :
+				rows = session.execute(select(Bans.ban_id, Bans.status)
+				                       .where(Bans.ban_id.in_(ban_ids[start :start + chunk_size]),
+				                              Bans.status.in_(from_statuses)).with_for_update()).all()
+				if not rows :
+					continue
+				now = datetime.now(tz=timezone.utc)
+				values = {"status" : status, "status_changed_at" : now, "updated_at" : datetime.now()}
+				values.update({"deleted_at" : datetime.now()} if status == LIFTED else {"hidden" : True})
+				session.execute(update(Bans).where(Bans.ban_id.in_([row.ban_id for row in rows])).values(**values))
+				session.add_all([BanStatusHistory(ban_id=row.ban_id, old_status=row.status, new_status=status,
+				                                  changed_by=changed_by, source=ban_status.BOT, reason_code=reason_code,
+				                                  changed_at=now) for row in rows])
+				self.commit(session)
+				changed += len(rows)
+		return changed
 
 	# ============================================================
 	def delete_soft_bulk(self, ban_ids: list[int], chunk_size: int = 500) -> int :
-		"""Soft-removes many bans in one statement per chunk instead of one round-trip each.
+		"""delete_soft() for many bans at once: the reconciliation sweep can flag thousands of stale bans per guild.
 
-		Used by the reconciliation sweep, which can flag thousands of stale bans per guild.
-		Like delete_soft this deliberately ignores hidden/visibility filters - a ban that is gone
-		from Discord must be recorded as gone regardless of whether it is broadcastable.
-
-		:return: number of rows actually updated.
+		:return: number of bans actually lifted.
 		"""
-		if not ban_ids :
-			return 0
-		removed = 0
-		for start in range(0, len(ban_ids), chunk_size) :
-			chunk = ban_ids[start :start + chunk_size]
-			with self.createsession() as session :
-				result = session.execute(
-					update(Bans)
-					.where(and_(Bans.ban_id.in_(chunk), Bans.deleted_at.is_(None)))
-					.values(deleted_at=datetime.now())
-				)
-				# Read rowcount before commit() - it closes the session in its finally block.
-				removed += result.rowcount
-				self.commit(session)
+		removed = self._set_status_bulk(ban_ids, LIFTED, tuple(s for s in STATUSES if s != LIFTED), "system: ban sweep",
+		                                ban_status.UNBANNED, chunk_size)
 		logging.info(f"Bulk soft-removed {removed}/{len(ban_ids)} bans.")
 		return removed
 
 	# ============================================================
-	def hide_bulk(self, ban_ids: list[int], chunk_size: int = 500) -> int :
-		"""Hides many bans in one statement per chunk instead of one update() round-trip each.
+	def hide_bulk(self, ban_ids: list[int], chunk_size: int = 500, changed_by: str | None = None) -> int :
+		"""Hides many bans at once, for /staff hide_flagged and the like. This does not touch the lookup cache: the caller
+		has the uids and drops them with drop_from_cache().
 
-		Used by /staff hide_flagged, which can hide thousands of bans at once. Unlike update(hidden=True)
-		this does not touch the lookup cache: the caller has the uids and drops them with drop_from_cache().
-
-		:return: number of rows actually updated (bans that were already hidden are not counted).
+		:return: number of bans actually hidden (bans that were already concealed are not counted).
 		"""
-		if not ban_ids :
-			return 0
-		hidden = 0
-		for start in range(0, len(ban_ids), chunk_size) :
-			chunk = ban_ids[start :start + chunk_size]
-			with self.createsession() as session :
-				result = session.execute(
-					update(Bans)
-					.where(and_(Bans.ban_id.in_(chunk), Bans.hidden.is_(False)))
-					.values(hidden=True, updated_at=datetime.now())
-				)
-				# Read rowcount before commit() - it closes the session in its finally block.
-				hidden += result.rowcount
-				self.commit(session)
+		hidden = self._set_status_bulk(ban_ids, HIDDEN, RESTORABLE, changed_by, ban_status.HIDDEN_BY_RULE, chunk_size)
 		logging.info(f"Bulk hid {hidden}/{len(ban_ids)} bans.")
 		return hidden
 
@@ -325,31 +420,21 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	def update(self, ban: int | Bans | Type[Bans],
 	           gid: int = None,
 	           uid: int = None,
-	           approved: bool = None,
-	           verified: bool = None,
-	           hidden: bool = None,
-	           deleted_at: bool = None,
 	           message: int = None,
 	           reason: str = None,
 	           edited: datetime = None,
 	           edited_by: str = None,
 	           date_override: str = None,
 	           override: bool = True,
-	           approved_by: str = None,
-	           minor_status: str = None,
-	           evidence_requested_at: datetime = None
+	           minor_status: str = None
 	           ) -> bool | Bans | type[Bans] :
-		"""approved_by is recorded, with the time, only when this call moves the ban out of the queue
-		(approved False -> True). Approving an already-approved ban (a verification, a re-add) keeps the
-		first decision; returning a ban to the queue (approved True -> False) clears both.
-		minor_status: MINOR_AGE or MINOR_SERIOUS (minors policy). A reason changed to AGE_REASON marks an age ban.
-		evidence_requested_at: when an evidence request hid the ban; cleared here once the ban is shared again."""
+		"""Changes a ban's fields. Not its status: that goes through set_status(), which keeps the history.
+		minor_status: MINOR_AGE or MINOR_SERIOUS (minors policy). A reason changed to AGE_REASON marks an age ban."""
 		with self.createsession() as session :
 
 			# Callers hand us either a ban id or a Bans object that an earlier - by now closed -
 			# session loaded. Writing to a detached instance is silently discarded on commit, which
-			# is how hide actions (/staff banvisibility, the hide buttons, premium search_bans)
-			# ended up doing nothing at all. Always re-load the row in THIS session so the values
+			# is how hide actions once ended up doing nothing at all. Always re-load the row in THIS session so the values
 			# below are actually written.
 			ban_id = ban if isinstance(ban, int) else getattr(ban, 'ban_id', None)
 			ban = self.get(ban_id, session, override=True) if ban_id is not None else None
@@ -357,11 +442,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				logging.error(f"Ban {ban_id} not found.")
 				return False
 			updates = {
-				'approved'      : approved,
-				'verified'      : verified,
-				'hidden'        : hidden,
 				'updated_at'    : datetime.now(),
-				'deleted_at'    : datetime.now() if deleted_at else None if deleted_at is False else ban.deleted_at,
 				'message'       : message,
 				'reason'        : reason,
 				'edited'        : edited,
@@ -370,24 +451,13 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 				'gid'           : gid,
 				'uid'           : uid,
 				'minor_status'  : minor_status,
-				'evidence_requested_at' : evidence_requested_at,
 			}
 
-			was_approved = bool(ban.approved)
 			for field, value in updates.items() :
 				if field == 'reason' and ban.edited and not override :
 					continue
 				if value is not None :
 					setattr(ban, field, value)
-			if approved is True and not was_approved :
-				ban.approved_by = self._approved_by_or_unknown(approved_by, ban.ban_id)
-				ban.approved_at = datetime.now(tz=timezone.utc)
-			elif approved is False and was_approved :
-				ban.approved_by = None
-				ban.approved_at = None
-			if ban.approved and not ban.hidden :
-				# Shared again: the evidence request is over, and a later hide must not count from it.
-				ban.evidence_requested_at = None
 			if reason == AGE_REASON and ban.reason == AGE_REASON and ban.minor_status is None :
 				# Staff picked the catalogue's age reason: an age ban under the minors policy (DPIA risk 5.6).
 				ban.minor_status = MINOR_AGE
@@ -395,11 +465,6 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 			changed = [field for field, value in updates.items() if value is not None and field != 'updated_at']
 			logging.info(f"Updated {ban.ban_id}: {', '.join(changed)}")
 			self.commit(session)
-			if hidden is True or approved is False :
-				# /user checkall reads the cache, not the database, and it is only rebuilt on the
-				# full ban sweep. Without this a freshly hidden ban, or one sent back to the review
-				# queue, keeps being reported until then (the cache holds approved, visible bans only).
-				self.drop_from_cache(ban)
 			return ban
 
 	# ============================================================
@@ -438,18 +503,22 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	# ============================================================
 	def get_deleted_bans(self) -> list[type[Bans]] :
 		with self.createsession() as session :
-			return session.query(Bans).filter(Bans.deleted_at.isnot(None)).all()
+			return session.query(Bans).filter(Bans.status == LIFTED).all()
 
 	# ============================================================
 	def get_retention_rows(self) -> list :
-		"""Every live (not soft-deleted) ban, as plain rows with what the retention rules need (classes/ban/
-		retention.py): ban_id, uid, gid, created_at, verified, hidden, approved, renewed_at, message, minor_status,
-		evidence_requested_at."""
+		"""Every ban that is not lifted, as plain rows with what the retention rules need (classes/ban/retention.py):
+		ban_id, uid, gid, created_at, status, status_changed_at, renewed_at, message, minor_status, and previous_status
+		(what a ban hidden for an evidence request was before; None for the others)."""
+		earlier = (select(BanStatusHistory.old_status)
+		           .where(BanStatusHistory.ban_id == Bans.ban_id, BanStatusHistory.old_status.in_(RESTORABLE),
+		                  BanStatusHistory.new_status.in_(CONCEALED))
+		           .order_by(BanStatusHistory.id.desc()).limit(1).correlate(Bans).scalar_subquery())
 		with self.createsession() as session :
-			return session.execute(select(Bans.ban_id, Bans.uid, Bans.gid, Bans.created_at, Bans.verified, Bans.hidden,
-			                              Bans.approved, Bans.renewed_at, Bans.message, Bans.minor_status,
-			                              Bans.evidence_requested_at)
-			                       .where(Bans.deleted_at.is_(None))).all()
+			return session.execute(select(Bans.ban_id, Bans.uid, Bans.gid, Bans.created_at, Bans.status,
+			                              Bans.status_changed_at, Bans.renewed_at, Bans.message, Bans.minor_status,
+			                              case((Bans.status.in_(EVIDENCE_REQUESTED), earlier)).label("previous_status"))
+			                       .where(Bans.status != LIFTED)).all()
 
 	# ============================================================
 	def renew(self, ban_id: int, renewed_by: str, reason: str) -> str | None :
@@ -457,11 +526,11 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		(+2 years). Age bans are never renewed. Returns None on success, or why it was refused."""
 		with self.createsession() as session :
 			ban = self.get(ban_id, session, override=True)
-			if ban is None or ban.deleted_at is not None :
+			if ban is None or ban.status == LIFTED :
 				return "ban not found"
 			if ban.minor_status == MINOR_AGE :
 				return "age bans cannot be renewed"
-			if not ban.verified :
+			if ban.status != VERIFIED :
 				return "only verified bans can be renewed"
 			if ban.renewed_at is not None :
 				return "this ban has already been renewed once"
@@ -482,9 +551,8 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	def get_pending_by_reason(self, word: str) -> list[Type[Bans]] :
 		"""Pending bans whose reason contains `word`, case-insensitively.
 
-		Mirrors the visibility filters of get_all_pending() so this returns exactly the subset of
-		bans staff already see in the review queue, plus the approved=False filter that
-		get_all_pending() leaves to its caller to apply in Python.
+		The same servers as get_all_pending(), but without the disputed bans: those are decided one by one, together
+		with their report.
 
 		:param word: staff supplied search term, matched as a substring of the ban reason.
 		:return: the matching pending bans, guild and proof eagerly loaded.
@@ -497,9 +565,7 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 		with self.createsession() as session :
 			return session.scalars(
 				Select(Bans).join(Servers).options(joinedload(Bans.proof), joinedload(Bans.guild)).where(
-					and_(Bans.approved.is_(False),
-					     Bans.hidden.is_(False),
-					     Bans.deleted_at.is_(None),
+					and_(Bans.status == PENDING,
 					     Bans.reason.ilike(f"%{escaped}%", escape="!"),
 					     Servers.deleted_at.is_(None),
 					     Servers.hidden.is_(False)))).unique().all()
@@ -508,17 +574,13 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 
 	# ============================================================
 	def status_statistic(self, guild_id: int = None) -> dict[str, int] :
-		"""
-
-		:return:
-		"""
-		return {
-			'approved' : self.count("approved", server_id=guild_id),
-			'hidden'   : self.count("hidden", server_id=guild_id),
-			'verified' : self.count("verified", server_id=guild_id),
-			'pending'  : self.count("pending", server_id=guild_id),
-			'deleted'  : self.count("deleted", server_id=guild_id),
-		}
+		"""How many bans have each status, by its label. Statuses without bans are left out."""
+		query = select(Bans.status, func.count(Bans.ban_id)).group_by(Bans.status)
+		if guild_id :
+			query = query.where(Bans.gid == guild_id)
+		with self.createsession() as session :
+			counts = dict(session.execute(query).all())
+		return {ban_status.LABELS[status] : counts[status] for status in STATUSES if counts.get(status)}
 
 	# ============================================================
 	def trend_statistic(self, guild_id: int = None, days = 30) -> dict[Any, Any] | dict[str, Any] | dict[str, str] | dict[
