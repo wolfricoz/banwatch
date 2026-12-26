@@ -30,7 +30,7 @@ The user must not be on the bot's global blacklist.
 
 > Reports a ban to the BanWatch staff for review.
 This is for bans that may be unjust or harmful.
-If the ban has no evidence and staff never checked it, it is hidden from other servers and the server that made it is asked for evidence. It stays hidden unless that evidence arrives and staff approve it. Other reports go to the staff first.
+If the ban has no evidence and staff never checked it, it is marked as disputed and hidden from other servers, and the server that made it is told that you dispute the ban and is asked for evidence. The server does not get the text of your report. It stays hidden unless that evidence arrives and staff approve it. Other reports go to the staff first.
 You get the outcome in a direct message.
 The user must not be on the bot's global blacklist.
 The report is stored with the ban record, with how staff handled it, and is deleted together with that record.

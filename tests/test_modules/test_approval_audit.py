@@ -13,6 +13,7 @@ from classes.bans import Bans as BanController
 from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans.ban_status import APPROVED, HIDDEN, PENDING, VERIFIED
 
 
 class ApprovalTrail(unittest.TestCase) :
@@ -39,45 +40,45 @@ class ApprovalTrail(unittest.TestCase) :
 		self.assertIsNone(ban.approved_at)
 
 	def test_adding_an_approved_ban_records_the_approver(self) :
-		self.bans.add(self.user_id, self.guild_id, "reason", "staff", approved=True, approved_by="mod (1)")
+		self.bans.add(self.user_id, self.guild_id, "reason", "staff", status=APPROVED, approved_by="mod (1)")
 		ban = self._reload()
 		self.assertEqual(ban.approved_by, "mod (1)")
 		self.assertIsNotNone(ban.approved_at)
 
 	def test_leaving_the_queue_records_the_approver(self) :
 		self.bans.add(self.user_id, self.guild_id, "reason", "staff")
-		self.bans.update(self.ban_id, approved=True, hidden=True, approved_by="staffer (2)")
+		self.bans.set_status(self.ban_id, HIDDEN, changed_by="staffer (2)")
 		ban = self._reload()
 		self.assertEqual(ban.approved_by, "staffer (2)")
 		self.assertIsNotNone(ban.approved_at)
 
 	def test_approving_again_keeps_the_first_decision(self) :
 		self.bans.add(self.user_id, self.guild_id, "reason", "staff")
-		self.bans.update(self.ban_id, approved=True, approved_by="first (1)")
+		self.bans.set_status(self.ban_id, APPROVED, changed_by="first (1)")
 		first_at = self._reload().approved_at
 		# A later verification or re-add of an approved ban is not a new approval.
-		self.bans.update(self.ban_id, approved=True, verified=True, approved_by="second (2)")
-		self.bans.add(self.user_id, self.guild_id, "reason", "staff", approved=True, approved_by="third (3)")
+		self.bans.set_status(self.ban_id, VERIFIED, changed_by="second (2)")
+		self.bans.add(self.user_id, self.guild_id, "reason", "staff", status=APPROVED, approved_by="third (3)")
 		ban = self._reload()
 		self.assertEqual(ban.approved_by, "first (1)")
 		self.assertEqual(ban.approved_at, first_at)
 
 	def test_returning_to_the_queue_clears_the_approver(self) :
 		self.bans.add(self.user_id, self.guild_id, "reason", "staff")
-		self.bans.update(self.ban_id, approved=True, hidden=True, approved_by="staffer (2)")
+		self.bans.set_status(self.ban_id, HIDDEN, changed_by="staffer (2)")
 		# Evidence submitted after Inform Server puts the ban back in the queue.
-		self.bans.update(self.ban_id, hidden=False, approved=False, verified=False)
+		self.bans.set_status(self.ban_id, PENDING)
 		ban = self._reload()
 		self.assertIsNone(ban.approved_by)
 		self.assertIsNone(ban.approved_at)
 		# ...and the next decision is recorded afresh.
-		self.bans.update(self.ban_id, approved=True, approved_by="reviewer (3)")
+		self.bans.set_status(self.ban_id, APPROVED, changed_by="reviewer (3)")
 		self.assertEqual(self._reload().approved_by, "reviewer (3)")
 
 	def test_an_approval_without_an_approver_is_recorded_as_unknown(self) :
 		self.bans.add(self.user_id, self.guild_id, "reason", "staff")
 		with self.assertLogs(level=logging.WARNING) as logs :
-			self.bans.update(self.ban_id, approved=True)
+			self.bans.set_status(self.ban_id, APPROVED)
 		self.assertEqual(self._reload().approved_by, "unknown")
 		self.assertTrue(any("without an approver" in line for line in logs.output))
 
@@ -111,19 +112,21 @@ class ControllerPassesTheApprover(unittest.IsolatedAsyncioTestCase) :
 		patcher = patch.object(BanController, "send_to_ban_channel", new=MagicMock())
 		patcher.start()
 		self.addCleanup(patcher.stop)
-		# check_guilds reads the stored hidden flag; these bans are visible.
-		patcher = patch.object(BanController, "is_hidden", return_value=False)
+		# check_guilds reads the stored status; these bans are pending.
+		patcher = patch.object(BanController, "status_of", return_value=PENDING)
 		patcher.start()
 		self.addCleanup(patcher.stop)
-		self.change = patch.object(BanController, "change_ban_approval_status", new=AsyncMock())
-		self.change_mock = self.change.start()
+		self.change = patch("classes.bans.BanTransactions")
+		transactions = self.change.start()
+		transactions.approver = BanTransactions.approver
+		self.change_mock = transactions.return_value.set_status
 		self.addCleanup(self.change.stop)
 
 	async def _check_guilds(self, **kwargs) :
 		bot = MagicMock(guilds=[])
 		await BanController().check_guilds(kwargs.pop("interaction", None), bot, MagicMock(id=1), MagicMock(), MagicMock(),
 		                                   99, **kwargs)
-		return self.change_mock.await_args.kwargs["approved_by"]
+		return self.change_mock.call_args.args[2]
 
 	async def test_check_guilds_uses_the_button_presser(self) :
 		interaction = MagicMock()

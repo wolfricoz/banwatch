@@ -25,6 +25,8 @@ from sqlalchemy import and_, func, select
 from classes.ban.BanChecker import BanChecker
 from database.current import Bans, Servers
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans import ban_status
+from resources.bans.ban_status import CONCEALED, LIFTED, RESTORABLE
 
 # The server name in an old "[Migrated from <server>]" prefix, as written.
 _LEGACY_NAME = re.compile(r"^\s*\[\s*migrated\s+from\s+(?P<name>[^\]]*)\]", re.IGNORECASE)
@@ -48,11 +50,11 @@ class Copy :
 def _source_state(row, server) -> str :
 	if row is None :
 		return "not found"
-	if row.deleted_at is not None or server is None or server.deleted_at is not None :
+	if row.status == LIFTED or server is None or server.deleted_at is not None :
 		return "deleted"
-	if row.hidden or server.hidden :
+	if row.status in CONCEALED or server.hidden :
 		return "hidden"
-	return SHARED if row.approved else "pending"
+	return SHARED if row.status in ban_status.SHARED else "pending"
 
 
 # ============================================================
@@ -61,7 +63,7 @@ def _load() -> list[tuple] :
 	results = []
 	with BanTransactions().createsession() as session :
 		rows = session.execute(
-			select(Bans).where(and_(Bans.deleted_at.is_(None), Bans.hidden.is_(False),
+			select(Bans).where(and_(Bans.status.in_(RESTORABLE),
 			                        Bans.reason.ilike("%migrated%")))).scalars().all()
 		for row in rows :
 			is_copy, source_gid = BanChecker.migrated_source(row.reason)
@@ -101,7 +103,7 @@ async def find_copies() -> list[Copy] :
 		verdict = await BanChecker.auto_hide_verdict(BanChecker.original_reason(row.reason))
 		if verdict is None and source != SHARED :
 			verdict = NOT_SHARED
-		plan.append(Copy(row.ban_id, row.uid, row.gid, bool(row.approved), source_gid, source, verdict))
+		plan.append(Copy(row.ban_id, row.uid, row.gid, row.status in ban_status.SHARED, source_gid, source, verdict))
 	return plan
 
 
@@ -113,7 +115,8 @@ def to_hide(plan: list[Copy]) -> list[Copy] :
 # ============================================================
 async def hide(targets: list[Copy]) -> int :
 	"""Hides the given copies, as /staff banvisibility hide:True does. Returns how many changed."""
-	hidden = await asyncio.to_thread(BanTransactions().hide_bulk, [copy.ban_id for copy in targets])
+	hidden = await asyncio.to_thread(BanTransactions().hide_bulk, [copy.ban_id for copy in targets],
+	                                 changed_by="system: /dev fix_migrated")
 	for copy in targets :
 		BanTransactions().drop_from_cache(copy)
 	logging.info(f"[fix_migrated] hid {hidden}/{len(targets)} migrated bans")

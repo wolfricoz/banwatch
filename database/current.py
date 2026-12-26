@@ -62,6 +62,12 @@ class Bans(Timestamps, Base) :
 	gid: Mapped[int] = mapped_column(BigInteger, ForeignKey("servers.id"))
 	reason: Mapped[str] = mapped_column(String(4096, ), default="")
 	message: Mapped[int] = mapped_column(BigInteger, nullable=True)
+	# One of resources/bans/ban_status.py. Only BanTransactions writes it, so that every change is in the history.
+	# server_default: a row written without a status is not shared.
+	status: Mapped[str] = mapped_column(String(32), default="pending", server_default="pending", index=True)
+	# When the status last changed. None for bans from before the column existed whose last change is not known.
+	status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+	# Replaced by status. Written along with it (ban_status.legacy_flags) for one release, read by nothing in the bot.
 	approved: Mapped[bool] = mapped_column(Boolean, default=True)
 	verified: Mapped[bool] = mapped_column(Boolean, default=False)
 	hidden: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -70,7 +76,7 @@ class Bans(Timestamps, Base) :
 	edited: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
 	edited_by: Mapped[str] = mapped_column(String(1024, ), nullable=True)
 	date_override: Mapped[str] = mapped_column(String(128, ), nullable=True)
-	# Who took the ban out of the review queue (approved=True) and when, whatever the decision: `hidden`
+	# Who took the ban out of the review queue and when, whatever the decision: `status`
 	# says whether it was shared. Set and cleared by BanTransactions; see compliance/04-dpia.md action 2.
 	approved_by: Mapped[str | None] = mapped_column(String(1024, ), nullable=True)
 	approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -82,10 +88,6 @@ class Bans(Timestamps, Base) :
 	# lesser conduct converted to one), "serious" for a minor's serious-harm conduct record. Both live 2 years and
 	# their evidence is shown to Banwatch staff only. None for everything else.
 	minor_status: Mapped[str | None] = mapped_column(String(32, ), nullable=True)
-	# When an evidence request hid this ban (classes/evidencerequest.py). The 90 days of a hidden ban then count from
-	# here instead of created_at (classes/ban/retention.py). Kept while the ban is hidden or back in review, cleared
-	# once it is shared again. None for bans hidden in any other way.
-	evidence_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 	proof: Mapped[List["Proof"]] = relationship("Proof", back_populates="ban",
 	                                            cascade="all, save-update, merge, delete, delete-orphan")
 	appeals: Mapped[List["Appeals"]] = relationship("Appeals", back_populates="ban",
@@ -93,6 +95,8 @@ class Bans(Timestamps, Base) :
 	# Reports about this ban go with the record, whichever path hard-deletes it (BanReports below).
 	reports: Mapped[List["BanReports"]] = relationship("BanReports", back_populates="ban",
 	                                                   cascade="all, save-update, merge, delete, delete-orphan")
+	status_history: Mapped[List["BanStatusHistory"]] = relationship("BanStatusHistory", back_populates="ban",
+	                                                                cascade="all, save-update, merge, delete, delete-orphan")
 	guild: Mapped["Servers"] = relationship("Servers", back_populates="bans")
 	deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None, nullable=True)
 
@@ -196,6 +200,21 @@ class BanReports(Timestamps, Base) :
 
 	def __int__(self) :
 		return self.id
+
+
+class BanStatusHistory(Base) :
+	"""Every status a ban has had: from what, to what, by whom, from where and when."""
+	# Never holds a ban reason or report text, only a code (ban_status.py). Goes with the ban record.
+	__tablename__ = "ban_status_history"
+	id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+	ban_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("bans.ban_id", ondelete="CASCADE"), index=True)
+	old_status: Mapped[str | None] = mapped_column(String(32), nullable=True)  # None: the ban was added
+	new_status: Mapped[str] = mapped_column(String(32))
+	changed_by: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+	source: Mapped[str] = mapped_column(String(16))
+	reason_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+	changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+	ban: Mapped["Bans"] = relationship("Bans", back_populates="status_history")
 
 
 class Config(Timestamps,Base) :

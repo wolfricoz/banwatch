@@ -18,6 +18,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE, MINOR_SERIOUS
+from resources.bans.ban_status import APPROVED, HIDDEN, VERIFIED
 
 GUILD = 395614061393477632
 CREATED = datetime(2025, 3, 10, tzinfo=timezone.utc)
@@ -26,22 +27,22 @@ MIGRATION = os.path.join(os.path.dirname(__file__), "..", "..", "alembic", "vers
                          "a8d3f6c1e5b2_add_minor_status_to_bans.py")
 
 
-def row(minor_status=None, verified=False, hidden=False, renewed_at=None, created=CREATED, ban_id=1) :
-	return SimpleNamespace(ban_id=ban_id, uid=ban_id, gid=GUILD, created_at=created, verified=verified, hidden=hidden,
-	                       approved=True, renewed_at=renewed_at, message=None, minor_status=minor_status)
+def row(minor_status=None, status=APPROVED, renewed_at=None, created=CREATED, ban_id=1) :
+	return SimpleNamespace(ban_id=ban_id, uid=ban_id, gid=GUILD, created_at=created, status=status,
+	                       status_changed_at=None, previous_status=None, renewed_at=renewed_at, message=None, minor_status=minor_status)
 
 
 class Lifetimes(unittest.TestCase) :
 	def test_minors_get_two_years(self) :
 		cases = [
 			(row(MINOR_AGE), "minor (age ban)", datetime(2027, 3, 10, tzinfo=timezone.utc)),
-			(row(MINOR_SERIOUS, verified=True), "minor (serious harm)", datetime(2027, 3, 10, tzinfo=timezone.utc)),
-			(row(MINOR_SERIOUS, verified=True, renewed_at=NOW), "minor (serious harm) (renewed)",
+			(row(MINOR_SERIOUS, status=VERIFIED), "minor (serious harm)", datetime(2027, 3, 10, tzinfo=timezone.utc)),
+			(row(MINOR_SERIOUS, status=VERIFIED, renewed_at=NOW), "minor (serious harm) (renewed)",
 			 datetime(2029, 3, 10, tzinfo=timezone.utc)),
 			# An age ban is never extended, even if a renewal was somehow recorded.
-			(row(MINOR_AGE, verified=True, renewed_at=NOW), "minor (age ban)", datetime(2027, 3, 10, tzinfo=timezone.utc)),
+			(row(MINOR_AGE, status=VERIFIED, renewed_at=NOW), "minor (age ban)", datetime(2027, 3, 10, tzinfo=timezone.utc)),
 			# Hidden still wins: 90 days.
-			(row(MINOR_AGE, hidden=True), "hidden", datetime(2025, 6, 8, tzinfo=timezone.utc)),
+			(row(MINOR_AGE, status=HIDDEN), "hidden", datetime(2025, 6, 8, tzinfo=timezone.utc)),
 		]
 		for ban, category, expires in cases :
 			with self.subTest(category=category) :
@@ -50,8 +51,8 @@ class Lifetimes(unittest.TestCase) :
 
 	def test_heads_up_skips_age_bans(self) :
 		almost = datetime(2027, 3, 1, tzinfo=timezone.utc)
-		rows = [row(MINOR_AGE, verified=True, ban_id=1), row(MINOR_SERIOUS, verified=True, ban_id=2),
-		        row(MINOR_SERIOUS, verified=True, renewed_at=NOW, ban_id=3)]
+		rows = [row(MINOR_AGE, status=VERIFIED, ban_id=1), row(MINOR_SERIOUS, status=VERIFIED, ban_id=2),
+		        row(MINOR_SERIOUS, status=VERIFIED, renewed_at=NOW, ban_id=3)]
 		self.assertEqual([e.ban_id for e in retention.expiring_soon(rows, almost)], [2])
 
 	def test_the_migration_marks_the_same_age_reason(self) :
@@ -68,10 +69,9 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 		create_bot_database()
 		ServerTransactions().add(GUILD, "owner", "server", 100, "invite")
 		self.bans = BanTransactions()
-		self.bans.add(1, GUILD, AGE_REASON, "staff", approved=True, approved_by="t")
-		self.bans.add(2, GUILD, "Threatened to share a member's address", "staff", approved=True, approved_by="t",
-		              verified=True)
-		self.bans.add(3, GUILD, "Spammed invites", "staff", approved=True, approved_by="t")
+		self.bans.add(1, GUILD, AGE_REASON, "staff", status=APPROVED, approved_by="t")
+		self.bans.add(2, GUILD, "Threatened to share a member's address", "staff", status=VERIFIED, approved_by="t")
+		self.bans.add(3, GUILD, "Spammed invites", "staff", status=APPROVED, approved_by="t")
 
 	def tearDown(self) :
 		drop_bot_database()

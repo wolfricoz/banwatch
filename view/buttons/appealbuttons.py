@@ -3,11 +3,12 @@ import os
 import discord
 from discord_py_utilities.messages import send_message, send_response
 
-from classes import staffcopies
+from classes import banreports, staffcopies
 from classes.configdata import ConfigData
 from database.transactions.AppealMsgTransactions import AppealMsgTransactions
 from database.transactions.AppealsTransactions import AppealsDbTransactions
 from database.transactions.BanTransactions import BanTransactions
+from resources.bans import ban_status
 from view.base.secureview import SecureView
 from view.modals.inputmodal import send_modal
 from view.multiselect.statusselect import SelectStatus
@@ -84,8 +85,9 @@ class AppealButtons(SecureView) :
 		if ban_entry is None :
 			await send_response(interaction, "Ban not found", ephemeral=True)
 			return
-		BanTransactions().update(self.ban_id, approved=True, hidden=True,
-		                         approved_by=BanTransactions.approver(interaction.user, via="appeal"))
+		BanTransactions().set_status(self.ban_id, ban_status.HIDDEN, BanTransactions.approver(interaction.user, via="appeal"),
+		                             ban_status.HIDDEN_BY_SERVER)
+		await banreports.server_hid(interaction.client, self.ban_id)
 		await send_response(interaction,
 			f"`{self.ban_id}` was hidden by {interaction.user.mention}!")
 		await self.disable_buttons(interaction)

@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, Select, and_, exists, text
 from database import current as db
 from database.current import Bans, Servers
 from database.transactions.DatabaseController import DatabaseTransactions
+from resources.bans.ban_status import LIFTED, RESTORABLE
 
 
 class ServerTransactions(DatabaseTransactions) :
@@ -125,9 +126,9 @@ class ServerTransactions(DatabaseTransactions) :
 
 			if uid_only :
 				return [uid[0] for uid in
-				        session.query(Bans.uid).filter(and_(Bans.gid == guild_id, Bans.deleted_at.is_(None))).all()]
+				        session.query(Bans.uid).filter(and_(Bans.gid == guild_id, Bans.status != LIFTED)).all()]
 			return session.query(Bans).join(Servers).filter(
-				and_(Bans.gid == guild_id, Bans.hidden == False, Bans.deleted_at.is_(None), Servers.deleted_at.is_(None))).all()
+				and_(Bans.gid == guild_id, Bans.status.in_(RESTORABLE), Servers.deleted_at.is_(None))).all()
 
 	# ============================================================
 	def get_all(self, id_only: bool = True) :

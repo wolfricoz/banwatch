@@ -23,6 +23,7 @@ from classes.devroom import notify_audit, notify_dev
 from classes.onboarding import Onboarding
 from classes.queue import queue
 from classes.sentry_privacy import DATA_COLLECTION, scrub_breadcrumb, scrub_event
+from classes.settings import number, sentry_dsn
 from classes.support import leavereport
 from classes.tasks import pending_bans
 from database.current import create_bot_database
@@ -51,15 +52,15 @@ create_bot_database()
 # Sentry Integration (sentry-sdk 3.x). Ban reasons are allegations about identifiable people and must not
 # reach Sentry: see classes/sentry_privacy.py and compliance/04-dpia.md (risk 5.8) before loosening this.
 sentry_sdk.init(
-	dsn=os.getenv("SENTRY_DSN"),
+	dsn=sentry_dsn(),
 	# 3.x collects user info, IPs and unscrubbed local variables by default; DATA_COLLECTION turns that off.
 	data_collection=DATA_COLLECTION,
 	before_send=scrub_event,
 	before_breadcrumb=scrub_breadcrumb,
 	environment="development" if os.getenv('DEBUG') == "TRUE" else "production",
 	release=VERSION,
-	traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.0")),
-	profile_session_sample_rate=float(os.getenv("SENTRY_PROFILES_SAMPLE_RATE", "0.0")),
+	traces_sample_rate=number("SENTRY_TRACES_SAMPLE_RATE", 0.0),
+	profile_session_sample_rate=number("SENTRY_PROFILES_SAMPLE_RATE", 0.0),
 	profile_lifecycle="trace",
 	integrations=[
 		# WARNING+ as breadcrumbs (the INFO stream names users and quotes ban reasons), ERROR+ as issues;
@@ -111,8 +112,8 @@ bot.DENIALCHANNEL = int(os.getenv('DENIED'))
 bot.APPROVALCHANNEL = int(os.getenv('APPROVED'))
 bot.DEV = DEV
 # Staff-only channel for notices that name users, servers or owners (classes/devroom.py).
-bot.AUDIT = int(os.getenv("AUDIT") or 0)
-bot.STATSCHANNEL = int(os.getenv('STATS_CHANNEL','1561375724965728408'))
+bot.AUDIT = number("AUDIT", 0)
+bot.STATSCHANNEL = number("STATS_CHANNEL", 1561375724965728408)
 
 # The guild list holds server and owner names, so it goes to a debug file instead of the logs.
 GUILD_LIST_FILE = os.path.join("debug", "guilds.txt")

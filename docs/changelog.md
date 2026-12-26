@@ -12,6 +12,17 @@ top.
 > This page is maintained by hand. When you ship a new build, add a short,
 > plain-language entry here so server owners can see what's new.
 
+## Next version — Ban statuses
+
+- Every ban now has **one clear status**, such as *awaiting evidence*, *disputed*
+  or *verified*, in Discord and on the website. See
+  [Bans](bans.md#ban-statuses).
+- When a banned user reports a ban that has no evidence, it becomes
+  **disputed**: it is hidden from other servers, and your server is told and
+  asked for evidence. See
+  [When Banwatch asks you for evidence](evidence.md#when-banwatch-asks-you-for-evidence).
+- Making a hidden ban visible gives it back the status it had before.
+
 ## 3.4 — Warning system
 
 - Added a full **warning system**. Give members warnings with `/warnings warn`,

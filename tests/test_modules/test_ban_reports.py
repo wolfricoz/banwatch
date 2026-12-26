@@ -30,6 +30,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from modules.Appeals import Appeals
 from modules.databasetasks import DatabaseTasks
+from resources.bans.ban_status import APPROVED
 from view.buttons import reportbuttons
 from view.buttons.reportbuttons import ReportButtons, ReportOutcome
 
@@ -61,7 +62,7 @@ class _DatabaseTest(unittest.IsolatedAsyncioTestCase) :
 		create_bot_database()
 		ServerTransactions().add(GUILD, "owner", "Origin", 100, "invite")
 		ServerTransactions().add(OTHER_GUILD, "owner", "Other", 100, "invite")
-		BanTransactions().add(USER, GUILD, "Spammed invites", "mod (1)", approved=True, approved_by="t")
+		BanTransactions().add(USER, GUILD, "Spammed invites", "mod (1)", status=APPROVED, approved_by="t")
 
 	def tearDown(self) :
 		drop_bot_database()
@@ -235,7 +236,7 @@ class DeletedWithTheBan(_DatabaseTest) :
 
 	def setUp(self) :
 		super().setUp()
-		BanTransactions().add(SOMEONE_ELSE, GUILD, "Spammed invites", "mod (1)", approved=True, approved_by="t")
+		BanTransactions().add(SOMEONE_ELSE, GUILD, "Spammed invites", "mod (1)", status=APPROVED, approved_by="t")
 		BanReportTransactions().add(BAN_ID, USER, GUILD, "The ban is not mine")
 		BanReportTransactions().add(BAN_ID, USER, GUILD, "Again")
 		BanReportTransactions().add(SOMEONE_ELSE + GUILD, SOMEONE_ELSE, GUILD, "Another ban")
@@ -274,7 +275,7 @@ class DeletedWithTheBan(_DatabaseTest) :
 		for code in ("erasure", retention.EXPIRED) :
 			with self.subTest(code=code) :
 				if not BanTransactions().get(BAN_ID, override=True) :
-					BanTransactions().add(USER, GUILD, "Spammed invites", "mod (1)", approved=True, approved_by="t")
+					BanTransactions().add(USER, GUILD, "Spammed invites", "mod (1)", status=APPROVED, approved_by="t")
 					BanReportTransactions().add(BAN_ID, USER, GUILD, "Report")
 				with patch.object(BanController, "revoke_bans", new=AsyncMock()), \
 						patch("classes.ban.retention.staffcopies.delete_copies", new=AsyncMock()) :
@@ -304,8 +305,8 @@ class InTheExport(_DatabaseTest) :
 
 	def setUp(self) :
 		super().setUp()
-		BanTransactions().add(SOMEONE_ELSE, GUILD, "Spammed invites", "mod (1)", approved=True, approved_by="t")
-		BanTransactions().add(SOMEONE_ELSE, OTHER_GUILD, "Spammed invites", "mod (1)", approved=True, approved_by="t")
+		BanTransactions().add(SOMEONE_ELSE, GUILD, "Spammed invites", "mod (1)", status=APPROVED, approved_by="t")
+		BanTransactions().add(SOMEONE_ELSE, OTHER_GUILD, "Spammed invites", "mod (1)", status=APPROVED, approved_by="t")
 		own = BanReportTransactions().add(BAN_ID, USER, GUILD, "My ban is wrong")
 		BanReportTransactions().close(own.id, "ban_edited", STAFF)
 		# The user reports someone else's ban, and someone else reports the user's ban.

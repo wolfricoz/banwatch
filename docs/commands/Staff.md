@@ -50,7 +50,7 @@ Access to these commands is restricted to authorized staff only.
 
 **Usage:** `/staff verifyban <ban_id> <status> <provide_proof>`
 
-> Changes the verification status of a ban. Verified bans are considered confirmed and may be treated with higher priority. Proof is required to verify.
+> Changes the verification status of a ban. Verified bans are considered confirmed and may be treated with higher priority. Proof is required to verify, and the ban must be shared (approved) first.
 
 **Permissions:**
 - Requires BanWatch Staff access.
@@ -61,7 +61,7 @@ Access to these commands is restricted to authorized staff only.
 
 **Usage:** `/staff banvisibility <ban_id> <hide>`
 
-> Changes the visibility of a specific ban. Hidden bans will not appear in public logs or commands, making them visible only to staff.
+> Changes the visibility of a specific ban. Hidden bans will not appear in public logs or commands, making them visible only to staff. Making a ban visible again restores the status it had before.
 
 **Permissions:**
 - Requires BanWatch Staff access.
@@ -149,7 +149,7 @@ Access to these commands is restricted to authorized staff only.
 
 **Usage:** `/staff reports`
 
-> Lists every open ban report: first the ones that need staff, then the ones where the ban is hidden and the server was asked for evidence. Those need nothing from staff until the server answers.
+> Lists every open ban report: first the ones that need staff, then the ones where the ban is disputed and the server was asked for evidence. Those need nothing from staff until the server answers.
 
 **Permissions:**
 - Requires BanWatch Staff access.

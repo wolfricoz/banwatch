@@ -1,9 +1,10 @@
 """From /appeal report to an evidence request and back to review, against a real database with Discord mocked.
 
-- A report hides the ban, withdraws its copies and asks the server for evidence, but only when nobody checked the ban
+- A report makes the ban disputed (hidden), withdraws its copies and asks the server for evidence, but only when nobody checked the ban
   yet: not when it is verified, has evidence, was checked after an earlier report, or is already hidden.
-- The server is not told about the report. The reporter hears whether the ban is hidden, and later the outcome.
-- Evidence puts the ban back in the review queue with the report next to it; the decision closes the report.
+- The server is told that the ban is disputed, not what the report says. The reporter hears whether the ban is hidden, and later the outcome.
+- Evidence puts the ban in the review queue with the report next to it; it stays disputed until staff decide, and
+  that closes the report.
 - Without evidence the ban stays hidden, for 90 days from the request. It also stays hidden when the server can't be
   asked: no usable mod channel, BanWatch left the server, or Discord refuses the message.
 """
@@ -30,6 +31,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from modules.Appeals import Appeals
+from resources.bans.ban_status import APPROVED, DISPUTED, HIDDEN, PENDING, REJECTED, VERIFIED
 from view.buttons import reportbuttons
 from view.buttons.banapproval import BanApproval
 from view.buttons.reportbuttons import ReportButtons
@@ -55,7 +57,7 @@ class FlowTestCase(unittest.IsolatedAsyncioTestCase) :
 		for guild_id, name in ((GUILD, "Origin"), (OTHER, "Other")) :
 			ServerTransactions().add(guild_id, "owner", name, 100, "invite")
 		self.bans, self.reports = BanTransactions(), BanReportTransactions()
-		self.bans.add(USER, GUILD, "Spammed invites", "mod (1)", approved=True, approved_by="t")
+		self.bans.add(USER, GUILD, "Spammed invites", "mod (1)", status=APPROVED, approved_by="t")
 		BanMessageTransactions().add_ban_message(BAN_ID, OTHER, 501)
 
 		self.user = MagicMock(id=USER)
@@ -143,27 +145,29 @@ class AutomaticRequest(FlowTestCase) :
 		self.assertEqual(BanMessageTransactions().get_by_ban_id(BAN_ID), [])
 		self.delete_copy.assert_called_once()
 		self.assertIsNone(self.delete_copy.call_args.kwargs["reason"])  # a reply would name the user
-		requested = self.ban().evidence_requested_at.replace(tzinfo=timezone.utc)
+		self.assertEqual(self.ban().status, DISPUTED)
+		requested = self.ban().status_changed_at.replace(tzinfo=timezone.utc)
 		self.assertGreaterEqual(requested, before)
 		self.assertEqual(self.states(), [(WAITING, None)])
 		self.assertIsNotNone(self.reports.get_by_ban(BAN_ID)[0].request_sent_at)
-		self.assertIn("is hidden from other servers", answer)
+		self.assertIn("hidden from other servers", answer)
 		self.assertIn("still stands", answer)
 		self.assertIn("Nothing to do until evidence arrives", embed.fields[-1].value)
 
-	async def test_the_server_is_asked_without_mentioning_the_report(self) :
+	async def test_the_server_hears_that_it_is_disputed_but_not_why(self) :
 		await self.report()
 		text = self.request_text()
-		self.assertIn("there is no evidence on record", text)
+		self.assertIn("The banned user disputes this ban", text)
+		self.assertIn("add evidence", text)
 		self.assertIn(str(BAN_ID), text)
 		self.assertNotIn(REPORT_TEXT, text)
-		self.assertNotIn("report", text.lower())
 
 	async def test_a_pending_ban_leaves_the_queue_hidden(self) :
-		self.bans.update(BAN_ID, approved=False)
+		self.bans.set_status(BAN_ID, PENDING)
 		await self.report()
 		ban = self.ban()
-		self.assertEqual((ban.approved, ban.hidden, ban.approved_by), (True, True, evidencerequest.REPORT_APPROVER))
+		self.assertEqual((ban.status, ban.approved_by), (DISPUTED, evidencerequest.REPORT_APPROVER))
+		self.assertEqual(self.bans.get_all_pending(), [])
 
 	async def test_a_long_reason_still_fits_the_request(self) :
 		self.bans.update(BAN_ID, reason="x" * 4096)
@@ -174,13 +178,13 @@ class AutomaticRequest(FlowTestCase) :
 
 	async def test_a_second_report_joins_the_open_request(self) :
 		await self.report()
-		started = self.ban().evidence_requested_at
+		started = self.ban().status_changed_at
 		_, answer = await self.report()
 		self.mod_channel.send.assert_awaited_once()
-		self.assertEqual(self.ban().evidence_requested_at, started)
+		self.assertEqual(self.ban().status_changed_at, started)
 		self.assertEqual(self.states(), [(WAITING, None)] * 2)
 		self.assertTrue(all(report.request_sent_at for report in self.reports.get_by_ban(BAN_ID)))
-		self.assertIn("is hidden from other servers", answer)
+		self.assertIn("hidden from other servers", answer)
 
 
 # ============================================================
@@ -191,9 +195,7 @@ class LeftToStaff(FlowTestCase) :
 		before = self.ban()
 		embed, answer = await self.report()
 		after = self.ban()
-		self.assertEqual((after.hidden, after.approved, after.verified),
-		                 (before.hidden, before.approved, before.verified))
-		self.assertIsNone(after.evidence_requested_at)
+		self.assertEqual((after.status, after.status_changed_at), (before.status, before.status_changed_at))
 		self.mod_channel.send.assert_not_awaited()
 		self.delete_copy.assert_not_called()
 		self.assertEqual(self.states()[-1], (OPEN, None))
@@ -201,7 +203,7 @@ class LeftToStaff(FlowTestCase) :
 		self.assertIn(answer_part, answer)
 
 	async def test_a_verified_ban(self) :
-		self.bans.update(BAN_ID, verified=True)
+		self.bans.set_status(BAN_ID, VERIFIED)
 		await self.assertNotStarted("staff verified this ban")
 
 	async def test_a_ban_with_evidence(self) :
@@ -215,13 +217,13 @@ class LeftToStaff(FlowTestCase) :
 
 	async def test_a_ban_staff_made_visible_during_a_request(self) :
 		await self.report()
-		self.bans.update(BAN_ID, hidden=False)
+		self.bans.unhide(BAN_ID)
 		self.mod_channel.send.reset_mock()
 		self.delete_copy.reset_mock()
 		await self.assertNotStarted("already checked")
 
 	async def test_a_ban_that_is_already_hidden(self) :
-		self.bans.update(BAN_ID, hidden=True)
+		self.bans.set_status(BAN_ID, HIDDEN)
 		await self.assertNotStarted("already can't see", "already can't see")
 
 	async def test_a_ban_of_a_hidden_server(self) :
@@ -245,7 +247,7 @@ class NotDelivered(FlowTestCase) :
 		self.assertIn(part, embed.fields[-1].value)
 		self.assertIn("Request evidence", embed.fields[-1].value)
 		self.assertIn("not delivered", banreports.state_line(report))
-		self.assertIn("is hidden from other servers", answer)
+		self.assertIn("hidden from other servers", answer)
 
 	async def test_no_usable_mod_channel(self) :
 		self.resolve.return_value = None
@@ -308,12 +310,11 @@ class Review(FlowTestCase) :
 		await self.report()
 		embed = await self.add_evidence()
 		ban = self.ban()
-		self.assertEqual((ban.approved, ban.hidden), (False, False))
+		self.assertEqual(ban.status, DISPUTED)
+		self.assertEqual([queued.ban_id for queued in self.bans.get_all_pending()], [BAN_ID])
 		self.assertEqual(self.bans.get_all_user(USER), [])  # in review: still not visible to other servers
 		self.assertIn(REPORT_TEXT, embed.fields[-1].value)
 		self.assertEqual(self.states(), [(REVIEW, None)])
-		# Once staff decide to keep it hidden, the 90 days still count from the request.
-		self.assertIsNotNone(ban.evidence_requested_at)
 
 	async def test_a_report_during_the_review_joins_it(self) :
 		await self.report()
@@ -332,8 +333,8 @@ class Review(FlowTestCase) :
 				await self.add_evidence()
 				await self.press(button)
 				ban = self.ban()
-				self.assertEqual((ban.approved, ban.hidden, ban.verified), (True, False, button == "verify"))
-				self.assertIsNone(ban.evidence_requested_at)
+				self.assertEqual(ban.status, VERIFIED if button == "verify" else APPROVED)
+				self.assertEqual(self.bans.get_history(BAN_ID)[-1].old_status, DISPUTED)
 				self.assertEqual(self.states(), [(HANDLED, "ban_shared")] * 2)
 				self.assertEqual(self.reports.get_by_ban(BAN_ID)[0].handled_by, STAFF)
 				self.assertEqual(len(self.told()), 1)  # one DM, not one per report
@@ -342,7 +343,7 @@ class Review(FlowTestCase) :
 	def setUp_again(self) :
 		"""A fresh ban for the next subtest."""
 		self.bans.delete_permanent(BAN_ID, reason="test")
-		self.bans.add(USER, GUILD, "Spammed invites", "mod (1)", approved=True, approved_by="t")
+		self.bans.add(USER, GUILD, "Spammed invites", "mod (1)", status=APPROVED, approved_by="t")
 		self.user.send.reset_mock()
 
 	async def test_hiding_keeps_it_hidden_and_closes_the_report(self) :
@@ -352,7 +353,7 @@ class Review(FlowTestCase) :
 		self.assertHidden()
 		self.assertEqual(self.states(), [(HANDLED, "ban_hidden")])
 		self.assertIn("stays hidden", self.told()[0])
-		self.assertIsNotNone(self.ban().evidence_requested_at)
+		self.assertEqual(self.ban().status, REJECTED)
 
 	async def test_staff_making_the_ban_visible_ends_the_request(self) :
 		from modules.Staff import Staff
@@ -365,6 +366,18 @@ class Review(FlowTestCase) :
 		self.assertFalse(self.ban().hidden)
 		self.assertEqual(self.states(), [(HANDLED, "ban_shared")])
 		self.assertIn("can see the ban again", self.told()[0])
+
+	async def test_the_review_buttons_wait_for_the_server(self) :
+		await self.report()  # no evidence yet: an old review post can't decide on it
+		await self.press("approve_no_proof")
+		self.assertEqual(self.ban().status, DISPUTED)
+		self.assertEqual(self.states(), [(WAITING, None)])
+
+	async def test_bulk_approval_leaves_a_disputed_ban(self) :
+		await self.report()
+		await self.add_evidence()
+		self.assertFalse(await Bans().approve_ban(self.bot, self.ban()))
+		self.assertEqual(self.ban().status, DISPUTED)
 
 	async def test_an_open_request_is_not_closed_while_the_ban_is_hidden(self) :
 		await self.report()
@@ -417,7 +430,7 @@ class NoEvidence(FlowTestCase) :
 			session.execute(update(BanTable).where(BanTable.ban_id == BAN_ID)
 			                .values(created_at=datetime.now(tz=timezone.utc) - timedelta(days=400)))
 			session.commit()
-		self.bans.update(BAN_ID, hidden=True)
+		self.bans.set_status(BAN_ID, HIDDEN)
 		self.assertEqual(self.expired(0), [BAN_ID])
 
 	async def test_the_server_hides_it_instead(self) :
@@ -438,6 +451,47 @@ class NoEvidence(FlowTestCase) :
 
 
 # ============================================================
+class ClosingADispute(FlowTestCase) :
+	"""A disputed ban needs a decision on the ban; closing its report alone would leave it in limbo."""
+
+	async def close(self, outcome) :
+		report = self.reports.get_by_ban(BAN_ID)[0]
+		interaction = MagicMock(client=self.bot)
+		interaction.user.id, interaction.user.name = STAFF, "staffer"
+		interaction.response.edit_message = AsyncMock()
+		interaction.followup.send = AsyncMock()
+		picker = reportbuttons.ReportOutcome(report.id)
+		picker.select._values = [outcome]
+		with patch.object(reportbuttons, "AccessControl") as access :
+			access.return_value.access_all.return_value = True
+			await picker.pick(interaction)
+		return interaction.response.edit_message.await_args.kwargs["content"]
+
+	async def test_other_outcomes_are_refused(self) :
+		await self.report()
+		for outcome in ("no_action", "ban_edited", "ban_shared") :
+			with self.subTest(outcome=outcome) :
+				self.assertIn("This ban is disputed", await self.close(outcome))
+		self.assertEqual(self.ban().status, DISPUTED)
+		self.assertEqual(self.states(), [(WAITING, None)])
+
+	async def test_ban_hidden_rejects_the_ban_and_closes_every_report(self) :
+		await self.report()
+		await self.report()
+		await self.close("ban_hidden")
+		self.assertEqual((self.ban().status, self.bans.get_history(BAN_ID)[-1].changed_by), (REJECTED, "staffer (12)"))
+		self.assertEqual(self.states(), [(HANDLED, "ban_hidden")] * 2)
+		self.assertEqual(len(self.told()), 1)
+
+	async def test_an_undisputed_ban_only_closes_the_report(self) :
+		self.bans.set_status(BAN_ID, VERIFIED)
+		await self.report()
+		await self.close("no_action")
+		self.assertEqual(self.ban().status, VERIFIED)
+		self.assertEqual(self.states(), [(HANDLED, "no_action")])
+
+
+# ============================================================
 class StaffButton(FlowTestCase) :
 	""""Request evidence" on the staff post of a report."""
 
@@ -455,11 +509,13 @@ class StaffButton(FlowTestCase) :
 		return post, refuse
 
 	async def test_it_starts_the_request_on_a_verified_ban_and_tells_the_reporter(self) :
-		self.bans.update(BAN_ID, verified=True)
+		self.bans.set_status(BAN_ID, VERIFIED)
 		await self.report()
 		post, _ = await self.press()
 		self.assertHidden()
+		self.assertEqual(self.ban().status, DISPUTED)
 		self.assertEqual(self.states(), [(WAITING, None)])
+		self.assertIn("The banned user disputes this ban", self.request_text())
 		self.assertIn("Please add evidence.", self.request_text())
 		self.assertIn("was asked for evidence", post.await_args.args[1])
 		self.assertIn("now hidden", self.told()[0])
@@ -474,7 +530,7 @@ class StaffButton(FlowTestCase) :
 		self.assertEqual(self.told(), [])  # the reporter already knows it is hidden
 
 	async def test_it_refuses_a_ban_that_was_hidden_already(self) :
-		self.bans.update(BAN_ID, hidden=True)
+		self.bans.set_status(BAN_ID, HIDDEN)
 		_, refuse = await self.press()
 		self.assertIn("Nothing was changed", refuse.await_args.args[1])
 		self.mod_channel.send.assert_not_awaited()
@@ -524,7 +580,7 @@ class OpenReportList(FlowTestCase) :
 		await self.report()
 		await self.add_evidence()
 		self.assertFalse(await Bans().approve_ban(self.bot, self.ban()))
-		self.assertFalse(self.ban().approved)
+		self.assertEqual(self.ban().status, DISPUTED)
 
 
 if __name__ == "__main__" :

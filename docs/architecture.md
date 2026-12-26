@@ -390,8 +390,8 @@ only have one open appeal per server.
 flowchart TD
     E(["Evidence submitted<br/>/evidence add or a button"]) --> STORE["Mirror the attachments into<br/>the BanWatch evidence channel"]
     STORE --> ROW["Store the text + attachment URLs<br/>against the ban"]
-    ROW --> STATE{"Ban state"}
-    STATE -->|hidden or unapproved| BACK(["Return it to the staff<br/>approval queue for review"])
+    ROW --> STATE{"Ban status"}
+    STATE -->|anything but approved or verified| BACK(["Return it to the staff<br/>approval queue for review"])
     STATE -->|already shared| THREAD(["Add it to the ban's thread<br/>so other servers can see it"])
 ```
 
@@ -410,6 +410,7 @@ erDiagram
     SERVERS ||--o{ BAN_MESSAGES : "received"
     SERVERS ||--o{ WARNINGS : "issues"
     BANS ||--o{ PROOF : "evidenced by"
+    BANS ||--o{ BAN_STATUS_HISTORY : "changed status in"
     BANS ||--o{ APPEALS : "appealed by"
     APPEALS ||--o{ APPEAL_MSGS : "discussed in"
     WARNINGS ||--o{ WARNING_EVIDENCE : "evidenced by"
@@ -432,13 +433,25 @@ erDiagram
         bigint gid FK "server"
         string reason
         bigint message "broadcast message id"
-        bool approved
-        bool verified
-        bool hidden
+        string status "one of resources/bans/ban_status.py"
+        datetime status_changed_at
+        bool approved "legacy copy of status"
+        bool verified "legacy copy of status"
+        bool hidden "legacy copy of status"
         string staff
         datetime edited
         string edited_by
         datetime deleted_at "soft delete"
+    }
+    BAN_STATUS_HISTORY {
+        int id PK
+        bigint ban_id FK
+        string old_status
+        string new_status
+        string changed_by
+        string source "bot or website"
+        string reason_code
+        datetime changed_at
     }
     PROOF {
         int id PK

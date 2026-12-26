@@ -7,6 +7,7 @@ from sqlalchemy.util import to_list
 
 from database.current import Bans, Proof, Servers
 from database.transactions.DatabaseController import DatabaseTransactions
+from resources.bans.ban_status import LIFTED, SHARED
 
 
 class ProofTransactions(DatabaseTransactions) :
@@ -56,15 +57,13 @@ class ProofTransactions(DatabaseTransactions) :
 	@staticmethod
 	def _visible_to(guild_id: int | None) :
 		"""Which bans' evidence a server may see: the bans shared with other servers, plus its own live ones."""
-		shared = and_(Bans.deleted_at.is_(None),
-		              Bans.hidden.is_(False),
-		              Bans.approved.is_(True),
+		shared = and_(Bans.status.in_(SHARED),
 		              Servers.deleted_at.is_(None),
 		              Servers.hidden.is_(False),
 		              Servers.active.is_(True))
 		if guild_id is None :
 			return shared
-		return or_(shared, and_(Bans.gid == guild_id, Bans.deleted_at.is_(None)))
+		return or_(shared, and_(Bans.gid == guild_id, Bans.status != LIFTED))
 
 	# ============================================================
 	def count(self, ban_id: str | int = None, user_id: int = None):

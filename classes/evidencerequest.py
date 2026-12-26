@@ -8,12 +8,12 @@ each report: a server that stands by its ban adds the evidence, and only then is
 request() hides the ban first and then withdraws the copies in other servers, so a ban is never visible while the
 question is open. Whatever goes wrong after that (no usable mod channel, BanWatch left the server, Discord refuses the
 message, the server deletes the request), the ban stays hidden. Evidence added later, through the request or with
-/evidence add, puts it back in the review queue (classes/evidence.py).
+/evidence add, puts it in the review queue (classes/evidence.py).
 
-The server is asked for evidence and is not told that there is a report.
+A request that follows a report makes the ban "disputed", any other one "awaiting_evidence" (resources/bans/ban_status.py).
+The server is told that the banned user disputes the ban, never what the report says.
 """
 import logging
-from datetime import datetime, timezone
 
 import discord
 
@@ -22,7 +22,8 @@ from classes.ban.ban_channel import UNSET, resolve_ban_channel, warn_missing_ban
 from classes.bans import Bans
 from database.transactions.BanReportTransactions import BanReportTransactions, OPEN, REVIEW, WAITING
 from database.transactions.BanTransactions import BanTransactions
-from view.multiselect.selectinform import EVIDENCE_FOOTER
+from resources.bans.ban_status import (AWAITING_EVIDENCE, CONCEALED, DISPUTED, EVIDENCE_ASKED, EVIDENCE_REQUESTED, LIFTED,
+                                       PENDING, REPORTED, VERIFIED)
 
 # How the request to the server went.
 SENT = "sent"
@@ -39,7 +40,9 @@ DELIVERY = {
 }
 
 REPORT_APPROVER = "system: evidence requested after a report"
-REPORT_REQUEST = "BanWatch staff are reviewing this ban and there is no evidence on record." + EVIDENCE_FOOTER
+# What the server reads first when the request follows a report.
+DISPUTED_NOTE = "The banned user disputes this ban. It is hidden from other servers while BanWatch checks it."
+REPORT_REQUEST = "Please add evidence that supports the ban, using the button below or `/evidence add`."
 # Discord allows 4000 characters of text in the whole request (EvidenceUI); this leaves room for its fixed text.
 REQUEST_TEXT_LIMIT = 3000
 
@@ -47,7 +50,7 @@ REQUEST_TEXT_LIMIT = 3000
 # ============================================================
 def not_shared(ban) -> bool :
 	"""True when other servers can't see the ban because it, or its whole server, is hidden."""
-	return bool(ban.hidden) or bool(getattr(ban.guild, "hidden", False))
+	return ban.status in CONCEALED or bool(getattr(ban.guild, "hidden", False))
 
 
 # ============================================================
@@ -55,7 +58,8 @@ def running(ban, reports) :
 	"""The earlier report whose request is still open for this ban, or None. A new report joins it: the server isn't
 	asked twice. A ban staff made visible again no longer counts as waiting."""
 	for report in reversed(reports) :
-		if (report.status == WAITING and ban.hidden) or (report.status == REVIEW and not ban.approved) :
+		if (report.status == WAITING and ban.status == DISPUTED) or (
+				report.status == REVIEW and ban.status in (PENDING, DISPUTED)) :
 			return report
 	return None
 
@@ -65,11 +69,11 @@ def automatic(ban, reports) -> str | None :
 	"""Why a new report must not hide this ban by itself, or None when it may. `reports`: the earlier ones.
 
 	Without these limits anyone could hide any ban, including one whose evidence staff already checked."""
-	if ban.deleted_at is not None :
+	if ban.status == LIFTED :
 		return "the server already lifted this ban"
 	if not_shared(ban) :
 		return "other servers already can't see this ban"
-	if ban.verified :
+	if ban.status == VERIFIED :
 		return "staff verified this ban"
 	if ban.proof :
 		return "there is evidence on record"
@@ -83,9 +87,9 @@ def staff_refusal(ban) -> str | None :
 	"""Why "Request evidence" can't be used on this ban, or None. A request that is already open can be sent again."""
 	if ban is None :
 		return "This ban record is gone."
-	if ban.deleted_at is not None :
+	if ban.status == LIFTED :
 		return "The server already lifted this ban."
-	if not_shared(ban) and ban.evidence_requested_at is None :
+	if not_shared(ban) and ban.status not in EVIDENCE_REQUESTED :
 		return "Other servers already can't see this ban, so there is nothing to hide while it is checked."
 	return None
 
@@ -94,20 +98,23 @@ def staff_refusal(ban) -> str | None :
 async def request(bot, ban, message: str, approved_by: str, tell_reporter: bool = True) -> str | None :
 	"""Hides the ban, withdraws its copies and asks its server for evidence with `message`.
 
-	approved_by is recorded when this takes a pending ban out of the review queue. tell_reporter: DM the reporter of an
-	open report that the ban is now hidden (the automatic request answers in the command instead).
+	approved_by: who asked, for the status history. tell_reporter: DM the reporter of an open
+	report that the ban is now hidden (the automatic request answers in the command instead).
 	Returns how the request went (SENT, NO_CHANNEL, LEFT, FAILED), or None when the ban is gone and nothing was done."""
 	ban_id = ban.ban_id
-	if not BanTransactions().update(ban_id, approved=True, hidden=True, approved_by=approved_by,
-	                                evidence_requested_at=datetime.now(tz=timezone.utc)) :
+	reports = BanReportTransactions().get_unhandled(ban_id)
+	disputed = bool(reports) or ban.status == DISPUTED
+	if not BanTransactions().set_status(ban_id, DISPUTED if disputed else AWAITING_EVIDENCE, approved_by,
+	                                    REPORTED if disputed else EVIDENCE_ASKED) :
 		return None
+	if disputed :
+		message = f"{DISPUTED_NOTE} {message}"
 	try :
 		# No reason: the note it would post on each copy quotes the title, which names the user.
 		await Bans().revoke_bans(bot, ban_id, None)
 	except Exception as e :
 		logging.error(f"Ban {ban_id} is hidden, but withdrawing its copies failed: {e}", exc_info=True)
 
-	reports = BanReportTransactions().get_unhandled(ban_id)
 	BanReportTransactions().set_status([report.id for report in reports], WAITING)
 	try :
 		result = await _ask_server(bot, ban, message)

@@ -29,7 +29,8 @@ Almost everything comes from the servers that use Banwatch, not from you.
 - The server that banned you, and the moderator's name
 - The ban reason, as the server wrote it or as chosen from Banwatch's list of standard reasons
 - Evidence the server added: text, and screenshots or other files
-- Status: whether the ban was approved for sharing, whether Banwatch staff reviewed its evidence ("verified"), or whether it is hidden, and who decided that and when
+- Status: whether the ban is waiting for review, waiting for evidence, disputed by you, shared, shared with evidence reviewed by Banwatch staff ("verified"), hidden, rejected by staff, or lifted by the server
+- A history of that status: each change, when it was made, who or what made it, and where. It does not contain the ban reason or the text of a report
 - The dates the record was created, changed, or renewed
 - Which Discord messages show the ban, so they can be updated or removed
 
@@ -66,12 +67,12 @@ You can object to any of this at any time; see "Your rights".
 - **Serious claims need evidence.** Banwatch staff review flagged bans before they are shared, and can hide a ban until evidence is provided.
 - **Personal details are kept out.** Reasons that look like they contain contact details or dates of birth are held for review; servers are asked to blur personal information in evidence.
 - **Minors.** If there is a credible indication that you are under 18, Banwatch shares as little as it can: most bans are reduced to a standard age reason, only serious harm (threats, doxxing, targeted harassment, scams) with evidence reviewed by staff keeps its reason, the record is kept for 2 years instead of 3 or 5, and its evidence is seen by Banwatch staff only. The server that banned you is never told your age.
-- **Reported bans are hidden until there is evidence.** If you report a ban that has no evidence and that staff have not checked before, Banwatch hides it from other servers straight away, withdraws the copies they received, and asks the server that banned you for evidence. It stays hidden unless that evidence arrives and Banwatch staff approve it. Bans that staff already checked, or that have evidence, stay as they are until staff have read your report. The server does not get the text of your report, and you get the outcome in a direct message if your settings allow it.
+- **Reported bans are hidden until there is evidence.** If you report a ban that has no evidence and that staff have not checked before, Banwatch marks it as disputed, hides it from other servers straight away, withdraws the copies they received, and asks the server that banned you for evidence. It stays hidden unless that evidence arrives and Banwatch staff approve it. Bans that staff already checked, or that have evidence, stay as they are until staff have read your report. If your ban becomes disputed, the server that banned you is told that you dispute it, but it does not get the text of your report. You get the outcome in a direct message if your settings allow it.
 - **Inaccurate or abusive bans** can be reported and are investigated; servers that misuse Banwatch can be removed from it.
 
 ## Who receives your data
 
-- **Moderators of participating servers.** A shared ban is shown in a server's private moderation channel when you join that server, when its moderators look you up, or when the server has chosen to receive all bans. Bans stored as "log only" are not announced, but are still shown on join and in lookups. Hidden bans are not shown to other servers.
+- **Moderators of participating servers.** A shared ban is shown in a server's private moderation channel when you join that server, when its moderators look you up, or when the server has chosen to receive all bans. Bans stored as "log only" are not announced, but are still shown on join and in lookups. Bans that are hidden, disputed, rejected, or waiting for review or evidence are not shown to other servers.
 - **AgeVerifier**, another bot run by Stryker Development, can look up a user's shared bans (how many, and their IDs) when that user goes through age verification in a server using it.
 - **Forum Manager**, another bot run by Stryker Development, can ask how many shared bans Banwatch knows for a member of a server. It does this only for servers that switched it on (it is off by default), when that server's staff look at how a member is doing, or when the member asks Forum Manager for their own data. The server does not have to use Banwatch itself. Forum Manager sends the member's Discord user ID and gets a number back, nothing else: no servers, reasons or evidence. The number is a small part of an overview for that server's staff, and nothing happens automatically because of it. Forum Manager keeps the number in memory for 5 minutes and does not store it.
 - **Banwatch staff**, a small team of volunteers who review bans, evidence and appeals.
@@ -95,10 +96,11 @@ A ban record is deleted automatically when one of these comes first:
 | Shared or pending ban | 3 years after Banwatch recorded it |
 | Verified ban (evidence reviewed by staff) | 5 years after Banwatch recorded it; staff can renew it once, for 5 more years, for cases of harm to people |
 | Ban about a minor | 2 years after Banwatch recorded it; a serious-harm record can be renewed once, for 2 more years |
-| Hidden ban | 90 days after Banwatch recorded it. If Banwatch hid it to ask the server for evidence (for example after your report): 90 days after that request, but never longer than the ban would have been kept if it had stayed shared |
+| Hidden or rejected ban | 90 days after Banwatch recorded it |
+| Ban that is disputed or waiting for evidence | 90 days after your report or the request for evidence, but never longer than the ban would have been kept if it had stayed shared |
 | Ban that the server lifted (unban) | 30 days after the unban |
 
-When a record is deleted, its evidence, appeals, reports and the messages about it in Banwatch's own staff channels go with it, and the messages in other servers are removed. The server that banned you is told the record was removed. So that a deleted ban is not imported again while it still stands, we keep a minimal entry (the ban's ID, the reason it was removed, and the date) until the server lifts the ban.
+When a record is deleted, its evidence, status history, appeals, reports and the messages about it in Banwatch's own staff channels go with it, and the messages in other servers are removed. The server that banned you is told the record was removed. So that a deleted ban is not imported again while it still stands, we keep a minimal entry (the ban's ID, the reason it was removed, and the date) until the server lifts the ban.
 
 Other data:
 
@@ -132,7 +134,7 @@ Email **rico@strykerdevelopment.com**. You do not need to appeal first, and bein
 
 We look at objections and erasure requests individually. We erase records that are inaccurate, have passed their retention period, or carry criminal allegations; a record about a minor that does not concern serious harm is reduced to the standard age reason, and erased when keeping even that is not justified. Where a ban is substantiated and still relevant to the safety of other communities, we may keep it, and we will tell you why. Often hiding a record or rewording its reason is enough.
 
-**Appeals and reports are different.** If you think a ban is unfair, you can appeal it with `/appeal create` (if the server accepts appeals) and report it to Banwatch staff with `/appeal report`. Reports are for inaccurate bans; deliberately false reports can lead to a blacklist, which never affects your data rights. A copy of your record includes the reports you made and the reports about your bans.
+**Appeals and reports are different.** If you think a ban is unfair, you can appeal it with `/appeal create` (if the server accepts appeals) and report it to Banwatch staff with `/appeal report`. Reports are for inaccurate bans; deliberately false reports can lead to a blacklist, which never affects your data rights. A copy of your record includes its status history, the reports you made and the reports about your bans.
 
 If you are not satisfied with how we handle your data, you can complain to the Dutch data protection authority, the **Autoriteit Persoonsgegevens** (autoriteitpersoonsgegevens.nl), or the authority where you live.
 

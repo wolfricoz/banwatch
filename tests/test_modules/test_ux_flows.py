@@ -141,7 +141,7 @@ def make_ban(gid, ban_id=1) :
 	ban.gid = gid
 	ban.ban_id = ban_id
 	ban.reason = "reason"
-	ban.verified = False
+	ban.status = "approved"
 	ban.message = 1
 	ban.created_at = datetime(2026, 5, 25)
 	ban.date_override = None
@@ -211,19 +211,24 @@ class LookupTests(Quiet) :
 
 
 class AppealVisibilityTests(Quiet) :
-	def visibility(self, hidden=False, approved=True, server_hidden=False) :
+	def visibility(self, status="approved", server_hidden=False) :
 		from classes.appeal import ban_visibility
-		ban = MagicMock(hidden=hidden, approved=approved)
+		ban = MagicMock(status=status)
 		ban.guild.hidden = server_hidden
 		return ban_visibility(ban)
 
 	def test_hidden_ban_is_flagged(self) :
-		self.assertIn("Hidden", self.visibility(hidden=True, approved=False))
+		self.assertIn("Hidden", self.visibility("hidden"))
 		self.assertIn("Hidden", self.visibility(server_hidden=True))
 
 	def test_shared_and_pending_bans(self) :
 		self.assertIn("Shared", self.visibility())
-		self.assertIn("Not shared yet", self.visibility(approved=False))
+		self.assertIn("Not shared yet", self.visibility("pending"))
+
+	def test_a_disputed_ban_says_so(self) :
+		text = self.visibility("disputed")
+		self.assertIn("Disputed", text)
+		self.assertIn("can't see it", text)
 
 
 class HelpPagerTests(Quiet) :

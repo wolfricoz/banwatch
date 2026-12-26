@@ -18,6 +18,7 @@ from data.config.mappings import Channels
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.FlaggedTermsTransactions import FlaggedTermsTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans import ban_status
 
 from resources.bans.BanCheckVariables import BAN_STARTS_WITH, IGNORED_REASONS, REASON_TAGS
 from view.v2.EvidenceSubmission import EvidenceUI
@@ -194,7 +195,7 @@ class BanChecker() :
 		"""True when the source server's record of this user's ban is approved and visible: not hidden, not
 		deleted and not in a hidden or deleted server (get() without override filters those out)."""
 		source = BanTransactions().get(uid + source_gid)
-		return source is not None and bool(source.approved)
+		return source is not None and source.status in ban_status.SHARED
 
 	# ============================================================
 	@classmethod
@@ -488,7 +489,8 @@ class BanChecker() :
 			case BanCheckerStatus.HIDE :
 				logging.info("Ban has been hidden, adding to database with hidden tag.")
 				self.reason = "Ban hidden: " + self.reason
-				await Bans().add_ban(self.ban.user.id, guild.id, self.reason, guild.owner.name, hidden=True, status=self.status)
+				await Bans().add_ban(self.ban.user.id, guild.id, self.reason, guild.owner.name, status=ban_status.HIDDEN,
+				                     check_result=self.status, approved_by=approved_by, reason_code=ban_status.HIDDEN_BY_RULE)
 				return
 
 			case BanCheckerStatus.REVIEW :
@@ -510,19 +512,20 @@ class BanChecker() :
 					else :
 						queue().add(ui.send_embed(evidence_channel), priority=2)
 					# To prevent spamming the approval channel, we hide them instead because this is called during large operations like mass reviewing bans.
-					await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=False,
-					                     hidden=True, status=self.status)
+					await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
+					                     status=ban_status.AWAITING_EVIDENCE, check_result=self.status, approved_by=approved_by,
+					                     reason_code=ban_status.EVIDENCE_ASKED)
 
 					return
 
-				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=False,
-				                     status=self.status)
+				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
+				                     check_result=self.status)
 				return
 
 			case BanCheckerStatus.APPROVE :
 				self.reason = "Ban approved without prompting: " + self.reason
-				ban = await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=True,
-				                           status=self.status, approved_by=approved_by)
+				ban = await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
+				                           status=ban_status.APPROVED, check_result=self.status, approved_by=approved_by)
 				if not ban :
 					return
 				embed = discord.Embed(title=f"{self.ban.user} ({self.ban.user.id}) was banned in {guild}({guild.owner})",
@@ -539,8 +542,8 @@ class BanChecker() :
 
 			case BanCheckerStatus.PROMPT :
 				if server_only :
-					ban = await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=True,
-					                           status=self.status, approved_by=approved_by)
+					ban = await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
+					                           status=ban_status.APPROVED, check_result=self.status, approved_by=approved_by)
 					if not ban:
 						return
 
@@ -560,11 +563,11 @@ class BanChecker() :
 				return
 
 			case BanCheckerStatus.SHORT :
-				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=False,
-				                     status=self.status)
+				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
+				                     check_result=self.status)
 
 			case _ :
 				logging.info("Ban is pending review, adding to database with pending tag.")
 				self.reason = "Ban pending review: " + self.reason
-				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name, approved=False,
-				                     status=self.status)
+				await Bans().add_ban(self.ban.user.id, guild.id, self.ban.reason, guild.owner.name,
+				                     check_result=self.status)

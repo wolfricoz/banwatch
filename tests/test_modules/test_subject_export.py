@@ -25,6 +25,7 @@ from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StaffChannelMessageTransactions import StaffChannelMessageTransactions
 from database.transactions.SuppressionTransactions import SuppressionTransactions
+from resources.bans.ban_status import APPROVED, HIDDEN, VERIFIED
 
 GUILD = 395614061393477632
 OTHER_GUILD = 512000000000000000
@@ -70,9 +71,9 @@ class Export(unittest.IsolatedAsyncioTestCase) :
 		for guild, name in ((GUILD, "Origin"), (OTHER_GUILD, "Recipient"), (ERASED_GUILD, "Erased origin")) :
 			ServerTransactions().add(guild, "owner", name, 100, "invite")
 		bans = BanTransactions()
-		bans.add(USER, GUILD, "Harassed members", "mod (1)", approved=True, approved_by="staffer (5)", verified=True)
-		bans.add(USER, OTHER_GUILD, "Ban evasion", "mod (2)", hidden=True)
-		bans.add(SOMEONE_ELSE, GUILD, "Someone else's ban", "mod (1)", approved=True)
+		bans.add(USER, GUILD, "Harassed members", "mod (1)", status=VERIFIED, approved_by="staffer (5)")
+		bans.add(USER, OTHER_GUILD, "Ban evasion", "mod (2)", status=HIDDEN)
+		bans.add(SOMEONE_ELSE, GUILD, "Someone else's ban", "mod (1)", status=APPROVED)
 		bans.delete_soft(USER + OTHER_GUILD)
 		BanMessageTransactions().add_ban_message(USER + GUILD, OTHER_GUILD, 555)
 		ProofTransactions().add(USER + GUILD, USER, "Screenshots of the messages", ["https://cdn.example/a.png"])

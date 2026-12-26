@@ -18,6 +18,7 @@ from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StaffTransactions import StaffTransactions
+from resources.bans import ban_status
 
 SHARED = 395614061393477632
 HIDDEN = 395614061393477633
@@ -38,11 +39,11 @@ class LookupOverride(unittest.IsolatedAsyncioTestCase) :
 		for guild_id in (SHARED, HIDDEN, UNAPPROVED, REMOVED, ASKING_GUILD) :
 			ServerTransactions().add(guild_id, "owner", str(guild_id), 100, "invite")
 		bans = BanTransactions()
-		bans.add(USER, SHARED, "Spammed invites", "staff", approved=True, approved_by="t")
-		bans.add(USER, HIDDEN, "Spammed invites", "staff", approved=True, approved_by="t")
-		bans.update(USER + HIDDEN, hidden=True)
-		bans.add(USER, UNAPPROVED, "Spammed invites", "staff", approved=False)
-		bans.add(USER, REMOVED, "Spammed invites", "staff", approved=True, approved_by="t")
+		bans.add(USER, SHARED, "Spammed invites", "staff", status=ban_status.APPROVED, approved_by="t")
+		bans.add(USER, HIDDEN, "Spammed invites", "staff", status=ban_status.APPROVED, approved_by="t")
+		bans.set_status(USER + HIDDEN, ban_status.HIDDEN)
+		bans.add(USER, UNAPPROVED, "Spammed invites", "staff", status=ban_status.PENDING)
+		bans.add(USER, REMOVED, "Spammed invites", "staff", status=ban_status.APPROVED, approved_by="t")
 		bans.delete_soft(USER + REMOVED)
 		StaffTransactions().add(STAFF, "rep")
 		# AccessControl is a singleton that caches the staff list: load it from this database, drop it afterwards.

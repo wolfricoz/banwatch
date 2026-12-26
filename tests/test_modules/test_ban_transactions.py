@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import MagicMock
 
 from classes.bans import Bans as BanController
 from database.current import Bans, create_bot_database, drop_bot_database
@@ -7,6 +8,7 @@ from database.factories.ban import BanFactory
 from database.factories.serverfactory import ServerFactory
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
+from resources.bans.ban_status import APPROVED, HIDDEN, PENDING, VERIFIED
 
 
 class TestBanDatabaseOperations(unittest.TestCase):
@@ -51,7 +53,7 @@ class TestBanDatabaseOperations(unittest.TestCase):
         guild_id = self.guild_id
         user_id = self.user_id
         self.server_controller.add(guild_id, "owner", "server_name", 100, "invite")
-        created = self.ban_controller.add(user_id, guild_id, "reason", "staff", approved=True)
+        created = self.ban_controller.add(user_id, guild_id, "reason", "staff", status=APPROVED)
         got = self.ban_controller.get(user_id + guild_id)
         self.assertIsNotNone(got)
         self.assertEqual(got.ban_id, created.ban_id)
@@ -64,8 +66,8 @@ class TestBanDatabaseOperations(unittest.TestCase):
     # ============================================================
     # update: positive and negative
     def test_update_ban_positive(self):
-        ban = BanFactory().create(approved=False)
-        updated = self.ban_controller.update(ban.ban_id, verified=True, approved=True)
+        ban = BanFactory().create(status=PENDING)
+        updated = self.ban_controller.set_status(ban.ban_id, VERIFIED)
         self.assertIsNotNone(updated)
         self.assertTrue(updated.verified)
         self.assertTrue(updated.approved)
@@ -73,7 +75,7 @@ class TestBanDatabaseOperations(unittest.TestCase):
     # ============================================================
     def test_update_ban_negative_nonexistent(self):
         # Negative: updating nonexistent ban returns None/False
-        res = self.ban_controller.update(999999999999, verified=True)
+        res = self.ban_controller.set_status(999999999999, VERIFIED)
         self.assertFalse(res)
 
     # ============================================================
@@ -81,7 +83,7 @@ class TestBanDatabaseOperations(unittest.TestCase):
     def test_get_all_positive_and_hidden_excluded(self):
         bans = BanFactory().create(amount=5)
         self.assertEqual(len(self.ban_controller.get_all()), 5)
-        self.ban_controller.update(bans[0].ban_id, hidden=True)
+        self.ban_controller.set_status(bans[0].ban_id, HIDDEN)
         self.assertEqual(len(self.ban_controller.get_all()), 4)
 
     # ============================================================
@@ -92,9 +94,9 @@ class TestBanDatabaseOperations(unittest.TestCase):
     # ============================================================
     # get_all_pending: positive and negative
     def test_get_all_pending_positive_and_server_hidden(self):
-        bans = BanFactory().create(amount=3, approved=False)
+        bans = BanFactory().create(amount=3, status=PENDING)
         # add more pending
-        more = BanFactory().create(amount=2, approved=False)
+        more = BanFactory().create(amount=2, status=PENDING)
         self.assertEqual(len(self.ban_controller.get_all_pending()), 5)
         # hide the server for one ban and ensure it's excluded # keep reference
         ServerTransactions().update(more[0].gid, hidden=True)
@@ -110,8 +112,8 @@ class TestBanDatabaseOperations(unittest.TestCase):
     def test_get_all_user_positive_and_negative(self):
         guild1 = ServerFactory().create()
         guild2 = ServerFactory().create()
-        self.ban_controller.add(self.user_id, guild1.id, "r", "s", approved=True)
-        self.ban_controller.add(self.user_id, guild2.id, "r", "s", approved=True)
+        self.ban_controller.add(self.user_id, guild1.id, "r", "s", status=APPROVED)
+        self.ban_controller.add(self.user_id, guild2.id, "r", "s", status=APPROVED)
         self.assertEqual(len(self.ban_controller.get_all_user(self.user_id)), 2)
         # Negative: user with no bans
         self.assertEqual(len(self.ban_controller.get_all_user(999999999999)), 0)
@@ -125,11 +127,11 @@ class TestBanDatabaseOperations(unittest.TestCase):
         unapproved = ServerFactory().create()
         hidden_ban = ServerFactory().create()
         for guild in (active, inactive, hidden_server, hidden_ban):
-            self.ban_controller.add(self.user_id, guild.id, "r", "s", approved=True)
-        self.ban_controller.add(self.user_id, unapproved.id, "r", "s", approved=False)
+            self.ban_controller.add(self.user_id, guild.id, "r", "s", APPROVED)
+        self.ban_controller.add(self.user_id, unapproved.id, "r", "s")
         self.server_controller.update(inactive.id, active=False)
         self.server_controller.update(hidden_server.id, hidden=True)
-        self.ban_controller.update(self.user_id + hidden_ban.id, hidden=True)
+        self.ban_controller.set_status(self.user_id + hidden_ban.id, HIDDEN)
 
         listed = self.ban_controller.get_all_user(self.user_id)
         self.assertEqual([ban.gid for ban in listed], [active.id])
@@ -142,18 +144,18 @@ class TestBanDatabaseOperations(unittest.TestCase):
     def test_count_positive_and_types(self):
         bans = BanFactory().create(amount=6)
         self.assertEqual(self.ban_controller.count(), 6)
-        self.ban_controller.update(bans[0].ban_id, hidden=True)
+        self.ban_controller.set_status(bans[0].ban_id, HIDDEN)
         self.ban_controller.delete_soft(bans[1].ban_id)
         self.assertEqual(self.ban_controller.count(result_type="available"), 4)
         self.assertEqual(self.ban_controller.count(result_type="hidden"), 1)
-        self.assertEqual(self.ban_controller.count(result_type="deleted"), 1)
+        self.assertEqual(self.ban_controller.count(result_type="lifted"), 1)
 
     # ============================================================
     def test_count_negative_no_bans(self):
         # Negative: counts on empty DB
         self.assertEqual(self.ban_controller.count(), 0)
         self.assertEqual(self.ban_controller.count(result_type="hidden"), 0)
-        self.assertEqual(self.ban_controller.count(result_type="deleted"), 0)
+        self.assertEqual(self.ban_controller.count(result_type="lifted"), 0)
 
     # ============================================================
     # exists: positive and negative
@@ -193,10 +195,10 @@ class TestBanDatabaseOperations(unittest.TestCase):
     # hidden bans must stay hidden: /lookup only sees them with the staff override
     def test_hide_ban_object_persists_and_is_excluded_from_lookup(self):
         guild = ServerFactory().create()
-        ban = self.ban_controller.add(self.user_id, guild.id, "r", "s", approved=True, verified=True)
+        ban = self.ban_controller.add(self.user_id, guild.id, "r", "s", status=VERIFIED)
         # /staff banvisibility and the hide buttons hand update() the Bans object they fetched
         # earlier, not an id. That used to be a detached instance and the write was dropped.
-        self.ban_controller.update(ban, hidden=True)
+        self.ban_controller.set_status(ban, HIDDEN)
         self.assertTrue(self.ban_controller.get(ban.ban_id, override=True).hidden)
         # what /lookup queries
         self.assertIsNone(self.ban_controller.get(ban.ban_id))
@@ -209,12 +211,12 @@ class TestBanDatabaseOperations(unittest.TestCase):
     # get_appealable: hidden and unreviewed bans can still be appealed, deleted ones can't
     def test_get_appealable_includes_hidden_bans(self):
         shared, hidden, pending, hidden_server, deleted = (ServerFactory().create() for _ in range(5))
-        self.ban_controller.add(self.user_id, shared.id, "r", "s", approved=True)
-        self.ban_controller.add(self.user_id, hidden.id, "r", "s", approved=True, hidden=True)
-        self.ban_controller.add(self.user_id, pending.id, "r", "s", approved=False, hidden=True)
-        self.ban_controller.add(self.user_id, hidden_server.id, "r", "s", approved=True)
+        self.ban_controller.add(self.user_id, shared.id, "r", "s", status=APPROVED)
+        self.ban_controller.add(self.user_id, hidden.id, "r", "s", status=HIDDEN)
+        self.ban_controller.add(self.user_id, pending.id, "r", "s", status=HIDDEN)
+        self.ban_controller.add(self.user_id, hidden_server.id, "r", "s", status=APPROVED)
         ServerTransactions().update(hidden_server.id, hidden=True)
-        gone = self.ban_controller.add(self.user_id, deleted.id, "r", "s", approved=True)
+        gone = self.ban_controller.add(self.user_id, deleted.id, "r", "s", status=APPROVED)
         self.ban_controller.delete_soft(gone.ban_id)
         gids = {ban.gid for ban in self.ban_controller.get_appealable(self.user_id)}
         self.assertEqual(gids, {shared.id, hidden.id, pending.id, hidden_server.id})
@@ -224,24 +226,24 @@ class TestBanDatabaseOperations(unittest.TestCase):
     # ============================================================
     def test_hidden_ban_survives_approval_and_readd(self):
         guild = ServerFactory().create()
-        ban = self.ban_controller.add(self.user_id, guild.id, "r", "s", approved=True)
-        self.ban_controller.update(ban.ban_id, hidden=True)
-        # approving/verifying must not touch visibility
-        asyncio.run(BanController().change_ban_approval_status(ban.ban_id, True, verified=True))
+        ban = self.ban_controller.add(self.user_id, guild.id, "r", "s", status=APPROVED)
+        self.ban_controller.set_status(ban.ban_id, HIDDEN)
+        # approving/verifying must not make it visible
+        asyncio.run(BanController().check_guilds(None, MagicMock(guilds=[]), None, None, None, ban.ban_id, verified=True, approved_by="t"))
         self.assertTrue(self.ban_controller.get(ban.ban_id, override=True).hidden)
         # neither may re-adding a ban we already know about (re-ban, sweep, cross-ban)
-        self.ban_controller.add(self.user_id, guild.id, "r", "s", approved=True)
+        self.ban_controller.add(self.user_id, guild.id, "r", "s", status=APPROVED)
         self.assertTrue(self.ban_controller.get(ban.ban_id, override=True).hidden)
         # staff can still un-hide deliberately
-        self.ban_controller.update(ban.ban_id, hidden=False)
+        self.ban_controller.unhide(ban.ban_id)
         self.assertFalse(self.ban_controller.get(ban.ban_id, override=True).hidden)
 
     # ============================================================
     # hide_bulk: /staff hide_flagged hides the re-check list in one go
     def test_hide_bulk_hides_only_the_given_visible_bans(self):
         guild = ServerFactory().create()
-        bans = [self.ban_controller.add(self.user_id + i, guild.id, "r", "s", approved=True) for i in range(3)]
-        self.ban_controller.update(bans[0].ban_id, hidden=True)
+        bans = [self.ban_controller.add(self.user_id + i, guild.id, "r", "s", status=APPROVED) for i in range(3)]
+        self.ban_controller.set_status(bans[0].ban_id, HIDDEN)
         # the already hidden ban is not counted, the untouched one stays visible
         self.assertEqual(self.ban_controller.hide_bulk([bans[0].ban_id, bans[1].ban_id], chunk_size=1), 1)
         self.assertTrue(self.ban_controller.get(bans[1].ban_id, override=True).hidden)
@@ -263,9 +265,9 @@ class TestBanDatabaseOperations(unittest.TestCase):
     # ============================================================
     # get_pending_by_reason: the query behind /staff approve_pending
     def test_get_pending_by_reason_positive_and_case_insensitive(self):
-        BanFactory().create(amount=3, approved=False, reason="scammer")
-        BanFactory().create(amount=2, approved=False, reason="spam bot")
-        BanFactory().create(amount=1, approved=False, reason="SCAMMER alt account")
+        BanFactory().create(amount=3, reason="scammer", status=PENDING)
+        BanFactory().create(amount=2, reason="spam bot", status=PENDING)
+        BanFactory().create(amount=1, reason="SCAMMER alt account", status=PENDING)
         # substring match, so "scam" also catches "scammer", and case must not matter
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("scam")), 4)
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("SCAMMER")), 4)
@@ -273,12 +275,12 @@ class TestBanDatabaseOperations(unittest.TestCase):
 
     # ============================================================
     def test_get_pending_by_reason_excludes_non_pending(self):
-        pending = BanFactory().create(amount=3, approved=False, reason="scammer")
+        pending = BanFactory().create(amount=3, reason="scammer", status=PENDING)
         # already approved bans must never be re-approved and re-broadcast
-        BanFactory().create(amount=1, approved=True, reason="scammer")
+        BanFactory().create(amount=1, reason="scammer", status=APPROVED)
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("scammer")), 3)
         # a ban staff deliberately hid is not offered for bulk approval either
-        self.ban_controller.update(pending[0].ban_id, hidden=True)
+        self.ban_controller.set_status(pending[0].ban_id, HIDDEN)
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("scammer")), 2)
         # the factory puts all three bans in one guild, so hiding it hides the rest
         ServerTransactions().update(pending[1].gid, hidden=True)
@@ -286,16 +288,16 @@ class TestBanDatabaseOperations(unittest.TestCase):
 
     # ============================================================
     def test_get_pending_by_reason_escapes_like_wildcards(self):
-        BanFactory().create(amount=2, approved=False, reason="scammer")
+        BanFactory().create(amount=2, reason="scammer", status=PENDING)
         # unescaped, "%" and "_" are LIKE wildcards and would match every pending ban
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("%")), 0)
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("_")), 0)
         # they still work as literal characters
-        BanFactory().create(amount=1, approved=False, reason="100% scammer")
+        BanFactory().create(amount=1, reason="100% scammer", status=PENDING)
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("%")), 1)
 
     # ============================================================
     def test_get_pending_by_reason_negative_no_match(self):
-        BanFactory().create(amount=2, approved=False, reason="scammer")
+        BanFactory().create(amount=2, reason="scammer", status=PENDING)
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("raider")), 0)
         self.assertEqual(len(self.ban_controller.get_pending_by_reason("scammer")), 2)

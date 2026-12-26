@@ -19,6 +19,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.FlaggedTermsTransactions import FlaggedTermsTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans.BanCheckVariables import CONVICTION_TERMS, REDACTED_REASON
+from resources.bans.ban_status import APPROVED
 
 TERMS = [SimpleNamespace(term=pattern, regex=True) for pattern in CONVICTION_TERMS]
 
@@ -86,8 +87,8 @@ class RedactStoredReasons(unittest.IsolatedAsyncioTestCase) :
 		create_bot_database()
 		ServerTransactions().add(self.guild_id, "owner", "server_name", 100, "invite")
 		self.bans = BanTransactions()
-		self.bans.add(1, self.guild_id, "Groomed a member in DMs", "staff", approved=True, approved_by="t")
-		self.bans.add(2, self.guild_id, "Torpedo spam in every channel", "staff", approved=True, approved_by="t")
+		self.bans.add(1, self.guild_id, "Groomed a member in DMs", "staff", status=APPROVED, approved_by="t")
+		self.bans.add(2, self.guild_id, "Torpedo spam in every channel", "staff", status=APPROVED, approved_by="t")
 
 	def tearDown(self) :
 		drop_bot_database()

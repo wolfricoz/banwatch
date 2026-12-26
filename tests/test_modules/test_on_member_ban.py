@@ -163,7 +163,7 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		args = self.Bans.return_value.add_ban.await_args.args
 		self.assertEqual(args[0], self.user.id)
 		self.assertEqual(args[3], "Unknown")   # staff attribution for hidden-server bans
-		self.assertFalse(self.Bans.return_value.add_ban.await_args.kwargs.get("hidden"))
+		self.assertEqual(self.Bans.return_value.add_ban.await_args.kwargs.get("status"), "pending")
 		self.BanChecker.assert_not_called()    # no full vetting / no prompt
 
 	# ============================================================
@@ -175,7 +175,7 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		await self.cog.on_member_ban(self.guild, self.user)
 		# The uid lets a /copy_bans copy be checked against its source server's record.
 		self.BanChecker.auto_hide_verdict.assert_awaited_once_with(FakeBan().reason, uid=self.user.id)
-		self.assertTrue(self.Bans.return_value.add_ban.await_args.kwargs.get("hidden"))
+		self.assertEqual(self.Bans.return_value.add_ban.await_args.kwargs.get("status"), "hidden")
 		self.checker.send_review_prompt.assert_not_awaited()
 
 	# ============================================================

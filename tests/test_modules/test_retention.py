@@ -18,27 +18,28 @@ from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.SuppressionTransactions import SuppressionTransactions
+from resources.bans.ban_status import APPROVED, AWAITING_EVIDENCE, DISPUTED, HIDDEN, PENDING, REJECTED, VERIFIED
 
 NOW = datetime(2030, 6, 1, tzinfo=timezone.utc)
 GUILD = 395614061393477632
 
 
-def row(ban_id=1, created=None, verified=False, hidden=False, approved=True, renewed_at=None, message=None,
-        evidence_requested_at=None, minor_status=None) :
-	return SimpleNamespace(ban_id=ban_id, uid=ban_id, gid=GUILD, created_at=created or NOW, verified=verified,
-	                       hidden=hidden, approved=approved, renewed_at=renewed_at, message=message,
-	                       evidence_requested_at=evidence_requested_at, minor_status=minor_status)
+def row(ban_id=1, created=None, status=APPROVED, renewed_at=None, message=None,
+        status_changed_at=None, previous_status=None, minor_status=None) :
+	return SimpleNamespace(ban_id=ban_id, uid=ban_id, gid=GUILD, created_at=created or NOW, status=status,
+	                       status_changed_at=status_changed_at, previous_status=previous_status, renewed_at=renewed_at,
+	                       message=message, minor_status=minor_status)
 
 
 class Lifetimes(unittest.TestCase) :
 	def test_each_category_gets_its_period(self) :
 		created = datetime(2025, 3, 10, tzinfo=timezone.utc)
 		cases = [
-			(row(created=created, hidden=True, verified=True), "hidden", datetime(2025, 6, 8, tzinfo=timezone.utc)),
-			(row(created=created, verified=True), "verified", datetime(2030, 3, 10, tzinfo=timezone.utc)),
-			(row(created=created, verified=True, renewed_at=NOW), "verified (renewed)", datetime(2035, 3, 10, tzinfo=timezone.utc)),
+			(row(created=created, status=HIDDEN), "hidden", datetime(2025, 6, 8, tzinfo=timezone.utc)),
+			(row(created=created, status=VERIFIED), "verified", datetime(2030, 3, 10, tzinfo=timezone.utc)),
+			(row(created=created, status=VERIFIED, renewed_at=NOW), "verified (renewed)", datetime(2035, 3, 10, tzinfo=timezone.utc)),
 			(row(created=created), "regular", datetime(2028, 3, 10, tzinfo=timezone.utc)),
-			(row(created=created, approved=False), "regular", datetime(2028, 3, 10, tzinfo=timezone.utc)),  # pending
+			(row(created=created, status=PENDING), "regular", datetime(2028, 3, 10, tzinfo=timezone.utc)),  # pending
 		]
 		for ban, category, expires in cases :
 			with self.subTest(category=category) :
@@ -47,20 +48,24 @@ class Lifetimes(unittest.TestCase) :
 
 	def test_an_evidence_request_starts_the_90_days(self) :
 		old = NOW - timedelta(days=400)
-		hidden = retention.expiry_of(row(created=old, hidden=True, evidence_requested_at=NOW))
-		self.assertEqual((hidden.category, hidden.period, hidden.expires_at),
-		                 ("hidden", "90 days", NOW + timedelta(days=90)))
+		for status in (AWAITING_EVIDENCE, DISPUTED) :
+			hidden = retention.expiry_of(row(created=old, status=status, status_changed_at=NOW, previous_status=APPROVED))
+			self.assertEqual((hidden.category, hidden.period, hidden.expires_at),
+			                 ("hidden", "90 days", NOW + timedelta(days=90)))
 		# Any other hidden ban keeps counting from the day it was recorded.
-		self.assertEqual(retention.expiry_of(row(created=old, hidden=True)).expires_at, old + timedelta(days=90))
+		for status in (HIDDEN, REJECTED) :
+			hidden = retention.expiry_of(row(created=old, status=status, status_changed_at=NOW))
+			self.assertEqual(hidden.expires_at, old + timedelta(days=90))
 
 	def test_an_evidence_request_never_outlives_the_shared_ban(self) :
 		cases = [
-			("regular", {}, 3), ("verified", {"verified" : True}, 5), ("age ban", {"minor_status" : "age"}, 2),
+			("regular", {}, 3), ("verified", {"status" : VERIFIED}, 5), ("age ban", {"minor_status" : "age"}, 2),
 		]
 		for name, flags, years in cases :
 			with self.subTest(name=name) :
 				created = NOW.replace(year=NOW.year - years) + timedelta(days=10)
-				expiry = retention.expiry_of(row(created=created, hidden=True, evidence_requested_at=NOW, **flags))
+				expiry = retention.expiry_of(row(created=created, status_changed_at=NOW, **{
+					**flags, "status" : DISPUTED, "previous_status" : flags.get("status", APPROVED)}))
 				self.assertEqual(expiry.expires_at, NOW + timedelta(days=10))
 				self.assertEqual(expiry.expires_at, retention.expiry_of(row(created=created, **flags)).expires_at)
 
@@ -69,14 +74,14 @@ class Lifetimes(unittest.TestCase) :
 		                 datetime(2027, 2, 28, tzinfo=timezone.utc))
 
 	def test_find_expired_is_oldest_first(self) :
-		rows = [row(1, NOW - timedelta(days=4 * 365)), row(2, NOW - timedelta(days=100)), row(3, NOW - timedelta(days=100), hidden=True),
+		rows = [row(1, NOW - timedelta(days=4 * 365)), row(2, NOW - timedelta(days=100)), row(3, NOW - timedelta(days=100), status=HIDDEN),
 		        row(4, NOW - timedelta(days=5 * 365))]
 		self.assertEqual([e.ban_id for e in retention.find_expired(rows, NOW)], [4, 1, 3])
 
 	def test_heads_up_lists_renewable_verified_bans_only(self) :
 		almost = NOW.replace(year=NOW.year - 5) + timedelta(days=10)
-		rows = [row(1, almost, verified=True), row(2, almost, verified=True, renewed_at=NOW), row(3, almost),
-		        row(4, NOW - timedelta(days=30), verified=True)]
+		rows = [row(1, almost, status=VERIFIED), row(2, almost, status=VERIFIED, renewed_at=NOW), row(3, almost),
+		        row(4, NOW - timedelta(days=30), status=VERIFIED)]
 		self.assertEqual([e.ban_id for e in retention.expiring_soon(rows, NOW)], [1])
 
 	def test_the_notice_states_the_reason(self) :
@@ -115,8 +120,8 @@ class DatabaseBacked(unittest.IsolatedAsyncioTestCase) :
 		create_bot_database()
 		ServerTransactions().add(GUILD, "owner", "server", 100, "invite")
 		self.bans = BanTransactions()
-		self.bans.add(1, GUILD, "Raided the server repeatedly", "staff", approved=True, approved_by="t", verified=True)
-		self.bans.add(2, GUILD, "Spammed invites", "staff", approved=True, approved_by="t")
+		self.bans.add(1, GUILD, "Raided the server repeatedly", "staff", status=VERIFIED, approved_by="t")
+		self.bans.add(2, GUILD, "Spammed invites", "staff", status=APPROVED, approved_by="t")
 		folder = tempfile.TemporaryDirectory()
 		self.addCleanup(folder.cleanup)
 		marker = patch.object(retention, "CONFIRM_MARKER", os.path.join(folder.name, "settings", "confirmed"))

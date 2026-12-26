@@ -13,6 +13,7 @@ from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans.BanCheckVariables import AGE_REASON
+from resources.bans.ban_status import APPROVED, HIDDEN, PENDING
 
 ORIGIN = 395614061393477632
 OTHER = 395614061393477633
@@ -34,8 +35,8 @@ class EvidenceVisibility(unittest.TestCase) :
 		drop_bot_database()
 
 	def ban(self, **flags) :
-		self.bans.add(USER, ORIGIN, flags.pop("reason", "Spammed invites"), "staff", approved=flags.pop("approved", True),
-		              approved_by="t")
+		self.bans.add(USER, ORIGIN, flags.pop("reason", "Spammed invites"), "staff",
+		              status=flags.pop("status", APPROVED), approved_by="t")
 		if flags :
 			self.bans.update(self.ban_id, **flags)
 		self.proofs.add(self.ban_id, USER, "proof", ["http://example.com/a.png"])
@@ -62,11 +63,11 @@ class EvidenceVisibility(unittest.TestCase) :
 		self.assertEqual(self.seen(staff=True), 1)
 
 	def test_hidden_ban_evidence_is_for_origin_and_staff(self) :
-		self.ban(hidden=True)
+		self.ban(status=HIDDEN)
 		self.assert_only_origin_and_staff()
 
 	def test_unapproved_ban_evidence_is_for_origin_and_staff(self) :
-		self.ban(approved=False)
+		self.ban(status=PENDING)
 		self.assert_only_origin_and_staff()
 
 	def test_soft_deleted_ban_evidence_is_staff_only(self) :
@@ -95,8 +96,8 @@ class EvidenceVisibility(unittest.TestCase) :
 
 	def test_only_the_visible_entries_of_a_user_are_returned(self) :
 		self.ban()
-		self.bans.add(USER, OTHER, "Raided", "staff", approved=True, approved_by="t")
-		self.bans.update(USER + OTHER, hidden=True)
+		self.bans.add(USER, OTHER, "Raided", "staff", status=APPROVED, approved_by="t")
+		self.bans.set_status(USER + OTHER, HIDDEN)
 		self.proofs.add(USER + OTHER, USER, "hidden proof", [])
 		self.assertEqual([p.ban_id for p in self.proofs.get(user_id=USER)], [self.ban_id])
 		self.assertEqual(len(self.proofs.get(user_id=USER, guild_id=OTHER)), 2)
