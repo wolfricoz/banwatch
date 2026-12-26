@@ -158,7 +158,7 @@ class LookUp(SecureView) :
 	async def evidence(self, interaction: discord.Interaction, button: discord.ui.Button) :
 		user_id = await self.get_user_id(interaction)
 		# Same rule as /evidence get: moderators see evidence of shared bans and of their own server's bans.
-		entries = ProofTransactions().get(user_id=user_id, staff=AccessControl().access_all(interaction.user.id),
+		entries = ProofTransactions().get(user_id=user_id, staff=AccessControl().sees_all_evidence(interaction),
 		                                  guild_id=interaction.guild.id if interaction.guild else None)
 		await EvidenceController().send_proof(interaction, entries, user_id)
 

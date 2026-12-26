@@ -682,6 +682,10 @@ class DevTools(commands.GroupCog, name="dev") :
 	@AccessControl().check_access("dev")
 	async def toolbox(self, interaction: discord.Interaction, tool: Choice['str']) :
 		result = await Toolbox().run(interaction, tool.value)
+		if interaction.response.is_done() :
+			# send_response would post in the channel for everyone to read.
+			await interaction.followup.send(result, ephemeral=True)
+			return
 		await send_response(interaction, result)
 
 	# ============================================================

@@ -15,8 +15,16 @@ rights_notice = (
   f"blocked by a blacklist. Privacy policy: <{PRIVACY_POLICY}>"
 )
 
+# The field on a verified ban's embed. Worded so it cannot be read as Banwatch vouching for the allegation
+# (compliance/04-dpia.md, action 15).
+EVIDENCE_REVIEWED = {
+  "name"  : "Evidence reviewed by Banwatch staff",
+  "value" : "Staff checked that the evidence supports this reason. Banwatch does not establish what "
+            "happened; the ban is the reporting server's decision.",
+}
+
 evidence_message_template = (
-  "Please send a message with the evidence you would like to add to {user}'s record, this will be added to the ban ID {ban_id} in our support server and broadcasted to relevant servers."
+  "Please send a message with the evidence you would like to add to {user}'s record, this will be added to the ban ID {ban_id} in our support server. Other servers can see it once BanWatch staff approve it."
   "\n Type `cancel` to cancel."
   "\nPlease avoid uploading:"
   "\n* Personal information (irl information such as a persons name, date of birth, where they live, government documentation, etc)"

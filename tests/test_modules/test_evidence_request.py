@@ -331,6 +331,12 @@ class Review(FlowTestCase) :
 				await self.report()
 				await self.report()
 				await self.add_evidence()
+				if button == "verify" :
+					# Unreviewed evidence is not enough to verify a ban.
+					await self.press(button)
+					self.assertEqual(self.ban().status, DISPUTED)
+					proofs = ProofTransactions()
+					proofs.mark(proofs.get(ban_id=BAN_ID, staff=True)[0].id, "public", STAFF, "pending")
 				await self.press(button)
 				ban = self.ban()
 				self.assertEqual(ban.status, VERIFIED if button == "verify" else APPROVED)

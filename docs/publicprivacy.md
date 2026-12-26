@@ -28,7 +28,7 @@ Almost everything comes from the servers that use Banwatch, not from you.
 - Your Discord user ID, and your username when a message about the ban is shown
 - The server that banned you, and the moderator's name
 - The ban reason, as the server wrote it or as chosen from Banwatch's list of standard reasons
-- Evidence the server added: text, and screenshots or other files
+- Evidence the server added: text, and screenshots or other files. For each piece: who may see it, who submitted it, which Banwatch staff member decided on it, and who asked for its removal, with the dates
 - Status: whether the ban is waiting for review, waiting for evidence, disputed by you, shared, shared with evidence reviewed by Banwatch staff ("verified"), hidden, rejected by staff, or lifted by the server
 - A history of that status: each change, when it was made, who or what made it, and where. It does not contain the ban reason or the text of a report
 - The dates the record was created, changed, or renewed
@@ -72,7 +72,7 @@ You can object to any of this at any time; see "Your rights".
 
 ## Who receives your data
 
-- **Moderators of participating servers.** A shared ban is shown in a server's private moderation channel when you join that server, when its moderators look you up, or when the server has chosen to receive all bans. Bans stored as "log only" are not announced, but are still shown on join and in lookups. Bans that are hidden, disputed, rejected, or waiting for review or evidence are not shown to other servers.
+- **Moderators of participating servers.** A shared ban is shown in a server's private moderation channel when you join that server, when its moderators look you up, or when the server has chosen to receive all bans. Bans stored as "log only" are not announced, but are still shown on join and in lookups. Bans that are hidden, disputed, rejected, or waiting for review or evidence are not shown to other servers. New evidence is shown to other servers only after Banwatch staff approve it for that; evidence can also stay limited to the server that added it and Banwatch staff, or to Banwatch staff only.
 - **AgeVerifier**, another bot run by Stryker Development, can look up a user's shared bans (how many, and their IDs) when that user goes through age verification in a server using it.
 - **Banwatch staff**, a small team of volunteers who review bans, evidence and appeals.
 - **Our service providers**, who process data only on our instructions:

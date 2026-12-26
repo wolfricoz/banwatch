@@ -111,6 +111,20 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		self.Bans.return_value.add_ban.assert_not_awaited()
 
 	# ============================================================
+	async def test_a_repeat_ban_deletes_the_old_records_copies_before_the_record(self) :
+		self.BanTransactions.return_value.get.return_value = MagicMock(ban_id=7, message=50, deleted_at=None)
+		order = MagicMock()
+		order.attach_mock(self.BanTransactions.return_value.delete_permanent, "record")
+		for failure in (None, RuntimeError("Discord is down")) :
+			with self.subTest(failure=failure), \
+					patch("listeners.on_member_ban.staffcopies.delete_copies", new=AsyncMock(side_effect=failure)) as copies :
+				order.reset_mock()
+				order.attach_mock(copies, "copies")
+				await self.cog.on_member_ban(self.guild, self.user)
+				copies.assert_awaited_once_with(self.bot, 7, 50)
+				self.assertEqual([c[0] for c in order.mock_calls], ["copies", "record"])
+
+	# ============================================================
 	async def test_ignores_bot_users(self) :
 		bot_user = FakeUser(is_bot=True)
 		await self.cog.on_member_ban(self.guild, bot_user)

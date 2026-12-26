@@ -26,6 +26,7 @@ from database.current import Bans as BanTable
 from database.transactions.BanMessageTransactions import BanMessageTransactions
 from database.transactions.BanReportTransactions import BanReportTransactions, OPEN, REVIEW
 from database.transactions.BanTransactions import BanTransactions
+from database.transactions.ProofTransactions import ProofTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans.BanCheckVariables import AGE_REASON, MINOR_AGE, MINOR_SERIOUS
 from resources.bans import ban_status
@@ -247,8 +248,9 @@ class Staff(commands.GroupCog, name="staff", description="Commands for BanWatch 
 			channel = self.bot.get_channel(int(os.getenv("APPROVED")))
 			await EvidenceController.add_evidence(interaction, evidence, ban_id, user)
 			ban = BanTransactions().get(int(ban_id), override=True)
-		if len(ban.proof) < 1 and status is True :
-			return await send_response(interaction, f"Evidence is required to approve a ban.")
+		if status is True and not ProofTransactions().count_approved(ban.ban_id) :
+			return await send_response(interaction, "This ban has no approved evidence yet. Review its evidence in the "
+			                                        "queue first, then run this command again.")
 		BanTransactions().set_status(ban, ban_status.VERIFIED if status else ban_status.APPROVED,
 		                             BanTransactions.approver(interaction.user), ban_status.VERIFICATION)
 		await send_response(interaction, f"{ban_id} verified status changed to {status} by {interaction.user.mention}")
