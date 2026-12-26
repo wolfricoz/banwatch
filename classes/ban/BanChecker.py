@@ -45,6 +45,8 @@ _EDGE_PUNCTUATION = " .,!?;:'\"`*_~()[]{}<>-"
 # language) counts as a review hit at vetting time; see TermsChecker.redact.
 TERM_ACTIONS = ("review", "countreview", "redact", "block", "countblock")
 _CROSS_BAN = re.compile(r"cross[\s_-]*ban(?:ned)?[\])}>\"'`*_]*(?:\s+from\s+\S|\s*[:|-]\s*\S|$)")
+# The original ban in a cross-ban BanWatch made. A longer number would not fit the column.
+_CROSS_BAN_SOURCE = re.compile(r"with ban id: ([0-9]{1,19})(?![0-9])")
 
 
 class BanCheckerStatus(StrEnum) :
@@ -286,6 +288,23 @@ class BanChecker() :
 			return
 
 	# ============================================================
+	@classmethod
+	def cross_ban_id(cls, reason, uid: int, gid: int) -> int | None :
+		"""The ban_id of the ban a cross-ban was made from, or None when it isn't a cross-ban or doesn't say.
+
+		BanWatch's own cross-bans carry it in the reason ("... with ban id: <n>"). One a moderator typed only names a
+		server, which is not enough to go on. Server names and the added reason are free text, so a number only counts
+		when it is a ban of this user in another server BanWatch knows (a ban_id is the user id plus the server id)."""
+		_, body = cls.split_reason(reason)
+		if not _CROSS_BAN.match(body.strip(_EDGE_PUNCTUATION)) :
+			return None
+		for found in _CROSS_BAN_SOURCE.findall(body) :
+			source_gid = int(found) - uid
+			if int(found) < 2 ** 63 and source_gid > 0 and source_gid != gid and ServerTransactions().exists(source_gid) :
+				return int(found)
+		return None
+
+	# ============================================================
 	async def assess_value(self) :
 		"""Checks if the ban is worth broadcasting, if the ban has no reason or a reason that doesn't provide valuable information, it'll be hidden."""
 		tags, body = self.split_reason(self.ban.reason)
@@ -496,7 +515,9 @@ class BanChecker() :
 				logging.info("Ban has been hidden, adding to database with hidden tag.")
 				self.reason = "Ban hidden: " + self.reason
 				await Bans().add_ban(self.ban.user.id, guild.id, self.reason, guild.owner.name, status=ban_status.HIDDEN,
-				                     check_result=self.status, approved_by=approved_by, reason_code=ban_status.HIDDEN_BY_RULE)
+				                     check_result=self.status, approved_by=approved_by, reason_code=ban_status.HIDDEN_BY_RULE,
+				                     # self.reason no longer says which ban it came from.
+				                     cross_ban_id=self.cross_ban_id(self.ban.reason, self.ban.user.id, guild.id))
 				return
 
 			case BanCheckerStatus.REVIEW :
