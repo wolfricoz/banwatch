@@ -48,6 +48,9 @@ Almost everything comes from the servers that use Banwatch, not from you.
 **Warnings** (a server-only feature)
 - If a server uses Banwatch's warnings, the warned user's ID, the reason, and evidence. Only that server can see them.
 
+**Premium bought in the Discord store** (only if you buy it)
+- Your user ID, the server you bought it for, and whether the purchase is still running, so the server gets what you paid for (Art. 6(1)(b) GDPR). Discord handles the payment. This is kept on Stryker Development's own website, for all its bots
+
 **Technical data**
 - Log files with user IDs, usernames and commands used, for running and fixing the bot
 - Error reports with technical details, which can include user IDs or usernames from warning messages, but no ban reasons, IP addresses or message content
@@ -109,6 +112,7 @@ Other data:
 - Reports you made with `/appeal report`: as long as the ban record they are about, and deleted with it
 - Server records: 30 days after Banwatch leaves the server
 - Warnings: until the server deletes them, or 30 days after Banwatch leaves the server
+- Premium bought in the Discord store: until 90 days after the purchase ended
 - Log files: 7 days. Extracts kept to investigate servers that misuse Banwatch: 90 days
 - Error reports: Sentry's standard retention period
 - Database backups: about 30 days

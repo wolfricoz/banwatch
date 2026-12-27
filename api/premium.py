@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from api.auth.auth import Auth
+from classes.access import AccessControl
 from database.transactions.ServerTransactions import ServerTransactions
 
 router = APIRouter(prefix="/premium")
@@ -27,5 +28,7 @@ async def update_premium(request: Request, data: list[ServerUpdate]) :
 		await asyncio.to_thread(ServerTransactions().update,
 		                        server.serverId,
 		                        premium=server.premium)
+	# Without this, a purchase or cancellation would only count at the next reload.
+	await asyncio.to_thread(AccessControl().reload_premium)
 
 	return {"message" : "ok"}

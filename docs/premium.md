@@ -60,6 +60,16 @@ Most toggles live under `/premium toggle_feature`, which walks you through
 enabling or disabling each one. Bot-traps and ban presets have their own
 commands listed above.
 
+## Getting premium
+
+Premium belongs to a server and works in all our bots. You can buy it on the
+[dashboard](https://strykerdevelopment.com).
+
+You can also buy it in the bot's Discord store, when the bot shows a buy button for it: use a premium command on a server
+without premium, and pick the button under the answer. Both ways give the same premium.
+
+Whoever bought premium in Discord manages it there, under **User Settings > Subscriptions**.
+
 ## Related pages
 
 - [Full command reference](commands/Premium.md)
