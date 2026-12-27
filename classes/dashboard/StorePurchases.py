@@ -20,12 +20,8 @@ BOT = "banwatch"
 TIMEOUT = aiohttp.ClientTimeout(total=60)
 
 _lock = asyncio.Lock()
+# The id of the subscription people can buy now, or None when the store has none.
 _for_sale: int | None = None
-
-
-def for_sale() -> int | None :
-	"""The id of the subscription people can buy now, or None when the store has none."""
-	return _for_sale
 
 
 async def report(bot: discord.Client) -> bool :
