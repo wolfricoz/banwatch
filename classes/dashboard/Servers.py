@@ -5,6 +5,7 @@ import os
 
 import aiohttp
 
+from classes.access import AccessControl
 from database.current import Servers as dbServers
 from database.transactions.ServerTransactions import ServerTransactions
 
@@ -73,6 +74,7 @@ class Servers:
 
 						logging.info(f"Server {server_id} updated: {res}")
 
+					await asyncio.to_thread(AccessControl().reload_premium)
 					logging.info(f"{len(guilds)} Servers updated successfully.")
 
 		except aiohttp.ClientConnectorError :
