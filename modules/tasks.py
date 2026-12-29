@@ -144,6 +144,10 @@ class Tasks(commands.Cog) :
 			if role is None :
 				logging.info(f"No trap role in {g.name}({g.id})")
 				continue
+			if role.is_default() :
+				# Every member has @everyone: this would ban the whole server. The command refuses it too.
+				logging.warning(f"The trap role in {g.name}({g.id}) is @everyone; skipped")
+				continue
 			for member in role.members :
 				try:
 						queue().add(g.ban(member, reason=f"User selected the bot role and has been removed."), 0)

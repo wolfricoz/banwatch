@@ -13,6 +13,7 @@ from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
 from classes.ban.BanChecker import BanChecker
 from classes.config.utils import ConfigUtils
+from classes.configdata import ConfigData
 from classes.queue import queue
 from data.config.mappings import premium_toggles
 from database.transactions.BanTransactions import BanTransactions
@@ -167,16 +168,23 @@ class Premium(GroupCog, name="premium") :
 		- `Manage Server`
 		- `Premium Server`
 		"""
-		ConfigTransactions().config_unique_add(interaction.guild.id, "TRAP_ROLE", role.id)
+		if role.is_default() :
+			# Every member has @everyone, so the hourly run would ban the whole server.
+			return await send_response(interaction, "❌ @everyone can't be the bot trap role: every member has it.",
+			                           ephemeral=True)
+		# Through ConfigData, which replaces the old role and refreshes the cache the ban listener reads.
+		ConfigData().add_key(interaction.guild.id, "TRAP_ROLE", role.id, overwrite=True)
 		queue().add(ConfigUtils.log_change(interaction.guild, {"TRAP_ROLE" : role.mention},
 		                                   user_name=interaction.user.mention))
-		await send_response(interaction, f"Set the bot trap role to {role.mention}", ephemeral=True)
+		await send_response(interaction, f"Set the bot trap role to {role.mention}. Anyone who has this role now is banned within "
+		                                 "the hour, and anyone who gets it later is banned at once.", ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="toggle_feature", description="[PREMIUM] Toggles a specific premium feature on or off for your server.")
 	@app_commands.choices(feature_name=[
 		app_commands.Choice(name=feature, value=feature) for feature in toggles.keys()
 	])
+	@app_commands.checks.has_permissions(manage_guild=True)
 	@AccessControl().check_premium()
 	async def toggle_feature(self, interaction: discord.Interaction, feature_name: app_commands.Choice[str], enable: bool) :
 		"""

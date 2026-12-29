@@ -34,6 +34,9 @@ top.
   with `/premium server_group`, see in your mod channel where each ban worked,
   and turn on `unban_sync` to lift those bans again when you unban someone. See
   [Premium](premium.md#network-features).
+- **Premium settings work as they should.** The bot trap role and the warning
+  limits can be changed after they are first set, only members with Manage Server
+  can use `/premium toggle_feature`, and the full ban feed stops when premium ends.
 - Asking to **remove evidence** hides it from other servers at once; staff then
   delete it or keep it.
 - New **Evidence page** on the dashboard, with the status of the evidence for
