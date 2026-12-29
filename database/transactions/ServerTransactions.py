@@ -167,10 +167,3 @@ class ServerTransactions(DatabaseTransactions) :
 		with self.createsession() as session :
 
 			return session.scalar(Select(Servers).where(Servers.id == guild_id)).hidden
-
-
-	# ============================================================
-	def get_owners_servers(self, owner_id) :
-		with self.createsession() as session :
-
-			return session.scalars(Select(db.Servers).where(db.Servers.owner_id == owner_id)).all()

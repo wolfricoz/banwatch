@@ -269,7 +269,9 @@ class LiftingClearsSuppression(unittest.IsolatedAsyncioTestCase) :
 		guild.audit_logs = _Bans([])
 		user = MagicMock(id=5)
 		with patch("listeners.on_member_unban.Bans") as bans, \
+				patch("listeners.on_member_unban.ConfigData") as config, \
 				patch("listeners.on_member_unban.SuppressionTransactions") as suppressions :
+			config.return_value.get_toggle.return_value = False
 			bans.return_value.revoke_bans = AsyncMock()
 			bans.return_value.delete_ban = AsyncMock()
 			cog = UnBanEvents.__new__(UnBanEvents)

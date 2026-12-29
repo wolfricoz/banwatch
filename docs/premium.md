@@ -46,6 +46,21 @@ Most servers don't need this; the normal join-time warnings are usually enough.
 
 If you run more than one server, a ban made in your main server is automatically
 applied to the others you own. You only need to enable it on the main server.
+Afterwards BanWatch posts in your mod channel where the user was banned, where
+they already were, and where it failed and why. A ban without a real reason is
+not copied.
+
+**Choose your servers** — `/premium server_group`
+
+All your servers take part until you leave one out in this menu. Only the server
+owner can use it, and only servers with the same owner are listed.
+
+**Unban sync** — `/premium toggle_feature`
+
+With `unban_sync` on, unbanning someone in your main server also lifts the bans
+that cross-ban made from that ban. A ban that your other server made itself
+stays, also when a moderator there used the Cross-Ban button. Cross-bans from
+before this feature existed stay too.
 
 ## Faster moderation
 

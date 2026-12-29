@@ -20,6 +20,7 @@ from database.transactions.ConfigTransactions import ConfigTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans import ban_status
 from view.buttons.bottrap import bottrap
+from view.multiselect.servergroup import ServerGroupView
 
 
 # ============================================================
@@ -193,6 +194,28 @@ class Premium(GroupCog, name="premium") :
 		                                   user_name=interaction.user.mention))
 
 
+
+	# ============================================================
+	@app_commands.command(name="server_group", description="[PREMIUM] Choose which of your servers get this server's bans and unbans.")
+	@app_commands.checks.has_permissions(manage_guild=True)
+	@AccessControl().check_premium()
+	async def server_group(self, interaction: discord.Interaction) :
+		"""
+		Opens a menu with your other servers that use BanWatch. Selected servers get the bans made in this server when `cross_ban` is on, and its unbans when `unban_sync` is on. All your servers are selected until you leave one out.
+
+		Unban sync only lifts bans that `cross_ban` made from that exact ban. A server's own bans always stay.
+
+		**Permissions:**
+		- You must own this server and the other servers.
+		- `Premium Server`
+		"""
+		if interaction.user.id != interaction.guild.owner_id :
+			return await send_response(interaction, "Only the server owner can change the server group.", ephemeral=True)
+		view = ServerGroupView(interaction.client, interaction.guild)
+		if not view.servers :
+			return await send_response(interaction, "I'm not in any other server that you own. Add me to your other servers "
+			                                        "first, then use this command again.", ephemeral=True)
+		await send_response(interaction, view.text(), view=view, ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="ban_presets", description="[PREMIUM] Manage preset ban reasons for quick and consistent moderation.")

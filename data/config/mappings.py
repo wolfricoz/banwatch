@@ -2,7 +2,8 @@ from enum import StrEnum
 
 premium_toggles = {
 	'receive_all': "Are you certain you want to receive __ALL__ bans made by BanWatch? This will flood your server with ban notifications.",
-	'cross_ban': 'Bans made in this server will also be applied to other servers you own, only the main server needs it enabled.',
+	'cross_ban': 'Bans made in this server will also be applied to other servers you own, only the main server needs it enabled. Choose which servers with /premium server_group.',
+	'unban_sync': 'Unbanning someone in this server also lifts the bans cross_ban made from that ban in your other servers. Their own bans stay.',
 }
 
 premium_roles = {

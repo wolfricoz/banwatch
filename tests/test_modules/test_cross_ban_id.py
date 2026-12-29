@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from classes.ban.BanChecker import BanChecker
+from classes.ban.server_group import copy_reason
 from classes.bans import Bans
 from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanTransactions import BanTransactions
@@ -90,15 +91,11 @@ class Recorded(CrossBanCase) :
 		await self.event()
 		self.assertEqual(self.stored().cross_ban_id, SOURCE_BAN)
 
-	async def test_premium_cross_ban_reason_is_recognised(self) :
+	async def test_server_group_reason_is_recognised(self) :
 		# The original has no record yet when this runs: only its server is known.
-		target = MagicMock(id=TARGET, ban=AsyncMock())
-		cog = BanEvents(MagicMock(get_guild=MagicMock(return_value=target)))
 		source = MagicMock(id=SOURCE)
 		source.name = "Origin"
-		await cog.cross_ban(SimpleNamespace(id=TARGET, name="Target"), source, SimpleNamespace(id=USER))
-		reason = target.ban.await_args.kwargs["reason"]
-		self.assertEqual(BanChecker.cross_ban_id(reason, USER, TARGET), SOURCE_BAN)
+		self.assertEqual(BanChecker.cross_ban_id(copy_reason(source, USER), USER, TARGET), SOURCE_BAN)
 
 	async def event(self) :
 		user = MagicMock(id=USER, bot=False)

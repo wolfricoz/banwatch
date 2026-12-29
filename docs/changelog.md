@@ -30,6 +30,10 @@ top.
   evidence and its files are deleted too.
 - **Premium in Discord.** Premium bought in the bot's Discord store counts right
   away, in all our bots. See [Premium](premium.md#getting-premium).
+- **Server groups (premium).** Choose which of your servers get your cross-bans
+  with `/premium server_group`, see in your mod channel where each ban worked,
+  and turn on `unban_sync` to lift those bans again when you unban someone. See
+  [Premium](premium.md#network-features).
 - Asking to **remove evidence** hides it from other servers at once; staff then
   delete it or keep it.
 - New **Evidence page** on the dashboard, with the status of the evidence for
