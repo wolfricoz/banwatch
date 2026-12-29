@@ -3,7 +3,11 @@ import logging
 import discord.ui
 
 from database.transactions.BanReasonTransactions import BanReasonsTransactions
+from database.transactions.ConfigTransactions import ConfigTransactions
 from view.base.secureview import SecureView
+
+# Config key of the presets managed with /premium ban_presets, one row per preset.
+BAN_PRESET_KEY = "BAN_PRESET"
 
 
 class ReasonSelect(discord.ui.Select) :
@@ -35,10 +39,11 @@ class ReasonSelect(discord.ui.Select) :
 
 class SelectReason(SecureView) :
 	def __init__(self, reason_type = "ban", guild_id: int | None = None, include_custom: bool = True,
-	             timeout: float | None = None) :
+	             timeout: float | None = None, include_presets: bool = False) :
 		"""guild_id: the server whose own active reasons (the ⚙️ entries) are listed. Without it, only the built-in
 		reasons are. It used to load every server's reasons, inactive ones included, for everyone.
-		include_custom: False drops the "write your own" option (the review prompt's standard-reason list)."""
+		include_custom: False drops the "write your own" option (the review prompt's standard-reason list).
+		include_presets: True lists the server's own presets first (the ban commands)."""
 		super().__init__(timeout=timeout)
 		self.include_custom = include_custom
 		self.reason = None
@@ -297,12 +302,19 @@ class SelectReason(SecureView) :
 			"ban_reason"  : reason.reason,
 			"emote"       : '⚙️'
 		} for reason in banreasons]
+		presets = ConfigTransactions().config_key_get(guild_id, BAN_PRESET_KEY) if include_presets and guild_id else []
+		self.presets = [{
+			"reason"      : preset,
+			"description" : "Server preset",
+			"ban_reason"  : preset,
+			"emote"       : '⭐'
+		} for preset in presets]
 
 		self._remove_duplicates()
 		if not self.include_custom :
 			self.reasons = [reason for reason in self.reasons if reason.get("ban_reason") != "custom"]
 
-		self.all_reasons = self.custom_reasons + self.reasons
+		self.all_reasons = self.presets + self.custom_reasons + self.reasons
 
 		self.items_per_page = 25
 		self.total_pages = (len(self.all_reasons) + self.items_per_page - 1) // self.items_per_page
@@ -373,12 +385,12 @@ class SelectReason(SecureView) :
 
 	# ============================================================
 	def _remove_duplicates(self):
-		default_names = [reason['reason'].lower() for reason in self.reasons]
-		custom_names = [reason['reason'].lower() for reason in self.custom_reasons]
-		for custom_name in custom_names :
-			if custom_name in default_names :
-				index = default_names.index(custom_name)
-				self.reasons.pop(index)
+		"""Presets win over the server's reasons, and those over the built-in ones. Discord refuses a menu that lists
+		the same value twice."""
+		preset_names = {reason['reason'].lower() for reason in self.presets}
+		self.custom_reasons = [reason for reason in self.custom_reasons if reason['reason'].lower() not in preset_names]
+		taken = preset_names | {reason['reason'].lower() for reason in self.custom_reasons}
+		self.reasons = [reason for reason in self.reasons if reason['reason'].lower() not in taken]
 
 	# ============================================================
 	def get_reason(self) :
