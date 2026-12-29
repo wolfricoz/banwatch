@@ -270,8 +270,10 @@ class LiftingClearsSuppression(unittest.IsolatedAsyncioTestCase) :
 		user = MagicMock(id=5)
 		with patch("listeners.on_member_unban.Bans") as bans, \
 				patch("listeners.on_member_unban.ConfigData") as config, \
+				patch("listeners.on_member_unban.TempBanTransactions") as temp_bans, \
 				patch("listeners.on_member_unban.SuppressionTransactions") as suppressions :
 			config.return_value.get_toggle.return_value = False
+			temp_bans.return_value.remove.return_value = False
 			bans.return_value.revoke_bans = AsyncMock()
 			bans.return_value.delete_ban = AsyncMock()
 			cog = UnBanEvents.__new__(UnBanEvents)

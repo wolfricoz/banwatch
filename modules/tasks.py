@@ -6,8 +6,8 @@ import discord
 from discord.ext import commands, tasks
 
 from classes.access import AccessControl
-from classes import evidencereview, staffcopies, topgg
-from classes.ban import recheck, redaction, retention
+from classes import evidencereview, premium_tips, staffcopies, topgg
+from classes.ban import recheck, redaction, retention, temp_ban
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
 from classes.dashboard.Servers import Servers
@@ -31,6 +31,8 @@ class Tasks(commands.Cog) :
 		self.apply_retention.start()
 		self.post_topgg_stats.start()
 		self.clear_unshared_evidence.start()
+		self.end_temporary_bans.start()
+		self.send_premium_tips.start()
 
 	# ============================================================
 	def cog_unload(self) :
@@ -45,6 +47,8 @@ class Tasks(commands.Cog) :
 		self.apply_retention.cancel()
 		self.post_topgg_stats.cancel()
 		self.clear_unshared_evidence.cancel()
+		self.end_temporary_bans.cancel()
+		self.send_premium_tips.cancel()
 
 
 	# ============================================================
@@ -60,6 +64,36 @@ class Tasks(commands.Cog) :
 	# ============================================================
 	@clear_unshared_evidence.before_loop
 	async def before_clear_unshared_evidence(self) :
+		await self.bot.wait_until_ready()
+
+	# ============================================================
+	@tasks.loop(minutes=5)
+	async def end_temporary_bans(self) :
+		"""Every five minutes: lifts the temporary bans that are over."""
+		try :
+			await temp_ban.end_expired(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; the next run tries again.
+			logging.error(f"Ending temporary bans failed: {e}", exc_info=True)
+
+	# ============================================================
+	@end_temporary_bans.before_loop
+	async def before_end_temporary_bans(self) :
+		await self.bot.wait_until_ready()
+
+	# ============================================================
+	@tasks.loop(time=time(hour=16, tzinfo=timezone.utc))
+	async def send_premium_tips(self) :
+		"""Daily: the premium messages a week after joining and before a free trial ends."""
+		try :
+			await premium_tips.send_due(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Sending the premium messages failed: {e}", exc_info=True)
+
+	# ============================================================
+	@send_premium_tips.before_loop
+	async def before_send_premium_tips(self) :
 		await self.bot.wait_until_ready()
 
 	# ============================================================

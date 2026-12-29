@@ -5,7 +5,7 @@ from typing import List
 
 import pymysql
 from dotenv import load_dotenv
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, String, Text, create_engine
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Relationship, close_all_sessions, mapped_column, relationship
 from sqlalchemy.sql import func
 from sqlalchemy_utils import create_database, database_exists
@@ -283,6 +283,16 @@ class BanSuppressions(Timestamps, Base) :
 	ban_id: Mapped[int] = mapped_column(BigInteger, unique=True)
 	guild_id: Mapped[int] = mapped_column(BigInteger, index=True)
 	reason_code: Mapped[str] = mapped_column(String(64))
+
+
+class TempBans(Timestamps, Base) :
+	"""When a temporary ban has to be lifted (classes/ban/temp_ban.py). Gone once it is."""
+	__tablename__ = "temp_bans"
+	__table_args__ = (UniqueConstraint("user_id", "guild_id", name="uq_temp_bans_user_guild"),)
+	id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+	user_id: Mapped[int] = mapped_column(BigInteger)
+	guild_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("servers.id", ondelete="CASCADE"))
+	expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class StaffChannelMessages(Timestamps, Base) :

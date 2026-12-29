@@ -53,7 +53,7 @@ Requirements:
 
 **Usage:** `/warnings manage <user>`
 
-> Allows you to manage the warnings you have, as well as add evidence or even take actions against the user.
+> Allows you to manage the warnings you have, as well as add evidence or even take actions against the user. Warnings from the owner's other servers are listed too when `shared_warnings` is on there; you can only read those.
 
 Permissions:
 - manage messages

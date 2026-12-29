@@ -106,14 +106,20 @@ class AccessControl(metaclass=Singleton) :
 		async def pred(interaction: discord.Interaction) -> bool:
 			result = self.is_premium(interaction.guild.id)
 			if not result :
-				await interaction.response.send_message(
-					embed=StorePurchases.premium_embed(),
-					view=StorePurchases.premium_buttons(),
-					ephemeral=True
-				)
+				await self.offer_premium(interaction)
 			return result
 
 		return app_commands.check(pred)
+
+	# ============================================================
+	@staticmethod
+	async def offer_premium(interaction: discord.Interaction) -> None :
+		"""Tells someone in a server without premium what the command they tried does, and how to get it."""
+		await interaction.response.send_message(
+			embed=StorePurchases.premium_embed(interaction.command.qualified_name if interaction.command else None),
+			view=StorePurchases.premium_buttons(interaction.guild.id),
+			ephemeral=True
+		)
 
 	# ============================================================
 	def is_premium(self, guild_id: int) -> bool :

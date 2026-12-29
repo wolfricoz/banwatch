@@ -3,7 +3,7 @@ import logging
 import discord
 from discord.ext import commands
 
-from classes import staffcopies
+from classes import premium_tips, staffcopies
 from classes.access import AccessControl
 from classes.ban import server_group
 from classes.ban.BanChecker import BanChecker, BanCheckerStatus
@@ -95,6 +95,8 @@ class BanEvents(commands.Cog) :
 		# summary can say what really happened in each of them.
 		if ConfigData().get_key(guild.id, "cross_ban", False) is True and AccessControl().is_premium(guild.id):
 			queue().add(server_group.share_ban(bot, guild, user))
+		elif not AccessControl().is_premium(guild.id):
+			queue().add(premium_tips.cross_ban_tip(bot, guild))
 
 		# Not auto-hidden: always show the review buttons. They run the REAL check and persist the ban
 		# when a moderator acts, so nothing is written here.

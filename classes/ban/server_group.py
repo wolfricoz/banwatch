@@ -180,7 +180,10 @@ def _label(user) -> str :
 # ============================================================
 async def share_ban(bot, source: discord.Guild, user) -> None :
 	"""Bans the user in the rest of the group, then posts what happened. A queue task."""
+	# premium_tips reads the group from this module.
+	from classes import premium_tips
 	banned, already, failed = await _for_each(_ban_in, bot, source, user)
+	premium_tips.count(source.id, premium_tips.BANS_SHARED, len(banned))
 	if banned or already or failed :
 		await _report(source, f"Cross-ban of {_label(user)}",
 		              [("✅ Banned", banned), ("➖ Already banned", already), ("⚠️ Not banned", failed)])

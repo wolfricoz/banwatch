@@ -4,6 +4,7 @@ premium_toggles = {
 	'receive_all': "Are you certain you want to receive __ALL__ bans made by BanWatch? This will flood your server with ban notifications.",
 	'cross_ban': 'Bans made in this server will also be applied to other servers you own, only the main server needs it enabled. Choose which servers with /premium server_group.',
 	'unban_sync': 'Unbanning someone in this server also lifts the bans cross_ban made from that ban in your other servers. Their own bans stay.',
+	'shared_warnings': 'Moderators of your other servers can see the warnings given in this server, read-only. Choose which servers with /premium server_group.',
 }
 
 premium_roles = {
@@ -15,6 +16,7 @@ premium_roles = {
 # writes an explicit DISABLED row.
 available_toggles = {
 	'log_config_changes': "Post a notice in the mod channel whenever this server's BanWatch configuration is changed, from Discord or from the dashboard.",
+	'premium_tips': "Post a message about premium in the mod channel now and then, at most once a month, and before a free trial ends.",
 }
 
 class Channels(StrEnum):

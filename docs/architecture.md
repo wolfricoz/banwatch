@@ -94,7 +94,8 @@ flowchart TD
     VERDICT -->|anything else| PREMIUM{"Premium cross-ban<br/>enabled?"}
 
     PREMIUM -->|yes| MIRROR["Queue share_ban: ban the user in the<br/>owner's selected servers, then post<br/>the results in the mod channel"]
-    PREMIUM -->|no| PROMPT
+    PREMIUM -->|no| TIP["No premium: queue cross_ban_tip<br/>at most one message a month per owner"]
+    TIP --> PROMPT
     MIRROR --> PROMPT
 
     PROMPT["send_review_prompt"] --> HASCH{"Usable<br/>mod channel?"}
@@ -418,6 +419,7 @@ erDiagram
     BANS ||--o{ BAN_STATUS_HISTORY : "changed status in"
     BANS ||--o{ APPEALS : "appealed by"
     APPEALS ||--o{ APPEAL_MSGS : "discussed in"
+    SERVERS ||--o{ TEMP_BANS : "will lift"
     WARNINGS ||--o{ WARNING_EVIDENCE : "evidenced by"
 
     SERVERS {
@@ -497,6 +499,12 @@ erDiagram
         bigint user_id
         bigint guild_id FK
         string reason
+    }
+    TEMP_BANS {
+        bigint id PK
+        bigint user_id
+        bigint guild_id FK
+        datetime expires_at
     }
     WARNING_EVIDENCE {
         int id PK

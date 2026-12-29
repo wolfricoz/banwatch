@@ -34,6 +34,15 @@ top.
   with `/premium server_group`, see in your mod channel where each ban worked,
   and turn on `unban_sync` to lift those bans again when you unban someone. See
   [Premium](premium.md#network-features).
+- **Temporary bans (premium).** Fill in `days` with `/ban` and the ban ends by
+  itself, in all your selected servers. See [Premium](premium.md#faster-moderation).
+- **Shared warnings (premium).** Let the moderators of your other servers read the
+  warnings a member got in this one. See [Premium](premium.md#network-features).
+- **One ban preset is free**, and a premium command in a server without premium now
+  says what it does and how to try it.
+- BanWatch can post about premium in your mod channel, at most once a month. Turn it
+  off with `/config toggles`, key `premium_tips`.
+- The buttons under `/warnings manage` now need the same permission as the command.
 - **Premium settings work as they should.** The bot trap role and the warning
   limits can be changed after they are first set, only members with Manage Server
   can use `/premium toggle_feature`, and the full ban feed stops when premium ends.

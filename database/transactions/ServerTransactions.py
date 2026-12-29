@@ -151,6 +151,14 @@ class ServerTransactions(DatabaseTransactions) :
 			                                              Servers.deleted_at.is_(None))).all()]
 
 	# ============================================================
+	def get_joined_between(self, start: datetime, end: datetime) -> list[int] :
+		"""Ids of active servers BanWatch first joined in this time."""
+		with self.createsession() as session :
+			return list(session.scalars(Select(Servers.id).where(
+				Servers.created_at >= start, Servers.created_at < end, Servers.active.is_(True),
+				Servers.deleted_at.is_(None))).all())
+
+	# ============================================================
 	def get_deleted(self) :
 		with self.createsession() as session :
 

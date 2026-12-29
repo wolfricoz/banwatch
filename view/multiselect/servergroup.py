@@ -49,7 +49,8 @@ class ServerGroupView(SecureView) :
 			f"**Server group of {discord.utils.escape_markdown(self.guild.name)}**",
 			f"{self.included_count()} of your {len(self.servers)} other servers are selected. "
 			"Your choice is saved right away.",
-			"Selected servers get this server's bans when `cross_ban` is on, and its unbans when `unban_sync` is on. "
+			"Selected servers get this server's bans when `cross_ban` is on and its unbans when `unban_sync` is on, and can "
+			"see its warnings when `shared_warnings` is on. "
 			"Turn those on with `/premium toggle_feature`.",
 		]
 		if len(self.servers) > PER_MENU * MAX_MENUS :

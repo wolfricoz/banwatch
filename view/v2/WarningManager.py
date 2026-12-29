@@ -19,10 +19,15 @@ from view.buttons.confirm import Confirm
 class WarningManager(discord.ui.LayoutView) :
 	"""This is the 2.0 embed layout for managing user warnings with pagination."""
 
-	def __init__(self, user: discord.User, warnings: List["Warnings"]) :
+	def __init__(self, user: discord.User, warnings: List["Warnings"],
+	             elsewhere: list[tuple[str, List["Warnings"]]] | None = None) :
+		"""elsewhere: per other server of the owner, its name and warnings (classes/warnings/shared.py). Read-only."""
 		super().__init__(timeout=None)
 
 		self.user = user
+		# Warning id -> the name of the other server it is from.
+		self.shared_from = {warning.id : name for name, found in elsewhere or [] for warning in found}
+		warnings = [*warnings, *(warning for _, found in elsewhere or [] for warning in found)]
 		self.warnings = warnings
 		self.current_page = 0
 		self.total_pages = len(warnings)
@@ -104,12 +109,15 @@ class WarningManager(discord.ui.LayoutView) :
 			return f"### Manage {self.user.global_name}'s Warnings\nThis user has no warnings."
 
 		current_warning = self.warnings[self.current_page]
+		shared_from = self.shared_from.get(current_warning.id)
+		origin = f"**From:** {shared_from} (read-only, does not count here)\n" if shared_from else ""
 
 		# Using markdown formatting for a clean v2 display interface
 		content = (
 			f"### Managing {self.user.global_name} ({self.user.id})'s Warnings\n"
 			f"**Warning ID:** {current_warning.id}\n"
 			f"**Guild ID:** {current_warning.guild_id}\n"
+			f"{origin}"
 			f"**Reason:** {current_warning.reason}\n\n"
 			f"*Warning {self.current_page + 1} of {self.total_pages}*"
 		)
@@ -123,7 +131,9 @@ class WarningManager(discord.ui.LayoutView) :
 
 	# ============================================================
 	def update_button_states(self) :
-		"""Helper to enable/disable navigation buttons based on the current page."""
+		"""Helper to enable/disable buttons based on the current page."""
+		for button in (self.add_evidence_btn, self.view_evidence_btn, self.delete_btn, self.ban_btn) :
+			button.disabled = not self.warnings or self.on_shared_page()
 		if self.total_pages <= 1 :
 			self.prev_page.disabled = True
 			self.next_page.disabled = True
@@ -131,6 +141,26 @@ class WarningManager(discord.ui.LayoutView) :
 
 		self.prev_page.disabled = self.current_page == 0
 		self.next_page.disabled = self.current_page == self.total_pages - 1
+
+	# ============================================================
+	def on_shared_page(self) -> bool :
+		return bool(self.warnings) and self.warnings[self.current_page].id in self.shared_from
+
+	# ============================================================
+	async def interaction_check(self, interaction: discord.Interaction) -> bool :
+		"""The message can be in a channel everyone reads, so the buttons need the permission the command needs."""
+		if not interaction.permissions.manage_messages :
+			await send_response(interaction, "You need the **Manage Messages** permission to do this.", ephemeral=True)
+			return False
+		return True
+
+	# ============================================================
+	async def refuse_shared(self, interaction: discord.Interaction) -> bool :
+		"""The buttons are off on a shared warning, but a click can still arrive from the page before it."""
+		if self.warnings and not self.on_shared_page() :
+			return False
+		await send_response(interaction, "Only the server that gave this warning can change it.", ephemeral=True)
+		return True
 
 	# ============================================================
 	async def update_view(self, interaction: discord.Interaction) :
@@ -166,6 +196,8 @@ class WarningManager(discord.ui.LayoutView) :
 
 	# ============================================================
 	async def add_evidence_callback(self, interaction: discord.Interaction) -> Any :
+		if await self.refuse_shared(interaction) :
+			return None
 		current_warning: Warnings = self.warnings[self.current_page] if self.warnings else None
 		evidence_channel: discord.TextChannel = await ConfigData().get_channel(interaction.guild, Channels.WARNING_EVIDENCE_ARCHIVE, True)
 		if not isinstance(evidence_channel, (discord.TextChannel, discord.Thread)) :
@@ -181,6 +213,8 @@ class WarningManager(discord.ui.LayoutView) :
 
 	# ============================================================
 	async def view_evidence_callback(self, interaction: discord.Interaction) -> None :
+		if await self.refuse_shared(interaction) :
+			return None
 		manager = WarningEvidence(self.warnings[self.current_page])
 		evidence_channel: discord.TextChannel = await ConfigData().get_channel(interaction.guild, Channels.WARNING_EVIDENCE_ARCHIVE, True)
 		await send_response(interaction, f"Fetching evidence...", ephemeral=True)
@@ -194,10 +228,12 @@ class WarningManager(discord.ui.LayoutView) :
 
 	# ============================================================
 	async def delete_warning_callback(self, interaction: discord.Interaction) :
+		if await self.refuse_shared(interaction) :
+			return
 		current_warning = self.warnings[self.current_page] if self.warnings else None
 		WarningTransactions().delete_warning(current_warning.id)
 		self.warnings.pop(self.current_page)
-		self.current_page -= 1
+		self.current_page = max(0, self.current_page - 1)
 		self.total_pages = len(self.warnings)
 		await self.update_view(interaction)
 		await send_message(interaction.channel,
@@ -206,7 +242,10 @@ class WarningManager(discord.ui.LayoutView) :
 
 	# ============================================================
 	async def ban_user_callback(self, interaction: discord.Interaction) :
-
+		if not interaction.permissions.ban_members :
+			return await send_response(interaction, "You need the **Ban Members** permission to do this.", ephemeral=True)
+		if await self.refuse_shared(interaction) :
+			return
 		current_warning = self.warnings[self.current_page]
 		confirm = Confirm()
 		# Confirm that you want to ban

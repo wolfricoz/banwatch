@@ -10,7 +10,7 @@ from sqlalchemy import Select, and_, exists, func, or_
 from database.current import AppealMsgs, Appeals, Bans, Proof, Servers, WarningEvidence, Warnings
 from database.transactions.BanTransactions import DISPUTED_IN_REVIEW
 from database.transactions.DatabaseController import DatabaseTransactions
-from resources.bans.ban_status import CONCEALED, PENDING, RESTORABLE, VERIFIED
+from resources.bans.ban_status import CONCEALED, LIFTED, PENDING, RESTORABLE, SHARED, VERIFIED
 
 
 def _between(column, start: datetime, end: datetime) :
@@ -22,6 +22,19 @@ PENDING_REVIEW = or_(Bans.status == PENDING, DISPUTED_IN_REVIEW)
 
 
 class StatsTransactions(DatabaseTransactions) :
+
+	# ============================================================
+	def server_totals(self, guild_id: int) -> dict[str, int] :
+		"""One server's bans that still stand, how many of those are shared, and its warnings."""
+		with self.createsession() as session :
+			def bans(*where) :
+				return session.scalar(Select(func.count(Bans.ban_id)).where(Bans.gid == guild_id, *where)) or 0
+
+			return {
+				"bans"     : bans(Bans.status != LIFTED),
+				"shared"   : bans(Bans.status.in_(SHARED)),
+				"warnings" : session.scalar(Select(func.count(Warnings.id)).where(Warnings.guild_id == guild_id)) or 0,
+			}
 
 	# ============================================================
 	def bans(self, start: datetime, end: datetime) -> dict :

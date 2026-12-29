@@ -9,6 +9,7 @@ from discord.app_commands import Choice
 from discord.ext.commands import Bot, GroupCog
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import premium_tips
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
 from classes.ban.BanChecker import BanChecker
@@ -23,6 +24,10 @@ from resources.bans import ban_status
 from view.buttons.bottrap import bottrap
 from view.multiselect.selectreason import BAN_PRESET_KEY
 from view.multiselect.servergroup import ServerGroupView
+
+
+# Ban presets a server without premium can add.
+FREE_PRESETS = 1
 
 
 # ============================================================
@@ -125,6 +130,7 @@ class Premium(GroupCog, name="premium") :
 				for entry in kicked_users :
 					banlist_file.write(f"{entry}\n")
 
+		premium_tips.count(interaction.guild.id, premium_tips.ACCOUNTS_REMOVED, len(deleted_bans) + len(kicked_users))
 		await send_message(interaction.channel,
 		                   f"Successfully removed deleted {len(deleted_bans) + len(kicked_users)} accounts.",
 		                   files=[discord.File(banlist_file.name)]
@@ -210,7 +216,7 @@ class Premium(GroupCog, name="premium") :
 	@AccessControl().check_premium()
 	async def server_group(self, interaction: discord.Interaction) :
 		"""
-		Opens a menu with your other servers that use BanWatch. Selected servers get the bans made in this server when `cross_ban` is on, and its unbans when `unban_sync` is on. All your servers are selected until you leave one out.
+		Opens a menu with your other servers that use BanWatch. Selected servers get the bans made in this server when `cross_ban` is on, its unbans when `unban_sync` is on, and can see its warnings when `shared_warnings` is on. All your servers are selected until you leave one out.
 
 		Unban sync only lifts bans that `cross_ban` made from that exact ban. A server's own bans always stay.
 
@@ -227,14 +233,13 @@ class Premium(GroupCog, name="premium") :
 		await send_response(interaction, view.text(), view=view, ephemeral=True)
 
 	# ============================================================
-	@app_commands.command(name="ban_presets", description="[PREMIUM] Manage preset ban reasons for quick and consistent moderation.")
+	@app_commands.command(name="ban_presets", description="Manage preset ban reasons. One is free, [PREMIUM] has no limit.")
 	@app_commands.checks.has_permissions(manage_guild=True)
 	@app_commands.choices(operation=[
 		Choice(name="list", value="list"),
 		Choice(name="add", value="add"),
 		Choice(name="remove", value="remove")
 	])
-	@AccessControl().check_premium()
 	async def ban_presets(self, interaction: discord.Interaction, operation: Choice[str],
 	                      name: app_commands.Range[str, 1, 99] = None) :
 		"""
@@ -243,7 +248,7 @@ class Premium(GroupCog, name="premium") :
 
 		**Permissions:**
 		- `Manage Server`
-		- `Premium Server`
+		- One preset is free, more need a `Premium Server`.
 		"""
 		guild_id = interaction.guild.id
 		presets = ConfigTransactions().config_key_get(guild_id, BAN_PRESET_KEY)
@@ -271,6 +276,8 @@ class Premium(GroupCog, name="premium") :
 			if name.lower() == "custom" :
 				return await send_response(interaction, "`Custom` is the option for writing your own reason, please pick another name.",
 				                           ephemeral=True)
+			if len(presets) >= FREE_PRESETS and not existing and not AccessControl().is_premium(guild_id) :
+				return await AccessControl().offer_premium(interaction)
 			# config_key_add compares in the database, whose collation can also match accented spellings.
 			if existing or not ConfigTransactions().config_key_add(guild_id, BAN_PRESET_KEY, name, overwrite=False) :
 				return await send_response(interaction, f"Ban preset `{existing or name}` already exists.", ephemeral=True)

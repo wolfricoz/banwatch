@@ -48,6 +48,11 @@ class PresetCommand(PresetCase) :
 			patcher = patch(f"modules.Premium.{target}")
 			setattr(self, target, patcher.start())
 			self.addCleanup(patcher.stop)
+		patcher = patch("modules.Premium.AccessControl")
+		self.access = patcher.start().return_value
+		self.addCleanup(patcher.stop)
+		self.access.is_premium.return_value = True
+		self.access.offer_premium = AsyncMock()
 
 	async def run_command(self, operation, name=None) :
 		self.interaction = make_interaction(guild=make_guild())
@@ -62,6 +67,17 @@ class PresetCommand(PresetCase) :
 		self.assertEqual(self.stored(), ["Spam bot", "Alt account"])
 		self.assertEqual(self.stored(OTHER_SERVER), [])
 		self.assertEqual(await self.run_command("list"), "Current Ban Presets:\n- Spam bot\n- Alt account")
+
+	async def test_the_first_preset_is_free_and_a_second_needs_premium(self) :
+		self.access.is_premium.return_value = False
+		await self.run_command("add", "Spam bot")
+		interaction = make_interaction(guild=make_guild())
+		await Premium.ban_presets.callback(MagicMock(), interaction, Choice(name="add", value="add"), "Alt account")
+		self.access.offer_premium.assert_awaited_once_with(interaction)
+		self.assertEqual(self.stored(), ["Spam bot"])
+		await self.run_command("remove", "Spam bot")
+		await self.run_command("add", "Alt account")
+		self.assertEqual(self.stored(), ["Alt account"])
 
 	async def test_remove_only_removes_the_named_preset(self) :
 		self.store("Spam bot", "Alt account")

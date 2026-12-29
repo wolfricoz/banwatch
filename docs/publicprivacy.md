@@ -6,7 +6,7 @@ nav_order: 15
 
 # Privacy Policy
 
-Last updated: 27-12-2026
+Last updated: 30-12-2026
 
 This policy explains what Banwatch does with personal data, why, who receives it, how long it is kept, and what you can do about it. "Servers" means Discord servers (called guilds in Discord's API).
 
@@ -45,8 +45,11 @@ Almost everything comes from the servers that use Banwatch, not from you.
 **Banwatch staff**
 - Staff members' Discord user IDs and roles
 
-**Warnings** (a server-only feature)
-- If a server uses Banwatch's warnings, the warned user's ID, the reason, and evidence. Only that server can see them.
+**Warnings**
+- If a server uses Banwatch's warnings, the warned user's ID, the reason, and evidence. Only that server can see them, unless its owner turns on sharing: then moderators of the owner's other servers can read the warning and its reason, but not the evidence. Warnings are never shared with servers of other owners.
+
+**Temporary bans**
+- Your user ID, the server, and when the ban ends, so Banwatch can lift it in time. Temporary bans are not shared with servers of other owners.
 
 **Premium bought in the Discord store** (only if you buy it)
 - Your user ID, the server you bought it for, and whether the purchase is still running, so the server gets what you paid for (Art. 6(1)(b) GDPR). Discord handles the payment. This is kept on Stryker Development's own website, for all its bots
@@ -112,6 +115,7 @@ Other data:
 - Reports you made with `/appeal report`: as long as the ban record they are about, and deleted with it
 - Server records: 30 days after Banwatch leaves the server
 - Warnings: until the server deletes them, or 30 days after Banwatch leaves the server
+- The end date of a temporary ban: until the ban is lifted, or 30 days after it ended if Banwatch is no longer in the server
 - Premium bought in the Discord store: until 90 days after the purchase ended
 - Log files: 7 days. Extracts kept to investigate servers that misuse Banwatch: 90 days
 - Error reports: Sentry's standard retention period
@@ -123,7 +127,7 @@ When your ban is shared through Banwatch, the bot sends you a direct message (if
 
 ## Automated decisions
 
-Banwatch does not decide on its own whether you may join a server: moderators do. Banwatch sorts bans automatically (for example, hiding bans without a useful reason, holding flagged ones for review, or hiding a reported ban without evidence). Sharing a reported ban again is always decided by Banwatch staff. One premium feature lets a server owner automatically apply their own ban to their other servers; that decision comes from the owner's own moderation.
+Banwatch does not decide on its own whether you may join a server: moderators do. Banwatch sorts bans automatically (for example, hiding bans without a useful reason, holding flagged ones for review, or hiding a reported ban without evidence). Sharing a reported ban again is always decided by Banwatch staff. One premium feature lets a server owner automatically apply their own ban to their other servers; that decision comes from the owner's own moderation. A temporary ban ends by itself on the date a moderator chose.
 
 ## Your rights
 
