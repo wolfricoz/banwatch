@@ -13,6 +13,7 @@ from discord_py_utilities.invites import check_guild_invites
 from discord_py_utilities.messages import send_message
 
 from classes import evidencereview, staffcopies
+from classes.access import AccessControl
 from classes.appeal import inform_user
 from classes.ban.ban_channel import SLOW_COOLDOWN, UNREACHABLE, UNSET, resolve_ban_channel, warn_missing_ban_channel
 from classes.configdata import ConfigData
@@ -160,7 +161,8 @@ class Bans(metaclass=Singleton) :
 				await asyncio.sleep(0)
 			if guilds.id == guild.id :
 				continue
-			if ConfigData().get_key(guilds.id, "receive_all", False) is True :
+			# The setting stays stored when premium ends, so check both.
+			if ConfigData().get_key(guilds.id, "receive_all", False) is True and AccessControl().is_premium(guilds.id) :
 				queue().add(self.inform_server(bot, guilds, banembed, wait_id, ), priority=0)
 			if user in guilds.members and not silent :
 				queue().add(self.inform_server(bot, guilds, banembed, wait_id), priority=0)
