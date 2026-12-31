@@ -7,9 +7,9 @@ from classes.access import AccessControl
 from classes.config.utils import ConfigUtils
 from classes.configdata import ConfigData
 from classes.queue import queue
+from classes.warnings import shared
 from classes.warnings.punishments import Punishments
 from data.config.mappings import Channels, WarningConfigs
-from database.transactions.ConfigTransactions import ConfigTransactions
 from database.transactions.WarningTransactions import WarningTransactions
 from view.modals.inputmodal import send_modal
 from view.multiselect.selectreason import SelectReason
@@ -72,6 +72,10 @@ class Warnings(GroupCog) :
 
 		# log warning
 		await WarningTransactions().add(interaction, member, embed, reason, channel=warning_archive)
+		elsewhere = shared.warnings_elsewhere(interaction.client, interaction.guild, member.id)
+		if elsewhere :
+			await send_message(warning_archive, f"ℹ️ {member.mention} also has {shared.summary(elsewhere)}. "
+			                                    f"Read them with `/warnings manage`.", error_mode="ignore")
 		# check if kick is true
 		if kick :
 			try :
@@ -93,7 +97,7 @@ class Warnings(GroupCog) :
 	@app_commands.checks.has_permissions(manage_messages=True)
 	async def manage(self, interaction: discord.Interaction, user: discord.User) :
 		"""
-		Allows you to manage the warnings you have, as well as add evidence or even take actions against the user.
+		Allows you to manage the warnings you have, as well as add evidence or even take actions against the user. Warnings from the owner's other servers are listed too when `shared_warnings` is on there; you can only read those.
 
 		Permissions:
 		- manage messages
@@ -105,10 +109,12 @@ class Warnings(GroupCog) :
 			return await send_response(interaction, f"You must specify a user to view.")
 
 		warnings = WarningTransactions().get_all(user_id=user.id, guild_id=interaction.guild.id)
-		if len(warnings) < 1 :
+		elsewhere = shared.warnings_elsewhere(interaction.client, interaction.guild, user.id)
+		if not warnings and not elsewhere :
 			return await send_response(interaction, f"No warnings found for `{user.name}`.", ephemeral=True)
-		view = WarningManager(user=user, warnings=warnings)
-		return await send_response(interaction, "", view=view)
+		view = WarningManager(user=user, warnings=warnings, elsewhere=elsewhere)
+		# Another server's warnings are only for the moderator who asked.
+		return await send_response(interaction, "", view=view, ephemeral=bool(elsewhere))
 
 	# ============================================================
 	@app_commands.command(name="punishments", description="Define automated punishments based on warning count")
@@ -127,11 +133,12 @@ class Warnings(GroupCog) :
 		"""
 		key = option.value
 		if warning_count < 1:
-			ConfigTransactions().config_unique_remove(interaction.guild.id, key)
+			ConfigData().remove_key(interaction.guild.id, key)
 			queue().add(ConfigUtils.log_change(interaction.guild, {key : None},
 			                                   user_name=interaction.user.mention))
 			return await send_response(interaction, f"Successfully removed {key} from the warning consequences list", ephemeral=True)
-		ConfigTransactions().config_unique_add(interaction.guild.id, key, warning_count)
+		# Through ConfigData, which replaces the old limit and refreshes the cache the punishments read.
+		ConfigData().add_key(interaction.guild.id, key, warning_count, overwrite=True)
 		queue().add(ConfigUtils.log_change(interaction.guild, {key : warning_count},
 		                                   user_name=interaction.user.mention))
 		return await send_response(interaction, f"Successfully added {key} from the warning consequences list. After {warning_count} they will receive this punishment.", ephemeral=True)

@@ -9,10 +9,12 @@ from discord.app_commands import Choice
 from discord.ext.commands import Bot, GroupCog
 from discord_py_utilities.messages import send_message, send_response
 
+from classes import premium_tips
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
 from classes.ban.BanChecker import BanChecker
 from classes.config.utils import ConfigUtils
+from classes.configdata import ConfigData
 from classes.queue import queue
 from data.config.mappings import premium_toggles
 from database.transactions.BanTransactions import BanTransactions
@@ -20,6 +22,12 @@ from database.transactions.ConfigTransactions import ConfigTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from resources.bans import ban_status
 from view.buttons.bottrap import bottrap
+from view.multiselect.selectreason import BAN_PRESET_KEY
+from view.multiselect.servergroup import ServerGroupView
+
+
+# Ban presets a server without premium can add.
+FREE_PRESETS = 1
 
 
 # ============================================================
@@ -122,6 +130,7 @@ class Premium(GroupCog, name="premium") :
 				for entry in kicked_users :
 					banlist_file.write(f"{entry}\n")
 
+		premium_tips.count(interaction.guild.id, premium_tips.ACCOUNTS_REMOVED, len(deleted_bans) + len(kicked_users))
 		await send_message(interaction.channel,
 		                   f"Successfully removed deleted {len(deleted_bans) + len(kicked_users)} accounts.",
 		                   files=[discord.File(banlist_file.name)]
@@ -166,16 +175,23 @@ class Premium(GroupCog, name="premium") :
 		- `Manage Server`
 		- `Premium Server`
 		"""
-		ConfigTransactions().config_unique_add(interaction.guild.id, "TRAP_ROLE", role.id)
+		if role.is_default() :
+			# Every member has @everyone, so the hourly run would ban the whole server.
+			return await send_response(interaction, "❌ @everyone can't be the bot trap role: every member has it.",
+			                           ephemeral=True)
+		# Through ConfigData, which replaces the old role and refreshes the cache the ban listener reads.
+		ConfigData().add_key(interaction.guild.id, "TRAP_ROLE", role.id, overwrite=True)
 		queue().add(ConfigUtils.log_change(interaction.guild, {"TRAP_ROLE" : role.mention},
 		                                   user_name=interaction.user.mention))
-		await send_response(interaction, f"Set the bot trap role to {role.mention}", ephemeral=True)
+		await send_response(interaction, f"Set the bot trap role to {role.mention}. Anyone who has this role now is banned within "
+		                                 "the hour, and anyone who gets it later is banned at once.", ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="toggle_feature", description="[PREMIUM] Toggles a specific premium feature on or off for your server.")
 	@app_commands.choices(feature_name=[
 		app_commands.Choice(name=feature, value=feature) for feature in toggles.keys()
 	])
+	@app_commands.checks.has_permissions(manage_guild=True)
 	@AccessControl().check_premium()
 	async def toggle_feature(self, interaction: discord.Interaction, feature_name: app_commands.Choice[str], enable: bool) :
 		"""
@@ -195,49 +211,88 @@ class Premium(GroupCog, name="premium") :
 
 
 	# ============================================================
-	@app_commands.command(name="ban_presets", description="[PREMIUM] Manage preset ban reasons for quick and consistent moderation.")
+	@app_commands.command(name="server_group", description="[PREMIUM] Choose which of your servers get this server's bans and unbans.")
+	@app_commands.checks.has_permissions(manage_guild=True)
+	@AccessControl().check_premium()
+	async def server_group(self, interaction: discord.Interaction) :
+		"""
+		Opens a menu with your other servers that use BanWatch. Selected servers get the bans made in this server when `cross_ban` is on, its unbans when `unban_sync` is on, and can see its warnings when `shared_warnings` is on. All your servers are selected until you leave one out.
+
+		Unban sync only lifts bans that `cross_ban` made from that exact ban. A server's own bans always stay.
+
+		**Permissions:**
+		- You must own this server and the other servers.
+		- `Premium Server`
+		"""
+		if interaction.user.id != interaction.guild.owner_id :
+			return await send_response(interaction, "Only the server owner can change the server group.", ephemeral=True)
+		view = ServerGroupView(interaction.client, interaction.guild)
+		if not view.servers :
+			return await send_response(interaction, "I'm not in any other server that you own. Add me to your other servers "
+			                                        "first, then use this command again.", ephemeral=True)
+		await send_response(interaction, view.text(), view=view, ephemeral=True)
+
+	# ============================================================
+	@app_commands.command(name="ban_presets", description="Manage preset ban reasons. One is free, [PREMIUM] has no limit.")
 	@app_commands.checks.has_permissions(manage_guild=True)
 	@app_commands.choices(operation=[
 		Choice(name="list", value="list"),
 		Choice(name="add", value="add"),
 		Choice(name="remove", value="remove")
 	])
-	@AccessControl().check_premium()
-	async def ban_presets(self, interaction: discord.Interaction, operation: Choice[str], name: str = None) :
+	async def ban_presets(self, interaction: discord.Interaction, operation: Choice[str],
+	                      name: app_commands.Range[str, 1, 99] = None) :
 		"""
 		Manages preset ban reasons for quick moderation. They will appear on the top of the ban reason list when banning a user with the ban command.
 		Allows adding, removing, and listing presets.
 
 		**Permissions:**
 		- `Manage Server`
-		- `Premium Server`
+		- One preset is free, more need a `Premium Server`.
 		"""
+		guild_id = interaction.guild.id
+		presets = ConfigTransactions().config_key_get(guild_id, BAN_PRESET_KEY)
 		if operation.value == "list" :
-			presets = ConfigTransactions().config_key_get(interaction.guild.id, "BAN_PRESET")
 			if not presets :
 				return await send_response(interaction, "No ban presets found.", ephemeral=True)
-			preset_list = "\n".join([f"- {preset}" for preset in presets.split(",")])
-			await send_response(interaction, f"Current Ban Presets:\n{preset_list}", ephemeral=True)
-		elif operation.value == "add" :
+			# Split over several messages: send_response posts a reply over Discord's 2000 characters in the channel.
+			pages = ["Current Ban Presets:"]
+			for preset in presets :
+				line = f"\n- {preset}"
+				if len(pages[-1]) + len(line) > 2000 :
+					pages.append("")
+				pages[-1] += line
+			await send_response(interaction, pages[0], ephemeral=True)
+			for page in pages[1 :] :
+				await interaction.followup.send(page, ephemeral=True)
+			return
+
+		name = (name or "").strip()
+		# Matched without case, like the reason menu does, and on the stored spelling when removing.
+		existing = next((preset for preset in presets if preset.lower() == name.lower()), None)
+		if operation.value == "add" :
 			if not name :
 				return await send_response(interaction, "Please provide a name for the ban preset.", ephemeral=True)
-			existing = ConfigTransactions().config_key_get(interaction.guild.id, "BAN_PRESET", key_value=name)
-			if existing :
-				return await send_response(interaction, f"Ban preset `{name}` already exists.", ephemeral=True)
-			ConfigTransactions().config_unique_add(interaction.guild.id, "BAN_PRESET", name)
-			queue().add(ConfigUtils.log_change(interaction.guild, {"BAN_PRESET" : f"added preset `{name}`"},
+			if name.lower() == "custom" :
+				return await send_response(interaction, "`Custom` is the option for writing your own reason, please pick another name.",
+				                           ephemeral=True)
+			if len(presets) >= FREE_PRESETS and not existing and not AccessControl().is_premium(guild_id) :
+				return await AccessControl().offer_premium(interaction)
+			# config_key_add compares in the database, whose collation can also match accented spellings.
+			if existing or not ConfigTransactions().config_key_add(guild_id, BAN_PRESET_KEY, name, overwrite=False) :
+				return await send_response(interaction, f"Ban preset `{existing or name}` already exists.", ephemeral=True)
+			queue().add(ConfigUtils.log_change(interaction.guild, {BAN_PRESET_KEY : f"added preset `{name}`"},
 			                                   user_name=interaction.user.mention))
 			await send_response(interaction, f"Added ban preset `{name}`.", ephemeral=True)
 		elif operation.value == "remove" :
 			if not name :
 				return await send_response(interaction, "Please provide the name of the ban preset to remove.", ephemeral=True)
-			existing = ConfigTransactions().config_key_get(interaction.guild.id, "BAN_PRESET", key_value=name)
 			if not existing :
 				return await send_response(interaction, f"Ban preset `{name}` does not exist.", ephemeral=True)
-			ConfigTransactions().config_unique_remove(interaction.guild.id, "BAN_PRESET", name)
-			queue().add(ConfigUtils.log_change(interaction.guild, {"BAN_PRESET" : f"removed preset `{name}`"},
+			ConfigTransactions().config_key_remove(guild_id, BAN_PRESET_KEY, existing)
+			queue().add(ConfigUtils.log_change(interaction.guild, {BAN_PRESET_KEY : f"removed preset `{existing}`"},
 			                                   user_name=interaction.user.mention))
-			await send_response(interaction, f"Removed ban preset `{name}`.", ephemeral=True)
+			await send_response(interaction, f"Removed ban preset `{existing}`.", ephemeral=True)
 
 	# ============================================================
 	@app_commands.command(name="search_bans", description="Search bans for specific words.")

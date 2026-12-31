@@ -42,7 +42,7 @@ from sqlalchemy import inspect, or_, select
 from classes.ban import retention
 from database.current import (AppealMsgs, Appeals, BanMessages, BanReports, BanStatusHistory,
                               BanSuppressions, Bans, Proof, Servers,
-                              Staff, StaffChannelMessages, WarningEvidence, Warnings)
+                              Staff, StaffChannelMessages, TempBans, WarningEvidence, Warnings)
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.DatabaseController import DatabaseTransactions
 
@@ -66,6 +66,7 @@ SECTIONS = {
 	"ban_status_history"  : "Every status those bans have had, when it changed and who changed it. Bans from before "
 	                        "this was recorded have no history from before then",
 	"delivered_copies"    : "Servers that received a copy of one of those bans (Art. 19 recipients)",
+	"temporary_bans"      : "When temporary bans of the user that still stand will be lifted",
 	"evidence"            : "Evidence for those bans, or filed against the user. The attachments are in "
 	                        "evidence/<ban_id>/; evidence/manifest.csv says which file belongs to which row",
 	"appeals"             : "Appeals against those bans",
@@ -144,6 +145,7 @@ def collect(user_id: int) -> dict[str, list[dict]] :
 		                          .order_by(BanReports.created_at, BanReports.id)).all()
 		warnings = session.scalars(select(Warnings).where(Warnings.user_id == user_id)
 		                           .order_by(Warnings.created_at)).all()
+		temp_bans = session.scalars(select(TempBans).where(TempBans.user_id == user_id)).all()
 		warning_ids = [warning.id for warning in warnings]
 		warning_evidence = session.scalars(select(WarningEvidence)
 		                                   .where(or_(WarningEvidence.warning_id.in_(warning_ids),
@@ -163,6 +165,7 @@ def collect(user_id: int) -> dict[str, list[dict]] :
 			"bans"                : ban_rows,
 			"ban_status_history"  : [_row(h) for h in history],
 			"delivered_copies"    : [_row(c, server_name=server_names.get(c.server_id)) for c in copies],
+			"temporary_bans"      : [_row(t, server_name=server_names.get(t.guild_id)) for t in temp_bans],
 			"evidence"            : [_row(p) for p in evidence],
 			"appeals"             : [_row(a) for a in appeals],
 			"appeal_messages"     : [_row(m) for m in appeal_msgs],

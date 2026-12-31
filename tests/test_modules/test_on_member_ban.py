@@ -56,10 +56,10 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		# that we can actually post there), so patch that rather than bot.get_channel.
 		self.resolve_ban_channel = self.stack.enter_context(
 			patch("listeners.on_member_ban.resolve_ban_channel", new=AsyncMock()))
-		# send_message is an async function, so patch() would auto-create an AsyncMock whose
-		# un-awaited coroutine (queue().add(send_message(...))) triggers warnings. Use a plain mock.
-		self.send_message = self.stack.enter_context(
-			patch("listeners.on_member_ban.send_message", new=MagicMock()))
+		# share_ban is an async function, so patch() would auto-create an AsyncMock whose un-awaited
+		# coroutine (queue().add(share_ban(...))) triggers warnings. Use a plain mock.
+		self.share_ban = self.stack.enter_context(
+			patch("listeners.on_member_ban.server_group.share_ban", new=MagicMock()))
 
 		# Sensible defaults: no existing ban row, mod channel set, server not hidden, no premium.
 		self.BanTransactions.return_value.get.return_value = None
@@ -97,7 +97,6 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		# Construct the cog without __init__ (which registers discord views).
 		self.cog = BanEvents.__new__(BanEvents)
 		self.cog.bot = self.bot
-		self.cog.cross_ban = MagicMock()  # avoid creating un-awaited coroutines in the premium path
 
 	# ============================================================
 	def tearDown(self) :
@@ -141,7 +140,6 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		self.BanChecker.assert_called_once()
 		self.checker.short_run.assert_awaited_once()
 		self.checker.send_review_prompt.assert_awaited_once_with(self.guild)
-		self.send_message.assert_not_called()   # no owner DM from the listener any more
 
 	# ============================================================
 	async def test_missing_mod_channel_still_auto_hides(self) :
@@ -151,23 +149,6 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		self.checker.get_status.return_value = HIDE
 		await self.cog.on_member_ban(self.guild, self.user)
 		self.checker.evaluate_ban.assert_awaited_once_with(self.guild, server_only=False)
-
-	# ============================================================
-	async def test_cross_ban_notice_is_skipped_without_a_mod_channel(self) :
-		# The cross-ban summary names the banned user, so it goes to the mod channel or nowhere -
-		# never to the fallback channel. The cross-bans themselves must still happen.
-		self.resolve_ban_channel.return_value = None
-		self.checker.get_status.return_value = PROMPT
-		self.ConfigData.return_value.get_key.return_value = True
-		self.AccessControl.return_value.is_premium.return_value = True
-		server = MagicMock()
-		server.id, server.name = 1, "A"
-		self.ServerTransactions.return_value.get_owners_servers.return_value = [server]
-
-		await self.cog.on_member_ban(self.guild, self.user)
-
-		self.cog.cross_ban.assert_called_once()
-		self.send_message.assert_not_called()
 
 	# ============================================================
 	async def test_hidden_server_records_silently_and_stops(self) :
@@ -206,25 +187,28 @@ class OnMemberBan(unittest.IsolatedAsyncioTestCase) :
 		await self.cog.on_member_ban(self.guild, self.user)
 		self.checker.send_review_prompt.assert_awaited_once_with(self.guild)
 		self.checker.evaluate_ban.assert_not_awaited()
-		self.cog.cross_ban.assert_not_called()   # premium off by default
+		self.share_ban.assert_not_called()   # premium off by default
 
 	# ============================================================
-	async def test_premium_cross_ban_mirrors_to_owner_servers(self) :
-		self.checker.get_status.return_value = PROMPT
+	async def test_premium_cross_ban_is_shared_with_the_server_group(self) :
 		self.ConfigData.return_value.get_key.return_value = True
 		self.AccessControl.return_value.is_premium.return_value = True
-		# NOTE: `name=` is a reserved MagicMock kwarg, so set .name explicitly.
-		server_a, server_b = MagicMock(), MagicMock()
-		server_a.id, server_a.name = 1, "A"
-		server_b.id, server_b.name = 2, "B"
-		self.ServerTransactions.return_value.get_owners_servers.return_value = [server_a, server_b]
 
 		await self.cog.on_member_ban(self.guild, self.user)
 
-		self.assertEqual(self.cog.cross_ban.call_count, 2)
-		# The mod channel is notified, and the review prompt is still shown for a shareable ban.
-		self.send_message.assert_called()
+		self.share_ban.assert_called_once_with(self.bot, self.guild, self.user)
+		self.queue.return_value.add.assert_called_once_with(self.share_ban.return_value)
+		# The review prompt is still shown for a shareable ban.
 		self.checker.send_review_prompt.assert_awaited_once_with(self.guild)
+
+	# ============================================================
+	async def test_cross_ban_needs_the_setting_and_premium(self) :
+		for setting, premium in ((True, False), (False, True)) :
+			with self.subTest(setting=setting, premium=premium) :
+				self.ConfigData.return_value.get_key.return_value = setting
+				self.AccessControl.return_value.is_premium.return_value = premium
+				await self.cog.on_member_ban(self.guild, self.user)
+				self.share_ban.assert_not_called()
 
 
 if __name__ == "__main__" :

@@ -8,6 +8,8 @@ from discord.ext import commands
 from discord_py_utilities.bans import ban_user, dm_user
 from discord_py_utilities.messages import send_message, send_response
 
+from classes.access import AccessControl
+from classes.ban import temp_ban
 from classes.bans import Bans
 from classes.replies import reply
 from database.transactions.BanTransactions import BanTransactions
@@ -29,16 +31,21 @@ class Tools(commands.Cog, description="Moderation tools for managing bans, kicks
 		Choice(name="Silent", value="[silent]"),
 		Choice(name="Hidden", value="[hidden]")
 	])
+	@app_commands.describe(days="[PREMIUM] Lift the ban after this many days. Leave empty for a permanent ban.")
 	async def ban(self, interaction: discord.Interaction, user: discord.User, ban_type: Choice[str] = "",
-	              inform: bool = True, clean: bool = False) :
+	              inform: bool = True, clean: bool = False, days: app_commands.Range[int, 1, temp_ban.MAX_DAYS] = None) :
 		"""
 		Bans a specified user from the server. This command offers options for silent bans, message cleaning, and whether to notify the user. A reason for the ban will be requested.
+
+		Premium: fill in `days` for a temporary ban. BanWatch lifts it after that many days, here and in the servers it was cross-banned to. Temporary bans are always hidden from other communities.
 
 		**Permissions:**
 		- Requires `Ban Members` permission.
 		"""
 		# await interaction.response.defer(ephemeral=True)
-		view = SelectReason(guild_id=interaction.guild.id)
+		if days and not AccessControl().is_premium(interaction.guild.id) :
+			return await AccessControl().offer_premium(interaction)
+		view = SelectReason(guild_id=interaction.guild.id, include_presets=True)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()
@@ -46,6 +53,9 @@ class Tools(commands.Cog, description="Moderation tools for managing bans, kicks
 			ban_type = ban_type.value
 		if reason == "custom" :
 			reason = await send_modal(view.interaction, "What is the reason for the ban?", "Ban Reason")
+		if days :
+			await temp_ban.ban(interaction, user, reason, days, inform=inform, clean=clean)
+			return None
 		await ban_user(interaction, user, ban_type, reason, inform=inform, clean=clean, ban_class=Bans())
 
 	# ============================================================
@@ -64,7 +74,7 @@ class Tools(commands.Cog, description="Moderation tools for managing bans, kicks
 		**Permissions:**
 		- Requires `Ban Members` permission.
 		"""
-		view = SelectReason(guild_id=interaction.guild.id)
+		view = SelectReason(guild_id=interaction.guild.id, include_presets=True)
 		await send_message(interaction.channel, "Select your reason.", view=view)
 		await view.wait()
 		reason = view.get_reason()

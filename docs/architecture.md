@@ -93,20 +93,21 @@ flowchart TD
     VERDICT -->|HIDE| EVAL(["evaluate_ban<br/>store as hidden, stop"])
     VERDICT -->|anything else| PREMIUM{"Premium cross-ban<br/>enabled?"}
 
-    PREMIUM -->|yes| MIRROR["Ban the user in the<br/>owner's other servers"]
-    PREMIUM -->|no| PROMPT
-    MIRROR --> NOTIFY{"Mod channel<br/>available?"}
-    NOTIFY -->|yes| SUMMARY["Post the cross-ban summary"]
-    NOTIFY -->|no| SKIP["Skip the summary<br/>it names the banned user"]
-    SUMMARY --> PROMPT
-    SKIP --> PROMPT
+    PREMIUM -->|yes| MIRROR["Queue share_ban: ban the user in the<br/>owner's selected servers, then post<br/>the results in the mod channel"]
+    PREMIUM -->|no| TIP["No premium: queue cross_ban_tip<br/>at most one message a month per owner"]
+    TIP --> PROMPT
+    MIRROR --> PROMPT
 
     PROMPT["send_review_prompt"] --> HASCH{"Usable<br/>mod channel?"}
     HASCH -->|yes| BUTTONS(["Post 'share this ban?'<br/>+ action buttons"])
     HASCH -->|no| WARN(["Warn the server in a random<br/>channel — no ban details"])
 ```
 
-`listeners/on_member_ban.py`, `classes/ban/BanChecker.py:short_run`.
+`listeners/on_member_ban.py`, `classes/ban/BanChecker.py:short_run`, `classes/ban/server_group.py`.
+
+The results of a cross-ban name the banned user, so without a usable mod channel they are not posted; the bans still
+happen. With `unban_sync` on, `listeners/on_member_unban.py` queues `share_unban`, which lifts only the bans whose Discord
+reason says `share_ban` made them from that exact ban.
 
 The pre-check is deliberately cheap: only the string-only auto-hide rules run on every ban.
 The full rule set runs later, when a moderator actually presses a button.
@@ -421,6 +422,7 @@ erDiagram
     BANS ||--o{ BAN_STATUS_HISTORY : "changed status in"
     BANS ||--o{ APPEALS : "appealed by"
     APPEALS ||--o{ APPEAL_MSGS : "discussed in"
+    SERVERS ||--o{ TEMP_BANS : "will lift"
     WARNINGS ||--o{ WARNING_EVIDENCE : "evidenced by"
 
     SERVERS {
@@ -500,6 +502,12 @@ erDiagram
         bigint user_id
         bigint guild_id FK
         string reason
+    }
+    TEMP_BANS {
+        bigint id PK
+        bigint user_id
+        bigint guild_id FK
+        datetime expires_at
     }
     WARNING_EVIDENCE {
         int id PK

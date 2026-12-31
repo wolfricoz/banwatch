@@ -5,6 +5,7 @@ import os
 
 import aiohttp
 
+from classes import premium_tips
 from classes.access import AccessControl
 from database.current import Servers as dbServers
 from database.transactions.ServerTransactions import ServerTransactions
@@ -71,6 +72,9 @@ class Servers:
 							server_id,
 							premium=res.get('premium')
 						)
+						# A dashboard that doesn't send this yet leaves what is stored alone.
+						if 'trial_ends_at' in res :
+							await asyncio.to_thread(premium_tips.store_trial, server_id, res['trial_ends_at'])
 
 						logging.info(f"Server {server_id} updated: {res}")
 

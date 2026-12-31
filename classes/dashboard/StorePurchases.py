@@ -16,6 +16,21 @@ import discord
 
 BOT = "banwatch"
 
+# What each premium command does, for the reply in a server without premium. The key is the command's full name.
+FEATURES = {
+	"premium remove_deleted"  : "**Remove deleted accounts** clears deleted Discord accounts from your members and ban list in one go.",
+	"premium bot_trap_button" : "**The bot trap button** bans spam bots the moment they click it.",
+	"premium bot_trap_role"   : "**The bot trap role** bans bots that grab every role they can.",
+	"premium toggle_feature"  : "**Premium features** share your bans, unbans and warnings with your other servers, or send you every ban in the network.",
+	"premium server_group"    : "**Server groups** let one ban count in all your servers, and you choose which ones.",
+	"premium ban_presets"     : "**Ban presets** put your own reasons on top of the ban menu. One preset is free, premium has no limit.",
+	"premium search_bans"     : "**Search bans** finds every ban in your server with a certain word in the reason.",
+	"premium copy_bans"       : "**Copy bans** brings the whole ban list of another server you own to this one.",
+	"warnings punishments"    : "**Automatic punishments** time out, kick or ban a member who reaches the number of warnings you choose.",
+	"ban"                     : "**Temporary bans** lift themselves after the number of days you choose, in all your servers.",
+}
+TRIAL = "Your first subscription on our website starts with a **30-day free trial**, and covers all our bots in this server."
+
 # The dashboard passes the new dates on to every bot before it answers.
 TIMEOUT = aiohttp.ClientTimeout(total=60)
 
@@ -104,18 +119,21 @@ async def _tell_buyer(bot: discord.Client, purchase: dict) -> None :
 		logging.info(f"Could not tell the buyer of purchase {purchase.get('id')} that it was paid for twice: {e}")
 
 
-def premium_embed() -> discord.Embed :
-	"""What a server without premium gets to see."""
-	return discord.Embed(title="Premium only", description="This command is only for premium servers.",
-	                     color=discord.Color.gold())
+def premium_embed(command: str | None = None) -> discord.Embed :
+	"""What a server without premium gets to see. command: the full name of the command they tried."""
+	feature = FEATURES.get(command, "This command is only for premium servers.")
+	return discord.Embed(title="Premium only", description=f"{feature}\n\n{TRIAL}", color=discord.Color.gold())
 
 
-def premium_buttons() -> discord.ui.View :
-	"""The ways to get premium: Discord's own buy button when there is something for sale, and the dashboard."""
+def premium_buttons(guild_id: int | None = None) -> discord.ui.View :
+	"""The ways to get premium: Discord's own buy button when there is something for sale, and the dashboard: the
+	server's own premium page when guild_id is given."""
 	view = discord.ui.View(timeout=None)
 	if _for_sale :
 		view.add_item(discord.ui.Button(style=discord.ButtonStyle.premium, sku_id=_for_sale))
 	url = os.getenv("DASHBOARD_URL") or ""
 	if url.startswith(("http://", "https://")) :
+		if guild_id :
+			url = f"{url.rstrip('/')}/banwatch/{guild_id}/premium"
 		view.add_item(discord.ui.Button(style=discord.ButtonStyle.link, label="Get premium on our website", url=url))
 	return view

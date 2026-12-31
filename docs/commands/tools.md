@@ -21,9 +21,11 @@ are equally valid here.
 
 ### `ban`
 
-**Usage:** `/tools ban <user> <ban_type> <inform> <clean>`
+**Usage:** `/tools ban <user> <ban_type> <inform> <clean> <days>`
 
 > Bans a specified user from the server. This command offers options for silent bans, message cleaning, and whether to notify the user. A reason for the ban will be requested.
+
+Premium: fill in `days` for a temporary ban. BanWatch lifts it after that many days, here and in the servers it was cross-banned to. Temporary bans are always hidden from other communities.
 
 **Permissions:**
 - Requires `Ban Members` permission.

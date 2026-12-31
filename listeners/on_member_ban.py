@@ -2,16 +2,15 @@ import logging
 
 import discord
 from discord.ext import commands
-from discord_py_utilities.messages import send_message
 
-from classes import staffcopies
+from classes import premium_tips, staffcopies
 from classes.access import AccessControl
+from classes.ban import server_group
 from classes.ban.BanChecker import BanChecker, BanCheckerStatus
 from classes.ban.ban_channel import resolve_ban_channel
 from classes.bans import Bans
 from classes.configdata import ConfigData
 from classes.queue import queue
-from database.current import Servers
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.SuppressionTransactions import SuppressionTransactions
@@ -92,46 +91,18 @@ class BanEvents(commands.Cog) :
 			await ban_checker.evaluate_ban(guild, server_only=False)
 			return
 
-		# PREMIUM: automatically mirror a shareable ban into the owner's other servers.
-		logging.info(ConfigData().get_key(guild.id, "cross_ban", False))
+		# PREMIUM: automatically mirror a shareable ban into the owner's other servers. One task, so its
+		# summary can say what really happened in each of them.
 		if ConfigData().get_key(guild.id, "cross_ban", False) is True and AccessControl().is_premium(guild.id):
-			logging.info("Cross-ban with premium")
-			servers = ServerTransactions().get_owners_servers(owner_id=guild.owner.id)
-			server_names = []
-			for server in servers :
-				logging.info(f"Premium cross-ban with server {server.name} ({server.id})")
-				queue().add(self.cross_ban(server, guild, user))
-				server_names.append(server.name)
-			# Names the banned user, so mod channel or nowhere - the cross-bans themselves still run.
-			if mod_channel is not None :
-				queue().add(send_message(mod_channel, f"Cross-banned user {user}({user.id}) in servers: {', '.join(server_names)}"), priority=0)
+			queue().add(server_group.share_ban(bot, guild, user))
+		elif not AccessControl().is_premium(guild.id):
+			queue().add(premium_tips.cross_ban_tip(bot, guild))
 
 		# Not auto-hidden: always show the review buttons. They run the REAL check and persist the ban
 		# when a moderator acts, so nothing is written here.
 		logging.info("starting to update banlist and informing other servers")
 		await ban_checker.send_review_prompt(guild)
 
-
-	# ============================================================
-	async def cross_ban(self, server: Servers, guild, user) :
-		if server.id == guild.id :
-			return
-		target_guild = self.bot.get_guild(server.id)
-		if target_guild is None :
-			target_guild = await self.bot.fetch_guild(server.id)
-		if target_guild is None :
-			logging.warning(f"Could not find guild {server.id} to cross-ban {user}")
-			return
-		try :
-			await target_guild.ban(user, reason=f"Cross-ban from {guild.name} with ban id: {user.id + guild.id}",
-			                       delete_message_days=0)
-			logging.info(f"Cross-banned {user} in {target_guild.name}({target_guild.id})")
-		except discord.Forbidden :
-			logging.warning(f"Missing permissions to cross-ban {user} in {target_guild.name}({target_guild.id})")
-			return
-		except discord.HTTPException as e :
-			logging.error(f"HTTP Exception when cross-banning {user} in {target_guild.name}({target_guild.id}): {e}")
-			return
 
 async def setup(bot) :
 	await bot.add_cog(BanEvents(bot))

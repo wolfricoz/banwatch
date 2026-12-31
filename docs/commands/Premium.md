@@ -67,6 +67,20 @@ This feature is currently a test; if you have feedback on how to improve its eff
 
 ---
 
+### `server_group`
+
+**Usage:** `/premium server_group`
+
+> Opens a menu with your other servers that use BanWatch. Selected servers get the bans made in this server when `cross_ban` is on, its unbans when `unban_sync` is on, and can see its warnings when `shared_warnings` is on. All your servers are selected until you leave one out.
+
+Unban sync only lifts bans that `cross_ban` made from that exact ban. A server's own bans always stay.
+
+**Permissions:**
+- You must own this server and the other servers.
+- `Premium Server`
+
+---
+
 ### `ban_presets`
 
 **Usage:** `/premium ban_presets <operation> <name>`
@@ -76,7 +90,7 @@ Allows adding, removing, and listing presets.
 
 **Permissions:**
 - `Manage Server`
-- `Premium Server`
+- One preset is free, more need a `Premium Server`.
 
 ---
 

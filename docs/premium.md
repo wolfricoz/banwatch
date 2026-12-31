@@ -46,12 +46,42 @@ Most servers don't need this; the normal join-time warnings are usually enough.
 
 If you run more than one server, a ban made in your main server is automatically
 applied to the others you own. You only need to enable it on the main server.
+Afterwards BanWatch posts in your mod channel where the user was banned, where
+they already were, and where it failed and why. A ban without a real reason is
+not copied.
+
+**Choose your servers** — `/premium server_group`
+
+All your servers take part until you leave one out in this menu. Only the server
+owner can use it, and only servers with the same owner are listed.
+
+**Unban sync** — `/premium toggle_feature`
+
+With `unban_sync` on, unbanning someone in your main server also lifts the bans
+that cross-ban made from that ban. A ban that your other server made itself
+stays, also when a moderator there used the Cross-Ban button. Cross-bans from
+before this feature existed stay too.
+
+**Shared warnings** — `/premium toggle_feature`
+
+Turn on `shared_warnings` in a server, and the moderators of your other servers
+see its warnings in `/warnings manage`. They can only read them, and the warnings
+don't count towards punishments there. When a member is warned, your warning log
+also says how many warnings they have in your other servers. Leave servers out
+with `/premium server_group`.
 
 ## Faster moderation
 
+**Temporary bans** — `/ban` with `days`
+
+Fill in a number of days (1 to 365), and BanWatch lifts the ban when they are over.
+With `cross_ban` on, the ban also counts in your selected servers, and ends there at
+the same time. Temporary bans are always hidden from other communities. A ban that
+was already running is still lifted if your premium ends.
+
 **Ban presets** — `/premium ban_presets`
 
-Save common ban reasons as presets so your team can apply consistent, ready-made
+Your first preset is free. Save common ban reasons as presets so your team can apply consistent, ready-made
 reasons in a couple of clicks instead of retyping them each time.
 
 ## Turning features on and off
@@ -69,6 +99,14 @@ You can also buy it in the bot's Discord store, when the bot shows a buy button 
 without premium, and pick the button under the answer. Both ways give the same premium.
 
 Whoever bought premium in Discord manages it there, under **User Settings > Subscriptions**.
+
+Your first subscription on the dashboard starts with a 30-day free trial.
+
+## Messages about premium
+
+BanWatch sometimes posts about premium in your mod channel: a week after it joins,
+after a ban when you own more servers (at most once a month), and before a free trial
+ends. Turn these off with `/config toggles`, key `premium_tips`.
 
 ## Related pages
 
