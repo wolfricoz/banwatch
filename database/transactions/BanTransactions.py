@@ -335,6 +335,16 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 					     Servers.hidden.is_(False)))).unique().all()
 
 	# ============================================================
+	def get_awaiting_evidence(self) :
+		"""The bans that wait for evidence from their server, longest waiting first. A disputed ban whose server added
+		evidence is in get_all_pending() instead."""
+		with self.createsession() as session :
+			return session.scalars(
+				Select(Bans).join(Servers).options(joinedload(Bans.proof), joinedload(Bans.guild)).where(
+					and_(Bans.status.in_(EVIDENCE_REQUESTED), ~DISPUTED_IN_REVIEW, Servers.deleted_at.is_(None),
+					     Servers.hidden.is_(False))).order_by(Bans.status_changed_at)).unique().all()
+
+	# ============================================================
 	def count(self, result_type="all", server_id = None) :
 		"""How many bans there are, of one kind or in total, optionally for one server.
 

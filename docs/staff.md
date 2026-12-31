@@ -30,6 +30,14 @@ As you can see there are four buttons, each button has its own unique function w
 * Inform Server: This hides the ban, withdraws any copies other servers have, and asks the server that made the ban for evidence with the message you pick. When the server adds evidence, the ban comes back to this queue.
 * Hide Ban: If no proof is provided or the proof is insufficient, we will hide the ban; this means the ban wont be broadcasted and can not be viewed by regular users.
 
+**Bans awaiting evidence:** the daily post of pending bans also lists the bans that still wait for evidence from their
+server, disputed ones included, the longest waiting first. You don't have to act on them, but you can decide without the server:
+* **Verify** makes the ban *verified* and shares it. When there is no evidence on record, you are asked to add it first.
+  When there already is, review it before you verify.
+* **Hide** makes the ban *rejected*, so it stays hidden and no longer waits.
+
+If the banned user reported the ban, either decision closes the report and tells the reporter the outcome.
+
 **Criminal allegations:** Banwatch does not carry them. When a reason accuses the user of a crime (grooming,
 paedophilia, a conviction, ...), use Change Reason to describe the behaviour that was observed, or replace it with the
 neutral ToS statement. The daily redaction does the latter automatically for the redact terms (`/checklist`).
