@@ -4,6 +4,9 @@ The website reads the database itself, but every change goes through here, so th
 these decisions and the copies in Discord follow. The caller is trusted to have checked the person's login; whether
 that person is Banwatch staff, and whether the evidence is that server's, is checked again here.
 """
+import asyncio
+import base64
+import binascii
 import logging
 from typing import Literal
 
@@ -11,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from api.auth.auth import Auth
-from classes import banreview, evidencereview
+from classes import banreview, evidenceredaction, evidencereview
 from classes.access import AccessControl
 from classes.queue import queue
 from database.transactions.BanTransactions import BanTransactions
@@ -19,12 +22,23 @@ from database.transactions.ProofTransactions import ProofTransactions
 
 router = APIRouter()
 
+PNG = b"\x89PNG\r\n\x1a\n"
+# Seconds to wait for Discord to take a picture. The website waits a little longer than this.
+UPLOAD_TIMEOUT = 45
+
 
 class EvidenceDecision(BaseModel) :
 	"""A staff decision on evidence. `expected` is the mark shown when they decided."""
 	staff_id: int
 	action: Literal["public", "confidential", "hidden", "delete"]
 	expected: str
+
+
+class Redaction(BaseModel) :
+	"""A redacted copy (PNG, base64) of one picture of evidence. file_id is its Discord attachment id."""
+	staff_id: int
+	file_id: int
+	image: str = Field(max_length=8_000_000)
 
 
 class RemovalRequest(BaseModel) :
@@ -76,6 +90,32 @@ async def review_evidence(proof_id: int, decision: EvidenceDecision, request: Re
 		raise HTTPException(status_code=409, detail=evidencereview.CHANGED)
 	queue().add(evidencereview.after_mark(bot, proof_id, staff), priority=2)
 	return {"message" : f"Evidence marked {evidencereview.LABELS[decision.action].lower()}."}
+
+
+# ============================================================
+@router.post("/evidence/{proof_id}/redact")
+async def redact_evidence(proof_id: int, redaction: Redaction, request: Request) :
+	"""Replaces a picture with its redacted copy. Answers once Discord has it, because the original is gone after that."""
+	await _verify(request)
+	_require_staff(redaction.staff_id)
+	try :
+		image = base64.b64decode(redaction.image, validate=True)
+	except binascii.Error :
+		image = b""
+	if not image.startswith(PNG) :
+		raise HTTPException(status_code=422, detail="The redacted image must be a PNG.")
+	bot = request.app.state.bot
+	# The bot runs on its own loop in another thread, and its Discord connection only works there.
+	replacing = asyncio.wrap_future(asyncio.run_coroutine_threadsafe(
+		evidenceredaction.replace_file(bot, proof_id, redaction.file_id, image, redaction.staff_id), bot.loop))
+	# Not wait_for: that would cancel an upload that Discord may already have accepted.
+	done, _ = await asyncio.wait({replacing}, timeout=UPLOAD_TIMEOUT)
+	if not done :
+		raise HTTPException(status_code=409, detail="Discord is slow. The picture may still be replaced: check it in a minute.")
+	if refusal := replacing.result() :
+		raise HTTPException(status_code=404 if refusal == evidencereview.GONE else 409, detail=refusal)
+	queue().add(evidenceredaction.after_replace(bot, proof_id, f"<@{redaction.staff_id}> on the website"), priority=2)
+	return {"message" : "Picture replaced with the redacted one."}
 
 
 # ============================================================

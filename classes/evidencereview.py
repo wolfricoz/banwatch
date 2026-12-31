@@ -161,7 +161,17 @@ async def post(bot, evidence: Proof, files: list | None = None) :
 # ============================================================
 async def repost(bot, proof_id: int) -> None :
 	"""Posts evidence that still waits for a decision again, for the daily post (classes/tasks.py), and deletes its
-	previous post: only one post is recorded, so an older one would keep its buttons for good."""
+	previous post: only one post is recorded, so an older one would keep its buttons for good.
+
+	Under the redaction lock: a picture replaced after this read it would otherwise be posted once more. One replaced
+	later is no problem, as evidenceredaction.after_replace() deletes this post too."""
+	from classes.evidenceredaction import file_lock
+	async with file_lock :
+		await _repost(bot, proof_id)
+
+
+# ============================================================
+async def _repost(bot, proof_id: int) -> None :
 	evidence = ProofTransactions().get_one(proof_id)
 	if evidence is None or evidence.status not in WAITING :
 		return  # decided while this waited in the queue
@@ -280,7 +290,7 @@ async def remove_from_thread(bot, evidence: Proof, forget: bool = True) -> None 
 	"""Deletes the recorded copies in the ban's thread. Copies from before they were recorded can't be found, so staff
 	get a note when there may be one."""
 	copies = evidence.get_thread_messages()
-	failed = await _delete_recorded(bot, evidence, forget) if copies else []
+	failed = await delete_recorded(bot, evidence, forget) if copies else []
 	# submitted_by is recorded for all evidence since approval was introduced, and that is always tracked.
 	untracked = evidence.thread_messages is None and evidence.submitted_by is None and evidence.ban.message
 	if not failed and not untracked :
@@ -293,7 +303,7 @@ async def remove_from_thread(bot, evidence: Proof, forget: bool = True) -> None 
 
 
 # ============================================================
-async def _delete_recorded(bot, evidence: Proof, forget: bool = True) -> list[list[int]] :
+async def delete_recorded(bot, evidence: Proof, forget: bool = True) -> list[list[int]] :
 	"""Deletes the recorded thread copies and, with forget, their record. Returns the ones that are still there."""
 	copies = evidence.get_thread_messages()
 	failed = []
@@ -350,7 +360,7 @@ async def _clear_thread(bot, ban_id: int) -> bool :
 	done, unrecorded = True, []
 	for evidence in ProofTransactions().get_to_clear(ban_id) :
 		if evidence.get_thread_messages() :
-			done = not await _delete_recorded(bot, evidence) and done
+			done = not await delete_recorded(bot, evidence) and done
 		else :
 			unrecorded.append(evidence)
 	if unrecorded :

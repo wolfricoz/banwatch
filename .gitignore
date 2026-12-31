@@ -7,6 +7,8 @@
 # env files anywhere (the tests/ copies were previously tracked - untracked via git rm --cached)
 **/main.env
 *.env
+/.env.part-*
+/.update-pending
 /plans.text
 /test.json
 /test.text

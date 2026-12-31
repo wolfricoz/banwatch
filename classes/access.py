@@ -5,6 +5,7 @@ import discord
 from discord import app_commands
 
 from classes.configer import Configer
+from classes.dashboard import StorePurchases
 from classes.singleton import Singleton
 from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StaffTransactions import StaffTransactions
@@ -106,7 +107,8 @@ class AccessControl(metaclass=Singleton) :
 			result = self.is_premium(interaction.guild.id)
 			if not result :
 				await interaction.response.send_message(
-					"This command is premium only",
+					embed=StorePurchases.premium_embed(),
+					view=StorePurchases.premium_buttons(),
 					ephemeral=True
 				)
 			return result

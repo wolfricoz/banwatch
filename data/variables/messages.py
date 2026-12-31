@@ -28,7 +28,7 @@ evidence_message_template = (
   "\n Type `cancel` to cancel."
   "\nPlease avoid uploading:"
   "\n* Personal information (irl information such as a persons name, date of birth, where they live, government documentation, etc)"
-  "\n* We recommend you blur out any usernames or profile pictures of other users in the evidence for user safety."
+  "\n* We recommend you blur out any usernames or profile pictures of other users in the evidence for user safety. This free tool does it for you: <https://strykerdevelopment.com/moderator-tools/screenshot-redactor>"
   "\n* Please do not upload any illegal content such as CP. If you have evidence of this please contact the authorities and Discord Trust & Safety immediately."
   "\n* Please sufficiently black out any NSFW content in the evidence; we prefer to not broadcast NSFW content"
   "\n\n**Forwarded Messages are now officially supported.**")

@@ -35,6 +35,7 @@ from classes.devroom import notify_audit
 from classes.permissions_notice import DEFAULT_CHANNEL_PERMS, bot_role_name, format_permissions
 from classes.replies import reply
 from classes.sentry_privacy import redact_arguments
+from classes.settings import number
 from data.variables.messages import BotMessages
 
 # Permissions that only exist server-wide; channel permission overrides don't offer them.
@@ -47,10 +48,10 @@ LOG_DIR = "logs"
 LOG_FILE = os.path.join(LOG_DIR, "log.txt")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 # How often (seconds) buffered log records are flushed to disk. Clamped 5-30s.
-LOG_FLUSH_INTERVAL = min(max(int(os.getenv("LOG_FLUSH_INTERVAL", "10")), 5), 30)
+LOG_FLUSH_INTERVAL = min(max(number("LOG_FLUSH_INTERVAL", 10), 5), 30)
 # Max records to buffer before forcing a flush (a safety cap; the timer normally
 # drives flushing well before this is reached).
-LOG_BUFFER_CAPACITY = int(os.getenv("LOG_BUFFER_CAPACITY", "5000"))
+LOG_BUFFER_CAPACITY = number("LOG_BUFFER_CAPACITY", 5000)
 # Optional base URL to build a clickable Sentry link from an event id, e.g.
 # https://your-org.sentry.io/issues/?query=
 SENTRY_URL = os.getenv("SENTRY_URL")

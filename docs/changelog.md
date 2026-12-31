@@ -34,10 +34,15 @@ top.
 - When a ban is no longer shared, its evidence also leaves the channel where
   moderators of other servers could read it. When a ban is deleted, the original
   evidence and its files are deleted too.
+- **Premium in Discord.** Premium bought in the bot's Discord store counts right
+  away, in all our bots. See [Premium](premium.md#getting-premium).
 - Asking to **remove evidence** hides it from other servers at once; staff then
   delete it or keep it.
 - New **Evidence page** on the dashboard, with the status of the evidence for
   your server's bans.
+- New [screenshot redactor](https://strykerdevelopment.com/moderator-tools/screenshot-redactor)
+  on the website: it finds the names and avatars in a Discord screenshot and
+  blacks them out. Everyone can use it, and it also works on evidence pictures.
 
 ## 3.4 — Warning system
 

@@ -6,7 +6,7 @@ nav_order: 15
 
 # Privacy Policy
 
-Last updated: 24-12-2026
+Last updated: 27-12-2026
 
 This policy explains what Banwatch does with personal data, why, who receives it, how long it is kept, and what you can do about it. "Servers" means Discord servers (called guilds in Discord's API).
 
@@ -28,6 +28,7 @@ Almost everything comes from the servers that use Banwatch, not from you.
 - Your Discord user ID, and your username when a message about the ban is shown
 - The server that banned you, and the moderator's name
 - The ban reason, as the server wrote it or as chosen from Banwatch's list of standard reasons
+- For a ban that a server copied from another server's ban (a cross-ban): which ban it was copied from
 - Evidence the server added: text, and screenshots or other files. For each piece: who may see it, who submitted it, which Banwatch staff member decided on it, and who asked for its removal, with the dates
 - Status: whether the ban is waiting for review, waiting for evidence, disputed by you, shared, shared from before the server added Banwatch and not checked yet, shared with evidence reviewed by Banwatch staff ("verified"), hidden, rejected by staff, or lifted by the server
 - A history of that status: each change, when it was made, who or what made it, and where. It does not contain the ban reason or the text of a report
@@ -47,6 +48,9 @@ Almost everything comes from the servers that use Banwatch, not from you.
 **Warnings** (a server-only feature)
 - If a server uses Banwatch's warnings, the warned user's ID, the reason, and evidence. Only that server can see them.
 
+**Premium bought in the Discord store** (only if you buy it)
+- Your user ID, the server you bought it for, and whether the purchase is still running, so the server gets what you paid for (Art. 6(1)(b) GDPR). Discord handles the payment. This is kept on Stryker Development's own website, for all its bots
+
 **Technical data**
 - Log files with user IDs, usernames and commands used, for running and fixing the bot
 - Error reports with technical details, which can include user IDs or usernames from warning messages, but no ban reasons, IP addresses or message content
@@ -55,7 +59,7 @@ We do **not** receive your email address, IP address, payment details or private
 
 ## Why we use it, and on what basis
 
-- **To help servers protect their communities.** Sharing bans lets moderators make informed decisions about who they admit. The legal basis is legitimate interests (Art. 6(1)(f) GDPR): the interest of Discord communities in preventing harassment, scams, raids and other harm. We have weighed that against your interests, and limit what is shared (see below) to keep the balance fair.
+- **To help servers protect their communities.** Sharing bans lets moderators make informed decisions about who they admit to their server and who they keep in it. The legal basis is legitimate interests (Art. 6(1)(f) GDPR): the interest of Discord communities in preventing harassment, scams, raids and other harm. We have weighed that against your interests, and limit what is shared (see below) to keep the balance fair.
 - **To handle appeals, reports and requests**, also on the basis of legitimate interests.
 - **To keep Banwatch running and secure** (logs, error reports, abuse prevention), on the basis of legitimate interests.
 
@@ -74,6 +78,7 @@ You can object to any of this at any time; see "Your rights".
 
 - **Moderators of participating servers.** A shared ban is shown in a server's private moderation channel when you join that server, when its moderators look you up, or when the server has chosen to receive all bans. Bans stored as "log only" are not announced, but are still shown on join and in lookups. Bans that are hidden, disputed, rejected, or waiting for review or evidence are not shown to other servers. New evidence is shown to other servers only after Banwatch staff approve it for that; evidence can also stay limited to the server that added it and Banwatch staff, or to Banwatch staff only.
 - **AgeVerifier**, another bot run by Stryker Development, can look up a user's shared bans (how many, and their IDs) when that user goes through age verification in a server using it.
+- **Community Weaver** (formerly Forum Manager), another bot run by Stryker Development, can ask how many shared bans Banwatch knows for a member of a server. It does this only for servers that switched it on (it is off by default), when that server's staff look at how a member is doing, or when the member asks Community Weaver for their own data. The server does not have to use Banwatch itself. Community Weaver sends the member's Discord user ID and gets a number back, nothing else: no servers, reasons or evidence. The number is a small part of an overview for that server's staff, and nothing happens automatically because of it. Community Weaver keeps the number in memory for 5 minutes and does not store it.
 - **Banwatch staff**, a small team of volunteers who review bans, evidence and appeals.
 - **Our service providers**, who process data only on our instructions:
   - Hetzner Online GmbH: hosting of the bot and database (Germany/Finland)
@@ -108,6 +113,7 @@ Other data:
 - Reports you made with `/appeal report`: as long as the ban record they are about, and deleted with it
 - Server records: 30 days after Banwatch leaves the server
 - Warnings: until the server deletes them, or 30 days after Banwatch leaves the server
+- Premium bought in the Discord store: until 90 days after the purchase ended
 - Log files: 7 days. Extracts kept to investigate servers that misuse Banwatch: 90 days
 - Error reports: Sentry's standard retention period
 - Database backups: about 30 days
