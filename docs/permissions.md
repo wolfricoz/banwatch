@@ -61,7 +61,7 @@ person running them:
 
 | Command area                                                  | Permission the user needs                                          |
 |---------------------------------------------------------------|--------------------------------------------------------------------|
-| `/config change`, `/config appeals`, `/config visibility`     | **Manage Server**                                                  |
+| `/config change`, `/config appeals`, `/config visibility`, `/config prebanwatch` | **Manage Server**                                                  |
 | `/invite` (set channel / regenerate)                          | **Manage Server**                                                  |
 | `/tools ban`, `/tools mass_ban`, `/tools reban`               | **Ban Members**                                                    |
 | `/tools unban`, `/tools mass_unban`                           | **Ban Members**                                                    |

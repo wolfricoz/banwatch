@@ -1,8 +1,11 @@
-"""Decisions on a ban in the review queue that are made on the website instead of with the buttons of its review post.
+"""Decisions on a ban that are made on the website, or on the review post of its evidence (view/buttons/evidencereview.py).
 
 They do what the buttons do (view/buttons/banapproval.py): approve and share, approve with reviewed evidence (verify),
 or hide, with or without asking the server for evidence. The queue holds pending bans, and disputed ones whose server
 added evidence: a decision on those also closes the report. The ban's open review posts lose their buttons afterwards.
+
+Evidence can also be about a ban that is already shared. From its evidence post staff can verify or hide that ban too
+(evidence_refusal, decide_from_evidence); the website has its Bans page for that.
 """
 import logging
 
@@ -41,28 +44,67 @@ def refusal(bot, ban, action: str) -> str | None :
 
 
 # ============================================================
-async def decide(bot, ban_id: int, action: str, staff_id: int, reason: str | None = None, inform: bool = False) -> bool :
+async def decide(bot, ban_id: int, action: str, staff_id: int, reason: str | None = None, inform: bool = False,
+                 place: str = "website") -> bool :
 	"""Carries out a decision. Checks again first: the ban may have been handled while this waited in the queue.
 
 	reason and inform are for hiding: inform sends the server a request for evidence with the reason in it.
-	Returns whether the decision was made."""
+	place: where it was made, for the status history. Returns whether the decision was made."""
 	ban = BanTransactions().get(ban_id, override=True)
 	if why := refusal(bot, ban, action) :
-		logging.warning(f"Website decision {action} on ban {ban_id} by {staff_id} dropped: {why}")
+		logging.warning(f"Decision {action} on ban {ban_id} by {staff_id} dropped: {why}")
 		return False
 	_in_progress.add(ban_id)
 	try :
 		staff = bot.get_user(staff_id) or await bot.fetch_user(staff_id)
-		approver = BanTransactions.approver(staff, via="website")
+		approver = BanTransactions.approver(staff, via=place)
 		if action == HIDE :
 			await _hide(bot, ban, approver, reason, inform)
 		elif not await Bans().approve_ban(bot, ban, approver, verified=action == VERIFY, individual=True) :
 			return False
 		await banreports.decided(bot, ban_id, staff_id)
-		await close_posts(bot, ban_id, f"action `{action}` was performed by {staff} on the website")
+		await close_posts(bot, ban_id, f"action `{action}` was performed by {staff} on the {place}")
 		return True
 	finally :
 		_in_progress.discard(ban_id)
+
+
+# ============================================================
+def evidence_refusal(bot, ban, action: str) -> str | None :
+	"""Why staff can't verify or hide this ban from its evidence post, or None. Whether there is approved evidence is left
+	to decide(): "Verify ban" approves the evidence first."""
+	if ban is None or ban.status == ban_status.LIFTED :
+		return "This ban no longer exists."
+	if ban.status in ban_status.SHARED :
+		return "This ban is already verified." if action == VERIFY and ban.status == ban_status.VERIFIED else None
+	if ban.ban_id in _in_progress or not BanTransactions().in_review(ban) :
+		return (f"This ban is {ban_status.LABELS[ban.status].lower()} and not in the review queue. Use `/staff banvisibility` "
+		        f"to change that.")
+	if action == VERIFY and bot.get_guild(ban.gid) is None :
+		return "BanWatch is no longer in this server, so the ban can't be shared. You can hide it."
+	return None
+
+
+# ============================================================
+async def decide_from_evidence(bot, ban_id: int, action: str, staff) -> bool :
+	"""Verifies or hides a ban from its evidence post. A ban in review gets the decision of the review queue. A shared
+	ban changes status without a new broadcast; hiding it also withdraws the copies in other servers."""
+	ban = BanTransactions().get(ban_id, override=True)
+	if why := evidence_refusal(bot, ban, action) :
+		logging.warning(f"Decision {action} on ban {ban_id} by {staff.id} dropped: {why}")
+		return False
+	if ban.status not in ban_status.SHARED :
+		return await decide(bot, ban_id, action, staff.id, place="evidence post")
+	approver = BanTransactions.approver(staff, via="evidence post")
+	if action == HIDE :
+		# No reason: the note it would post on each copy names the user (see Bans.revoke_bans).
+		done = await Bans().hide_and_revoke(bot, ban_id, None, approver) is not None
+	else :
+		done = bool(ProofTransactions().count_approved(ban_id) and BanTransactions().set_status(
+			ban_id, ban_status.VERIFIED, approver, ban_status.VERIFICATION))
+	if done :
+		await banreports.decided(bot, ban_id, staff.id)
+	return done
 
 
 # ============================================================

@@ -43,7 +43,8 @@ messages in.
 
 **My existing bans didn't import.**
 The import runs the first time you set the mod channel. If it didn't happen,
-re-run `/config change` → *Mod Channel*. Expect a burst of messages while it
+re-run `/config change` → *Mod Channel*, and check that `/config prebanwatch` is
+set to import them. Expect a burst of messages while it
 catches up.
 
 **The bot can't ban, or lookups come back empty.**

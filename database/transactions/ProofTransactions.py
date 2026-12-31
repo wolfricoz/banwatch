@@ -118,6 +118,14 @@ class ProofTransactions(DatabaseTransactions) :
 			return session.scalar(Select(Proof).options(joinedload(Proof.ban)).where(Proof.id == proof_id))
 
 	# ============================================================
+	def get_waiting(self) -> list[int] :
+		"""The ids of all evidence that waits for a staff decision, oldest first. Not that of lifted bans, which is
+		deleted with them."""
+		with self.createsession() as session :
+			return list(session.scalars(Select(Proof.id).join(Bans).where(Proof.status.in_(WAITING), Bans.status != LIFTED)
+			                            .order_by(Proof.id)).all())
+
+	# ============================================================
 	def is_shared(self, proof_id: int) -> bool :
 		"""True when other servers may see this evidence now: public, of a shared ban, and not about a minor."""
 		with self.createsession() as session :

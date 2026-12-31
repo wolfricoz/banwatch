@@ -247,6 +247,8 @@ class SweepSuppression(unittest.IsolatedAsyncioTestCase) :
 		with patch("classes.bans.ServerTransactions") as servers, \
 				patch("classes.bans.resolve_ban_channel", new=AsyncMock(return_value=MagicMock())), \
 				patch("classes.bans.Server") as server, \
+				patch("classes.bans.prebanwatch.opted_out", return_value=False), \
+				patch("classes.bans.prebanwatch.sync", new=AsyncMock()), \
 				patch("classes.bans.recently_banned_ids", new=AsyncMock(return_value=set())), \
 				patch("classes.bans.SuppressionTransactions") as suppressions, \
 				patch("classes.ban.BanChecker.BanChecker") as checker :

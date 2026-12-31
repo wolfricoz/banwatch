@@ -53,10 +53,12 @@ within 30 days.
 
 ## Ban statuses
 
-Every ban has one status: pending, awaiting evidence, disputed, approved, verified, hidden, rejected or lifted. What they
-mean is explained in [Bans](bans.md#ban-statuses). Only approved and verified bans are shared. For staff:
+Every ban has one status: pending, awaiting evidence, disputed, unaudited, approved, verified, hidden, rejected or lifted. What they
+mean is explained in [Bans](bans.md#ban-statuses). Only unaudited, approved and verified bans are shared. For staff:
 * **Hide Ban** in the review queue makes a ban *rejected*. *Hidden* is for bans that the server or an automatic rule keeps
   private, and for `/staff banvisibility`.
+* *Unaudited* bans are from before a server added BanWatch and never went through the ban checker. `/staff audit_bans` checks them.
+* A server that opts out with `/config prebanwatch` has its imported bans deleted, not hidden. Hidden, rejected and disputed bans and bans awaiting evidence stay, so opting out and back in can't undo a staff decision.
 * **Inform Server** makes it *awaiting evidence*, or keeps it *disputed* if the banned user reported it.
 * *Disputed* only comes from a report and can't be chosen by hand. It ends when you approve or hide the ban, when the server
   hides it, or when the user is unbanned.
@@ -81,6 +83,14 @@ made the ban and Banwatch staff see it.
 
 Public, confidential and hidden all count as approved evidence, so choose **Delete** for evidence that does not support
 the ban. You can change the status later with `/evidence manage` or on the website.
+
+**The ban itself:** the post also has buttons for the ban the evidence is about.
+* **Verify ban** asks who may see the evidence, marks it, and makes the ban *verified*. A ban that was not shared yet is shared.
+* **Hide ban** makes a ban in the review queue *rejected* and a shared ban *hidden*, and deletes the copies other servers have.
+  The evidence still waits for its own decision.
+
+**Daily reminder:** evidence that still waits for a decision, removal requests included, is posted again every day with the
+pending bans. The new post replaces the old one.
 
 **Removal requests:** when the server asks for its evidence to be removed, other servers stop seeing it at once and you get
 a post to decide on. Delete it, or give it a status again to keep it.

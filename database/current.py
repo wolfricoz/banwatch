@@ -278,11 +278,14 @@ class BanSuppressions(Timestamps, Base) :
 	"""Bans removed by expiry or erasure, so the sweep does not re-import them while they stand."""
 	# Cleared when the ban is lifted on Discord, so a later re-ban gets a fresh record (compliance/04-dpia.md,
 	# action 12). Holds no reason text: the ban id, the server, why it was removed, and when.
+	# original_created_at: only for a server's pre-BanWatch opt-out, the removed ban's created_at. A ban imported again
+	# gets it back (classes/ban/prebanwatch.py).
 	__tablename__ = "ban_suppressions"
 	id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 	ban_id: Mapped[int] = mapped_column(BigInteger, unique=True)
 	guild_id: Mapped[int] = mapped_column(BigInteger, index=True)
 	reason_code: Mapped[str] = mapped_column(String(64))
+	original_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class StaffChannelMessages(Timestamps, Base) :

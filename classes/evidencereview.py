@@ -20,7 +20,7 @@ from discord_py_utilities.messages import MAX_LENGTH, send_message
 from classes import staffcopies
 from database.current import Proof
 from database.transactions.BanTransactions import BanTransactions
-from database.transactions.ProofTransactions import (APPROVED, CONFIDENTIAL, HIDDEN, PENDING, PUBLIC, REMOVAL,
+from database.transactions.ProofTransactions import (APPROVED, CONFIDENTIAL, HIDDEN, PENDING, PUBLIC, REMOVAL, WAITING,
                                                      ProofTransactions)
 from resources.bans import ban_status
 
@@ -144,16 +144,69 @@ async def after_removal_request(bot, proof_id: int) -> None :
 
 
 # ============================================================
-async def post(bot, evidence: Proof, files: list | None = None) -> None :
-	"""Posts evidence that waits for a decision to the review queue. If this fails it is still on the website's queue."""
-	from view.buttons.evidencereview import review_view
+async def post(bot, evidence: Proof, files: list | None = None) :
+	"""Posts evidence that waits for a decision to the review queue. If this fails it is still on the website's queue, and
+	the daily post tries again. Returns the message, or None without a channel."""
+	from view.buttons.evidencereview import post_view
 	channel = bot.get_channel(bot.BANCHANNEL)
 	if channel is None :
 		logging.error(f"Review channel not found; evidence {evidence.id} is only on the website's queue.")
-		return
-	message = await channel.send(embed=review_embed(bot, evidence), view=review_view(evidence), files=files or [])
+		return None
+	message = await channel.send(embed=review_embed(bot, evidence), view=post_view(evidence), files=files or [])
 	await staffcopies.track(evidence.ban_id, message)
 	ProofTransactions().set_messages(evidence.id, review_message_id=message.id)
+	return message
+
+
+# ============================================================
+async def repost(bot, proof_id: int) -> None :
+	"""Posts evidence that still waits for a decision again, for the daily post (classes/tasks.py), and deletes its
+	previous post: only one post is recorded, so an older one would keep its buttons for good.
+
+	Under the redaction lock: a picture replaced after this read it would otherwise be posted once more. One replaced
+	later is no problem, as evidenceredaction.after_replace() deletes this post too."""
+	from classes.evidenceredaction import file_lock
+	async with file_lock :
+		await _repost(bot, proof_id)
+
+
+# ============================================================
+async def _repost(bot, proof_id: int) -> None :
+	evidence = ProofTransactions().get_one(proof_id)
+	if evidence is None or evidence.status not in WAITING :
+		return  # decided while this waited in the queue
+	files = await _stored_files(bot, evidence)
+	try :
+		message = await post(bot, evidence, files)
+	except discord.HTTPException as e :
+		if not files :
+			raise
+		logging.warning(f"Could not post evidence {proof_id} with its files, trying without: {e}")
+		message = await post(bot, evidence)
+	if message is None :
+		return
+	if evidence.review_message_id :
+		await staffcopies.delete_message(message.channel, evidence.review_message_id)
+	current = ProofTransactions().get_one(proof_id)
+	if current is None or current.status != evidence.status :
+		# Decided on the previous post or the website while this one was sent.
+		await staffcopies.delete_message(message.channel, message.id)
+
+
+# ============================================================
+async def _stored_files(bot, evidence: Proof) -> list[discord.File] :
+	"""The files of the stored original. The links in the database expire, so a later post needs the files themselves."""
+	if not evidence.stored_message_id or not evidence.get_attachments() :
+		return []
+	try :
+		channel = await staffcopies.resolve_channel(bot, staffcopies.evidence_channel_id())
+		if channel is None :
+			return []
+		stored = await channel.fetch_message(evidence.stored_message_id)
+		return [await attachment.to_file() for attachment in stored.attachments]
+	except discord.HTTPException as e :
+		logging.warning(f"Could not read the files of evidence {evidence.id}: {e}")
+		return []
 
 
 # ============================================================

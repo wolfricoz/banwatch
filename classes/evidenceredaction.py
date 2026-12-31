@@ -24,8 +24,9 @@ from database.transactions.StaffChannelMessageTransactions import StaffChannelMe
 
 NOT_FOUND = "This picture could not be found in the evidence channel, so it can't be replaced."
 FAILED = "Discord did not accept the redacted picture. Nothing was changed."
-# Two edits of one message at the same time would each put back what the other replaced.
-_lock = asyncio.Lock()
+# Two edits of one message at the same time would each put back what the other replaced. evidencereview.repost() holds it
+# too: it must not post a picture it read before the original was replaced.
+file_lock = asyncio.Lock()
 
 
 # ============================================================
@@ -43,7 +44,7 @@ def _file_id(link: str) -> int | None :
 async def replace_file(bot, proof_id: int, file_id: int, image: bytes, staff_id: int) -> str | None :
 	"""Puts the redacted picture in the place of the original, in the evidence channel and in the database. Returns why it
 	could not, or None when it is done. Runs on the bot's own loop."""
-	async with _lock :
+	async with file_lock :
 		evidence = ProofTransactions().get_one(proof_id)
 		if evidence is None :
 			return evidencereview.GONE

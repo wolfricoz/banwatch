@@ -5,6 +5,7 @@
     "change": "Changes server-specific settings for BanWatch.\n\n**Permissions:**\n- `Manage Server`",
     "appeals": "Enables or disables the ban appeal system for this server.\n\n**Permissions:**\n- `Manage Server`",
     "visibility": "Toggles whether this server's bans are visible in public lookups.\n\n**Permissions:**\n- `Manage Server`",
+    "prebanwatch": "Chooses whether bans made before BanWatch joined your server are added to BanWatch. If you opt out, they are not imported, and the ones that were already imported are permanently deleted from BanWatch with their evidence and appeals, without any message. New bans are not affected. Opting back in imports the bans from Discord again with their original date, but without the old evidence.\n\n**Permissions:**\n- `Manage Server`",
     "permissioncheck": "Checks if the bot has the required permissions in the current channel and server. This is the first step in troubleshooting if the bot is not functioning as expected. Please run this command before contacting support.\n\n**Permissions:**\n- None required for the user.",
     "add": "Adds evidence to a user's ban record.\nCan be text, attachments, or both.\n\n**Permissions:**\n- `Moderate Members`",
     "get": "Retrieves and displays all evidence for a given user or ban ID.\n\n**Permissions:**\n- `Moderate Members`",

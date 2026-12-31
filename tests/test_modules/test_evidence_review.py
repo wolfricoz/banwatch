@@ -15,7 +15,7 @@ import discord
 from fastapi import HTTPException
 
 from api import review
-from classes import banreview, evidenceredaction, evidencereview
+from classes import banreview, evidenceredaction, evidencereview, tasks
 from classes.access import AccessControl
 from database.current import create_bot_database, drop_bot_database
 from database.transactions.BanReportTransactions import BanReportTransactions, HANDLED, REVIEW, WAITING
@@ -25,7 +25,7 @@ from database.transactions.ServerTransactions import ServerTransactions
 from database.transactions.StaffChannelMessageTransactions import StaffChannelMessageTransactions
 from database.transactions.StaffTransactions import StaffTransactions
 from resources.bans import ban_status
-from view.buttons.evidencereview import EvidenceDecision, review_view
+from view.buttons.evidencereview import EvidenceBanDecision, EvidenceDecision, MarkChoice, post_view, review_view
 
 ORIGIN, OTHER = 395614061393477632, 395614061393477633
 USER, MODERATOR, STAFF = 7, 11, 12
@@ -283,6 +283,204 @@ class Buttons(ReviewTestCase) :
 		with patch("view.buttons.evidencereview.queue"), patch("view.buttons.evidencereview.evidencereview.after_mark", new=MagicMock()) :
 			await EvidenceDecision(PUBLIC, evidence.id, PENDING).callback(interaction)
 		self.assertEqual(self.proofs.get_one(evidence.id).status, PUBLIC)
+
+
+class DailyPost(ReviewTestCase) :
+	"""Evidence that waits for a decision comes back with the daily pending bans."""
+
+	def setUp(self) :
+		super().setUp()
+		self.queue_channel = self.channels[QUEUE_CHANNEL]
+		self.queue_channel.send.side_effect = lambda *a, **k : MagicMock(
+			id=2000 + self.queue_channel.send.await_count, channel=self.queue_channel)
+
+	async def daily(self, limit=100) :
+		"""Runs the daily post. Returns (evidence embeds, plain messages)."""
+		self.queue_channel.send.reset_mock()
+		queued = []
+		with patch("classes.tasks.queue") as queue, patch("classes.tasks.send_message", new=AsyncMock()) as send, \
+				patch.dict(os.environ, {"STAFF_ROLE" : "99"}) :
+			queue.return_value.add.side_effect = lambda task, *a, **k : queued.append(task)
+			await tasks.pending_bans(self.bot, limit=limit)
+			for task in queued :
+				await task
+		return [c.kwargs["embed"] for c in self.queue_channel.send.await_args_list], [c.args[1] for c in send.await_args_list]
+
+	async def test_only_undecided_evidence_is_posted(self) :
+		first, removal = self.add(), self.add(REMOVAL)
+		for status in (PUBLIC, CONFIDENTIAL, HIDDEN) :
+			self.add(status)
+		embeds, messages = await self.daily()
+		self.assertEqual([embed.footer.text.split(" |")[0] for embed in embeds],
+		                 [f"Evidence {first.id}", f"Evidence {removal.id}"])
+		self.assertIn("2 of 2", messages[-1])
+		self.assertIn("<@&99>", messages[-1])  # no pending bans pinged staff
+
+	async def test_nothing_waiting_posts_nothing(self) :
+		self.add(PUBLIC)
+		embeds, messages = await self.daily()
+		self.assertEqual((embeds, len(messages)), ([], 1))
+
+	async def test_evidence_of_a_lifted_ban_is_left_out(self) :
+		self.add()
+		self.bans.delete_soft(BAN_ID)
+		self.assertEqual(self.proofs.get_waiting(), [])
+
+	async def test_the_oldest_come_first_and_the_ban_ping_is_enough(self) :
+		first, _ = self.add(), self.add()
+		self.bans.set_status(BAN_ID, ban_status.PENDING)
+		embeds, messages = await self.daily(limit=1)
+		self.assertIn(f"Evidence {first.id} ", embeds[-1].footer.text)
+		self.assertIn("1 of 2", messages[-1])
+		self.assertEqual(sum("<@&99>" in message for message in messages), 1)
+
+	async def test_a_new_post_replaces_the_old_one(self) :
+		evidence = self.add()
+		self.proofs.set_messages(evidence.id, review_message_id=700)
+		await self.daily()
+		self.assertEqual(self.deleted(QUEUE_CHANNEL), [700])
+		self.assertEqual(self.proofs.get_one(evidence.id).review_message_id, 2001)
+
+	async def test_a_failed_post_keeps_the_old_one(self) :
+		evidence = self.add(stored_message_id=None)
+		self.proofs.set_messages(evidence.id, review_message_id=700)
+		self.queue_channel.send.side_effect = discord.HTTPException(MagicMock(status=500), "down")
+		with self.assertRaises(discord.HTTPException) :
+			await evidencereview.repost(self.bot, evidence.id)
+		self.assertEqual(self.deleted(QUEUE_CHANNEL), [])
+		self.assertEqual(self.proofs.get_one(evidence.id).review_message_id, 700)
+
+	async def test_the_stored_files_come_along(self) :
+		file = MagicMock()
+		self.channels[EVIDENCE_CHANNEL].fetch_message.return_value = MagicMock(
+			attachments=[MagicMock(to_file=AsyncMock(return_value=file))])
+		await evidencereview.repost(self.bot, self.add().id)
+		self.assertEqual(self.queue_channel.send.await_args.kwargs["files"], [file])
+		# Too large, or gone: the evidence is posted without them.
+		self.queue_channel.send.side_effect = [discord.HTTPException(MagicMock(status=413), "large"),
+		                                       MagicMock(id=5, channel=self.queue_channel)]
+		await evidencereview.repost(self.bot, self.add().id)
+		self.assertEqual(self.queue_channel.send.await_args.kwargs["files"], [])
+
+	async def test_a_picture_is_not_redacted_while_it_is_posted(self) :
+		def send(*_, **__) :
+			self.assertTrue(evidenceredaction.file_lock.locked())
+			return MagicMock(id=2001, channel=self.queue_channel)
+		self.queue_channel.send.side_effect = send
+		await evidencereview.repost(self.bot, self.add().id)
+		self.queue_channel.send.assert_awaited_once()
+		self.assertFalse(evidenceredaction.file_lock.locked())
+
+	async def test_a_decision_while_it_is_posted_removes_the_new_post(self) :
+		evidence = self.add()
+		def send(*_, **__) :
+			self.proofs.mark(evidence.id, HIDDEN, STAFF, PENDING)
+			return MagicMock(id=2001, channel=self.queue_channel)
+		self.queue_channel.send.side_effect = send
+		await evidencereview.repost(self.bot, evidence.id)
+		self.assertEqual(self.deleted(QUEUE_CHANNEL), [2001])
+		self.queue_channel.send.reset_mock()
+		await evidencereview.repost(self.bot, evidence.id)  # decided by now
+		self.queue_channel.send.assert_not_awaited()
+
+
+class BanButtons(ReviewTestCase) :
+	"""Verify ban and Hide ban on an evidence post."""
+
+	def setUp(self) :
+		super().setUp()
+		self.stack.enter_context(patch("view.buttons.evidencereview.queue"))
+		self.stack.enter_context(patch("view.buttons.evidencereview.evidencereview.after_mark", new=MagicMock()))
+		self.revoke = self.stack.enter_context(patch("classes.bans.Bans.revoke_bans", new=AsyncMock(return_value=2)))
+		self.share = self.stack.enter_context(patch("classes.bans.Bans.approve_ban", new=AsyncMock(
+			side_effect=lambda bot, ban, approver, verified, individual : bool(
+				self.bans.set_status(ban.ban_id, ban_status.VERIFIED, approver, ban_status.DECIDED)))))
+
+	async def press(self, action, evidence, mark=PUBLIC, confirm=True, user=STAFF, during=None) -> str :
+		"""Presses a button and answers its question. Returns the last thing the staff member read."""
+		interaction = MagicMock(client=self.bot, response=AsyncMock(), followup=AsyncMock())
+		interaction.user.id, interaction.user.name = user, "staffer"
+
+		async def choose(view) :
+			if during :
+				during()
+			view.mark = mark
+
+		with patch.object(MarkChoice, "wait", autospec=True, side_effect=choose), \
+				patch("view.buttons.evidencereview.Confirm") as question :
+			question.return_value.send_confirm = AsyncMock(return_value=confirm)
+			await EvidenceBanDecision(action, evidence.id, evidence.status).callback(interaction)
+		reply = interaction.followup.send.await_args or interaction.response.send_message.await_args
+		return reply.args[0] if reply else ""
+
+	def state(self, evidence) :
+		return self.bans.get(BAN_ID, override=True).status, self.proofs.get_one(evidence.id).status
+
+	async def test_the_post_has_them_and_their_ids_match(self) :
+		items = [item for item in post_view(self.add()).children if isinstance(item, EvidenceBanDecision)]
+		self.assertEqual([item.action for item in items], ["verify", "hide"])
+		for item in items :
+			self.assertIsNotNone(EvidenceBanDecision.__discord_ui_compiled_template__.fullmatch(item.item.custom_id))
+			self.assertIsNone(EvidenceDecision.__discord_ui_compiled_template__.fullmatch(item.item.custom_id))
+		self.bans.set_status(BAN_ID, ban_status.VERIFIED)
+		self.assertEqual([i.action for i in post_view(self.add()).children if isinstance(i, EvidenceBanDecision)], ["hide"])
+
+	async def test_verify_marks_the_evidence_and_a_shared_ban(self) :
+		evidence = self.add()
+		self.assertIn("is verified", await self.press("verify", evidence, CONFIDENTIAL))
+		self.assertEqual(self.state(evidence), (ban_status.VERIFIED, CONFIDENTIAL))
+		self.assertIn("staffer (12) via evidence post", self.bans.get_history(BAN_ID)[-1].changed_by)
+		self.share.assert_not_awaited()  # it was shared already
+
+	async def test_verify_shares_a_ban_in_review(self) :
+		self.bans.set_status(BAN_ID, ban_status.PENDING)
+		evidence = self.add()
+		await self.press("verify", evidence)
+		self.assertEqual(self.state(evidence), (ban_status.VERIFIED, PUBLIC))
+		self.assertTrue(self.share.await_args.kwargs["verified"])
+
+	async def test_no_choice_changes_nothing(self) :
+		evidence = self.add()
+		await self.press("verify", evidence, mark=None)
+		await self.press("hide", evidence, confirm=False)
+		self.assertEqual(self.state(evidence), (ban_status.APPROVED, PENDING))
+
+	async def test_a_faster_colleague_wins(self) :
+		evidence = self.add()
+		answer = await self.press("verify", evidence, during=lambda : self.proofs.mark(evidence.id, HIDDEN, 13, PENDING))
+		self.assertEqual(answer, evidencereview.CHANGED)
+		self.assertEqual(self.state(evidence), (ban_status.APPROVED, HIDDEN))
+		evidence = self.add()
+		await self.press("verify", evidence, during=lambda : self.bans.set_status(BAN_ID, ban_status.HIDDEN))
+		self.assertEqual(self.state(evidence), (ban_status.HIDDEN, PENDING))
+
+	async def test_hide_withdraws_a_shared_ban_and_leaves_the_evidence(self) :
+		evidence = self.add()
+		await self.press("hide", evidence)
+		self.assertEqual(self.state(evidence), (ban_status.HIDDEN, PENDING))
+		self.revoke.assert_awaited_once()
+
+	async def test_hide_rejects_a_ban_in_review(self) :
+		self.bans.set_status(BAN_ID, ban_status.PENDING)
+		evidence = self.add()
+		await self.press("hide", evidence)
+		self.assertEqual(self.state(evidence), (ban_status.REJECTED, PENDING))
+		self.channels[DENIED_CHANNEL].send.assert_awaited_once()
+
+	async def test_a_hidden_or_lifted_ban_is_refused(self) :
+		evidence = self.add()
+		self.bans.set_status(BAN_ID, ban_status.HIDDEN)
+		for action in ("verify", "hide") :
+			self.assertIn("banvisibility", await self.press(action, evidence))
+		self.bans.delete_soft(BAN_ID)
+		self.assertIn("no longer exists", await self.press("verify", evidence))
+		self.assertEqual(self.state(evidence), (ban_status.LIFTED, PENDING))
+
+	async def test_only_staff_can_press_them(self) :
+		evidence = self.add()
+		for action in ("verify", "hide") :
+			self.assertIn("Only BanWatch staff", await self.press(action, evidence, user=MODERATOR))
+		self.assertEqual(self.state(evidence), (ban_status.APPROVED, PENDING))
 
 
 class BanDecisions(ReviewTestCase) :

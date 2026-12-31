@@ -189,7 +189,7 @@ class Queries(DatabaseCase) :
 	def test_counts(self) :
 		self.assertEqual({status : self.bans.count(status) for status in STATUSES}, dict.fromkeys(STATUSES, 1))
 		self.assertEqual((self.bans.count(), self.bans.count("available"), self.bans.count("concealed", GUILD),
-		                  self.bans.count(server_id=1)), (8, 3, 4, 0))
+		                  self.bans.count(server_id=1)), (9, 4, 4, 0))
 		self.assertEqual(self.bans.status_statistic(GUILD), {label : 1 for label in LABELS.values()})
 
 	def test_retention_rows_know_what_a_disputed_ban_was(self) :

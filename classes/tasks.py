@@ -5,11 +5,11 @@ import os
 import discord
 from discord_py_utilities.messages import send_message
 
-from classes import banreports, staffcopies
+from classes import banreports, evidencereview, staffcopies
 from classes.queue import queue
 from database.current import Bans
 from database.transactions.BanTransactions import BanTransactions
-from database.transactions.ProofTransactions import WAITING
+from database.transactions.ProofTransactions import ProofTransactions, WAITING
 from view.buttons.banapproval import BanApproval
 
 
@@ -84,6 +84,22 @@ async def queue_ban_for_review(bot, ban: Bans, channel: discord.TextChannel = No
 
 
 # ============================================================
+async def pending_evidence(bot, channel: discord.TextChannel, limit: int | None = None, ping: bool = True) -> None :
+	"""The second part of the daily post: posts the evidence that still waits for a staff decision again, oldest first.
+	Each post replaces the previous one of that evidence. ping: False when the bans already pinged staff."""
+	waiting = ProofTransactions().get_waiting()
+	if not waiting :
+		return
+	chosen = waiting[:limit or None]
+	for proof_id in chosen :
+		queue().add(evidencereview.repost(bot, proof_id), priority=2)
+	logging.info(f"Pending evidence: queued {len(chosen)} of {len(waiting)} for review.")
+	mention = f" <@&{os.getenv('STAFF_ROLE')}>" if ping else ""
+	await send_message(channel, f"{len(chosen)} of {len(waiting)} piece(s) of evidence waiting for approval are posted "
+	                            f"here{mention}.", error_mode='warn')
+
+
+# ============================================================
 async def pending_bans(bot, revoked=False, limit = None) :
 	bans = BanTransactions().get_all_pending()
 	channel = bot.get_channel(bot.BANCHANNEL)
@@ -105,5 +121,6 @@ async def pending_bans(bot, revoked=False, limit = None) :
 	logging.info(f"Pending bans: queued {len(found_bans)} for review.")
 	if len(found_bans) < 1 :
 		await send_message(channel, f"No pending bans, good job team!", error_mode='ignore')
-		return
-	await send_message(channel, f"Heres the pending bans <@&{os.getenv('STAFF_ROLE')}>!", error_mode='warn')
+	else :
+		await send_message(channel, f"Heres the pending bans <@&{os.getenv('STAFF_ROLE')}>!", error_mode='warn')
+	await pending_evidence(bot, channel, limit, ping=not found_bans)
