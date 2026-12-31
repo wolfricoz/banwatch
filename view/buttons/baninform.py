@@ -85,7 +85,7 @@ class BanInform(SecureView) :
 	async def evidence(self, interaction: discord.Interaction, button: discord.ui.Button) :
 		ban_id = await self.get_ban_id(interaction)
 		# Same rule as /evidence get: once a ban is hidden or removed, its evidence is no longer shown here.
-		entries = ProofTransactions().get(ban_id=ban_id, staff=AccessControl().access_all(interaction.user.id),
+		entries = ProofTransactions().get(ban_id=ban_id, staff=AccessControl().sees_all_evidence(interaction),
 		                                  guild_id=interaction.guild.id if interaction.guild else None)
 		await self.send_proof(interaction, entries, ban_id)
 

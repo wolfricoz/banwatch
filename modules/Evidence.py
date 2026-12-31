@@ -24,9 +24,9 @@ class Evidence(commands.GroupCog, name="evidence") :
 	# ============================================================
 	@staticmethod
 	def viewer(interaction: discord.Interaction) -> tuple[bool, int | None] :
-		"""(is Banwatch staff, the asking server's id) for ProofTransactions.get: server moderators see evidence
+		"""(may see all evidence, the asking server's id) for ProofTransactions.get: server moderators see evidence
 		of shared bans and of their own server's bans only."""
-		return AccessControl().access_all(interaction.user.id), interaction.guild.id if interaction.guild else None
+		return AccessControl().sees_all_evidence(interaction), interaction.guild.id if interaction.guild else None
 
 	# ============================================================
 	@app_commands.command(name="add", description="Adds evidence (text or attachments) to a user's ban record.")
@@ -35,7 +35,8 @@ class Evidence(commands.GroupCog, name="evidence") :
 		"""
 		Adds evidence to a user's ban record.
 		Can be text, attachments, or both. Only the server that made the ban and BanWatch staff can add
-		evidence to it, and `user` must be the user of that ban.
+		evidence to it, and `user` must be the user of that ban. Other servers see it once BanWatch staff
+		approve it.
 
 		**Permissions:**
 		- `Moderate Members`
@@ -61,7 +62,8 @@ class Evidence(commands.GroupCog, name="evidence") :
 			                          f"Ban ID {ban_id} not found, please check if the user is banned. If this error persists please open a ticket in the support server.", ephemeral=True),
 			            priority=2)
 			return
-		staff, guild_id = self.viewer(interaction)
+		staff = AccessControl().access_all(interaction.user.id)
+		guild_id = interaction.guild.id if interaction.guild else None
 		if refusal := EvidenceController.add_refusal(ban, user.id, guild_id, staff) :
 			return await send_response(interaction, refusal, ephemeral=True)
 		if info or attachment1 or attachment2 or attachment3  :
@@ -106,8 +108,8 @@ class Evidence(commands.GroupCog, name="evidence") :
 	async def manage(self, interaction: discord.Interaction, user: discord.User = None, ban_id: str = None) :
 		"""
 		Displays evidence in a paginated view for management.
-		Allows staff to review and handle evidence entries. Only the server that made the ban and
-		BanWatch staff can delete an entry.
+		The server that made the ban can request removal of an entry, which hides it from other servers until
+		BanWatch staff decide. BanWatch staff can change who sees an entry, or delete it.
 
 		**Permissions:**
 		- `Moderate Members`

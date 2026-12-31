@@ -9,6 +9,7 @@ import discord
 from discord import Forbidden
 from discord.ext import commands
 
+from classes import staffcopies
 from classes.TermsChecker import TermsChecker
 from classes.access import AccessControl
 from classes.ban.ban_channel import UNREACHABLE, UNSET, resolve_ban_channel, warn_missing_ban_channel
@@ -485,6 +486,11 @@ class BanChecker() :
 		bot = self.bot
 
 		from classes.bans import Bans
+		try :
+			# The user was unbanned and banned again while we missed it: the new record replaces the lifted one.
+			await staffcopies.delete_lifted_copies(bot, self.ban.user.id + guild.id)
+		except Exception as e :
+			logging.error(f"Could not delete the staff copies of ban {self.ban.user.id + guild.id}: {e}", exc_info=True)
 		match self.status :
 			case BanCheckerStatus.HIDE :
 				logging.info("Ban has been hidden, adding to database with hidden tag.")

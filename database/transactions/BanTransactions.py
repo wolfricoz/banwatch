@@ -335,16 +335,6 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 					     Servers.hidden.is_(False)))).unique().all()
 
 	# ============================================================
-	def get_awaiting_evidence(self) :
-		"""The bans that wait for evidence from their server, longest waiting first. A disputed ban whose server added
-		evidence is in get_all_pending() instead."""
-		with self.createsession() as session :
-			return session.scalars(
-				Select(Bans).join(Servers).options(joinedload(Bans.proof), joinedload(Bans.guild)).where(
-					and_(Bans.status.in_(EVIDENCE_REQUESTED), ~DISPUTED_IN_REVIEW, Servers.deleted_at.is_(None),
-					     Servers.hidden.is_(False))).order_by(Bans.status_changed_at)).unique().all()
-
-	# ============================================================
 	def count(self, result_type="all", server_id = None) :
 		"""How many bans there are, of one kind or in total, optionally for one server.
 
@@ -570,6 +560,15 @@ class BanTransactions(DatabaseTransactions, metaclass=Singleton) :
 	def get_deleted_bans(self) -> list[type[Bans]] :
 		with self.createsession() as session :
 			return session.query(Bans).filter(Bans.status == LIFTED).all()
+
+	# ============================================================
+	def get_approved_messages(self, guild_id: int | None = None) -> list[tuple[int, int | None]] :
+		"""(ban_id, approved-channel message id) of every ban record, or of those of one server, lifted ones included."""
+		query = select(Bans.ban_id, Bans.message)
+		if guild_id is not None :
+			query = query.where(Bans.gid == guild_id)
+		with self.createsession() as session :
+			return [tuple(row) for row in session.execute(query)]
 
 	# ============================================================
 	def get_retention_rows(self) -> list :

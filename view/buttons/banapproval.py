@@ -10,6 +10,7 @@ from classes.bans import Bans
 from classes.configdata import ConfigData
 from classes.evidence import EvidenceController
 from classes.queue import queue
+from data.variables.messages import EVIDENCE_REVIEWED
 from database.transactions.BanTransactions import BanTransactions
 from database.transactions.ProofTransactions import ProofTransactions
 from resources.bans import ban_status
@@ -48,18 +49,15 @@ class BanApproval(SecureView) :
 			await send_response(interaction, "This ban has already been handled and is no longer pending.",
 			                    ephemeral=True)
 			return
-		# noinspection PyTypeChecker,PydanticTypeChecker
-		if len(ban_entry.proof) < 1 :
-			await send_response(interaction, "No evidence found, please add evidence and try again", ephemeral=True)
+		if not ProofTransactions().count_approved(self.wait_id) :
+			await send_response(interaction, "This ban has no approved evidence. Review its evidence first, or add some.",
+			                    ephemeral=True)
 			return
 		guild, user, reason = await self.get_ban_data(ban_entry)
 		owner = guild.owner
 		banembed = discord.Embed(title=f"{user} ({user.id}) was banned in {guild}({owner})",
 		                         description=f"{reason}")
-		# Worded so it cannot be read as Banwatch vouching for the allegation (compliance/04-dpia.md, action 15).
-		banembed.add_field(name="Evidence reviewed by Banwatch staff",
-		                   value="Staff checked that the evidence supports this reason. Banwatch does not establish what "
-		                         "happened; the ban is the reporting server's decision.")
+		banembed.add_field(**EVIDENCE_REVIEWED)
 		banembed.set_footer(text=f"Server Invite: {ban_entry.guild.invite} Server Owner: {owner} ban ID: {self.wait_id}. ")
 		queue().add(send_response(interaction,
 		                          f"Approved `{interaction.message.embeds[0].title}`   with proof by {interaction.user.mention}! {'Silent option was true, ban not broadcast' if self.silent else ''}",

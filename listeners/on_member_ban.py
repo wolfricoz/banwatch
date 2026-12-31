@@ -4,6 +4,7 @@ import discord
 from discord.ext import commands
 from discord_py_utilities.messages import send_message
 
+from classes import staffcopies
 from classes.access import AccessControl
 from classes.ban.BanChecker import BanChecker, BanCheckerStatus
 from classes.ban.ban_channel import resolve_ban_channel
@@ -49,6 +50,11 @@ class BanEvents(commands.Cog) :
 		if ban_entry is not None :
 			# Also the record of an earlier, lifted ban (soft-deleted, otherwise kept 30 days): a new ban replaces it.
 			state = "soft-deleted" if ban_entry.deleted_at else "live"
+			try :
+				# Banwatch's own copies and the evidence go with the old record.
+				await staffcopies.delete_copies(bot, ban_entry.ban_id, ban_entry.message)
+			except Exception as e :
+				logging.error(f"Could not delete the staff copies of ban {ban_entry.ban_id}: {e}", exc_info=True)
 			BanTransactions().delete_permanent(ban_entry, reason=f"banned again in the same server; the old record "
 			                                                     f"was {state}")
 

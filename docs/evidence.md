@@ -12,11 +12,29 @@ nav_order: 5
 
 When a user performs the command `/evidence add` or clicks the button `share with proof` when sharing their ban, the bot send a message in the channel informing the user that performed the command that their next message will be used as evidence.
 
-Users can send text and files to be used as evidence, however **Currently you can not use discord's forward function**. When these are sent they are added in to the database and matched to the ban; if the ban is being reviewed the staff will immediately be shown this evidence so that we can base our judgements upon them.
+Users can send text and files to be used as evidence, however **Currently you can not use discord's forward function**. When these are sent they are added in to the database and matched to the ban; Banwatch staff are shown every new piece of evidence and decide who may see it, before any other server does.
 
 Evidence can be viewed by other servers and it's  great way to inform other servers if you make a ban; you can store as much proof as you'd like - see it as a way to keep all your logging in one place!
 
-Other servers only see the evidence of bans that are shared with them. Evidence of a ban that is hidden, still waiting for review, disputed, or removed (for example because the user was unbanned) is not shown to other servers. Your own server keeps seeing the evidence of its own bans while they are hidden or under review, so you can still manage it. Evidence of a ban about a minor is seen by Banwatch staff only, also not by the server that made the ban.
+## Who can see your evidence?
+
+Banwatch staff check every new piece of evidence. Until they decide, only your own server and Banwatch staff see it. Each piece has one of these statuses:
+
+| Status | Who sees it |
+|---|---|
+| Waiting for approval | The server that made the ban, and Banwatch staff |
+| Public | Every server that can see the ban |
+| Confidential | The server that made the ban, and Banwatch staff |
+| Hidden | Banwatch staff only |
+| Pending removal | The server that made the ban, and Banwatch staff, until staff delete it or keep it |
+
+Evidence from before this check existed is public, unless staff change it.
+
+The server owner finds the evidence for the server's bans, with its status, on the **Evidence** page of the [dashboard](https://strykerdevelopment.com). Evidence that staff have hidden is not listed there.
+
+**Removing evidence:** use the button in `/evidence manage` or on the Evidence page. Other servers stop seeing the evidence at once, and Banwatch staff then delete it or keep it. Copies that moderators of other servers saved themselves can't be taken back.
+
+Other servers only see the public evidence of bans that are shared with them. Evidence of a ban that is hidden, still waiting for review, disputed, or removed (for example because the user was unbanned) is not shown to other servers. Your own server keeps seeing the evidence of its own bans while they are hidden or under review, so you can still manage it. Evidence of a ban about a minor is seen by Banwatch staff only, also not by the server that made the ban.
 
 Do's:
 * Provide evidence with enough context.
@@ -57,4 +75,4 @@ Evidence of hidden, unreviewed or removed bans from other servers is not include
 
 ### `/evidence manage user:(user or uid) ban_id:(ban_id)`
 You have to fill in either user or ban_id, do not fill in both.
-This command allows you to view the evidence of a specific ban or user and manage them; this includes removing them if you're the original server who made the ban. It shows the same evidence as `/evidence get`; only the server that made the ban and Banwatch staff can remove an entry. 
+This command allows you to view the evidence of a specific ban or user and manage them; if your server made the ban, you can request the removal of an entry (see [who can see your evidence](#who-can-see-your-evidence)). It shows the same evidence as `/evidence get`. Banwatch staff can change who sees an entry, or delete it.

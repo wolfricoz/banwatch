@@ -28,6 +28,16 @@ top.
   from your Discord ban list if you change your mind.
 - Bans from before a server added BanWatch that were never checked against the
   ban rules now show the status *unaudited*. They are still shared.
+- **Evidence is checked before it is shared.** BanWatch staff approve every new
+  piece of evidence before other servers can see it, and can keep a piece
+  confidential or hidden. See [Evidence](evidence.md).
+- When a ban is no longer shared, its evidence also leaves the channel where
+  moderators of other servers could read it. When a ban is deleted, the original
+  evidence and its files are deleted too.
+- Asking to **remove evidence** hides it from other servers at once; staff then
+  delete it or keep it.
+- New **Evidence page** on the dashboard, with the status of the evidence for
+  your server's bans.
 
 ## 3.4 — Warning system
 

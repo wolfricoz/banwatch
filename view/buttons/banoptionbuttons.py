@@ -178,6 +178,8 @@ class BanOptionButtons(SecureView) :
 
 		staff_member: discord.User = await self.get_staff_member(guild, user)
 		message: discord.Message = interaction.message
+		# An old prompt can outlive an unban: the ban stored below then replaces the lifted record.
+		await staffcopies.delete_lifted_copies(interaction.client, user.id + guild.id)
 		# check is ban has to be hidden
 
 		if hidden :

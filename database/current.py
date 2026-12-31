@@ -5,7 +5,7 @@ from typing import List
 
 import pymysql
 from dotenv import load_dotenv
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, String, create_engine
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, String, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Relationship, close_all_sessions, mapped_column, relationship
 from sqlalchemy.sql import func
 from sqlalchemy_utils import create_database, database_exists
@@ -111,10 +111,27 @@ class Proof(Timestamps,Base) :
 	uid: Mapped[int] = mapped_column(BigInteger)
 	proof: Mapped[str] = mapped_column(String(4096, ))
 	attachments: Mapped[str] = mapped_column(String(10000, ))
+	# Who may see it: pending, public, confidential, hidden or removal (database/transactions/ProofTransactions.py).
+	# New evidence is pending until Banwatch staff mark it (classes/evidencereview.py).
+	status: Mapped[str] = mapped_column(String(16, ), default="pending", server_default="pending")
+	submitted_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+	reviewed_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+	reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+	removal_requested_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+	removal_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+	# Where Discord holds copies, so a decision can update or delete them: the stored original in the evidence
+	# channel, the open review post, and the copies in the ban's thread as JSON [[thread id, message id], ...].
+	stored_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+	review_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+	thread_messages: Mapped[str | None] = mapped_column(Text, nullable=True)
 	ban: Mapped["Bans"] = relationship("Bans", back_populates="proof", )
 
 	def get_attachments(self) :
 		return json.loads(self.attachments)
+
+	# ============================================================
+	def get_thread_messages(self) -> list[list[int]] :
+		return json.loads(self.thread_messages) if self.thread_messages else []
 
 	# ============================================================
 	def __int__(self) :

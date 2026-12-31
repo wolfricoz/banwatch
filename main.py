@@ -31,9 +31,9 @@ from project.data import VERSION
 from view.buttons.appealbuttons import AppealButtons
 from view.buttons.baninform import BanInform
 from view.buttons.communicationbuttons import CommunicationButtons
+from view.buttons.evidencereview import EvidenceBanDecision, EvidenceDecision
 from view.buttons.lookup import LookUp
 from view.buttons.recheckbuttons import RecheckActions
-from view.buttons.evidencewaitbuttons import EvidenceWaitButtons
 from view.buttons.reportbuttons import ReportButtons
 from view.buttons.serverinfo import ServerInfo
 from view.v2.EvidenceSubmission import EvidenceUI
@@ -161,11 +161,11 @@ async def on_ready() :
 		bot.add_view(AppealButtons())
 		bot.add_view(CommunicationButtons())
 		bot.add_view(ReportButtons())
-		bot.add_view(EvidenceWaitButtons())
 		bot.add_view(BanInform(Bans()))
 		bot.add_view(OnboardingLayout())
 		bot.add_view(EvidenceUI(None, None, None, None))
 		bot.add_view(RecheckActions())
+		bot.add_dynamic_items(EvidenceDecision, EvidenceBanDecision)
 	except Exception as e :
 		logging.error(f"Failed to load views: {e}")
 	# Syncing commands

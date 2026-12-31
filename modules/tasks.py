@@ -6,7 +6,7 @@ import discord
 from discord.ext import commands, tasks
 
 from classes.access import AccessControl
-from classes import staffcopies, topgg
+from classes import evidencereview, staffcopies, topgg
 from classes.ban import recheck, redaction, retention
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
@@ -30,6 +30,7 @@ class Tasks(commands.Cog) :
 		self.purge_staff_channels.start()
 		self.apply_retention.start()
 		self.post_topgg_stats.start()
+		self.clear_unshared_evidence.start()
 
 	# ============================================================
 	def cog_unload(self) :
@@ -43,7 +44,23 @@ class Tasks(commands.Cog) :
 		self.purge_staff_channels.cancel()
 		self.apply_retention.cancel()
 		self.post_topgg_stats.cancel()
+		self.clear_unshared_evidence.cancel()
 
+
+	# ============================================================
+	@tasks.loop(minutes=1)
+	async def clear_unshared_evidence(self) :
+		"""Every minute: takes evidence out of the threads of bans that are no longer shared."""
+		try :
+			await evidencereview.clear_unshared(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; the next run tries again.
+			logging.error(f"Clearing evidence of unshared bans failed: {e}", exc_info=True)
+
+	# ============================================================
+	@clear_unshared_evidence.before_loop
+	async def before_clear_unshared_evidence(self) :
+		await self.bot.wait_until_ready()
 
 	# ============================================================
 	@tasks.loop(hours=1)

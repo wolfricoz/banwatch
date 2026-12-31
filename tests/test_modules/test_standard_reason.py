@@ -118,6 +118,7 @@ class ReasonOverride(unittest.IsolatedAsyncioTestCase) :
 		p("BanTransactions")
 		p("send_response", new=AsyncMock())
 		p("inform_user", new=MagicMock())
+		p("staffcopies.delete_lifted_copies", new=AsyncMock())
 		checker = self.BanChecker.return_value
 		checker.run = AsyncMock()
 		checker.get_status = MagicMock(return_value=BanCheckerStatus.PROMPT)

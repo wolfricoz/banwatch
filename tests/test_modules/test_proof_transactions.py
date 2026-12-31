@@ -4,7 +4,7 @@ from database.current import Proof, create_bot_database, drop_bot_database
 from database.factories.ban import BanFactory
 from database.factories.evidence import EvidenceFactory
 from database.transactions.BanTransactions import BanTransactions
-from database.transactions.ProofTransactions import ProofTransactions
+from database.transactions.ProofTransactions import PENDING, PUBLIC, ProofTransactions
 
 
 class TestProofDatabaseOperations(unittest.TestCase) :
@@ -42,6 +42,7 @@ class TestProofDatabaseOperations(unittest.TestCase) :
 	# ============================================================
 	def test_get_proof_positive_and_negative(self) :
 		evidence = EvidenceFactory().create()
+		self.proof_controller.mark(evidence.id, PUBLIC, 5, PENDING)
 		# Positive: Get by user_id and ban_id
 		self.assertEqual(len(self.proof_controller.get(user_id=evidence.uid)), 1)
 		self.assertEqual(len(self.proof_controller.get(ban_id=evidence.ban_id)), 1)

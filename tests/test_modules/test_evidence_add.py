@@ -133,12 +133,12 @@ class AddEvidenceController(EvidenceTestCase) :
 		self.stack = ExitStack()
 		self.addCleanup(self.stack.close)
 		self.stack.enter_context(patch.dict(os.environ, {"BANS" : "1", "EVIDENCE" : "2"}))
-		stored = MagicMock(attachments=[])
+		stored = MagicMock(attachments=[], id=900)
 		self.send_message = self.stack.enter_context(
 			patch("classes.evidence.send_message", new=AsyncMock(return_value=stored)))
 		self.queue = self.stack.enter_context(patch("classes.evidence.queue"))
 		self.send_tracked = self.stack.enter_context(patch("classes.evidence.staffcopies.send_tracked"))
-		self.stack.enter_context(patch("classes.evidence.Bans.find_ban_record", new=AsyncMock(return_value=(None, None))))
+		self.post = self.stack.enter_context(patch("classes.evidence.evidencereview.post", new=MagicMock()))
 		self.stack.enter_context(patch("view.buttons.banapproval.BanApproval"))
 		# revoke_bans: the copies' deletion is queued; only the rows and the queued deletions are checked here.
 		self.stack.enter_context(patch("classes.bans.ConfigData")).return_value.get_channel = AsyncMock(
@@ -148,6 +148,7 @@ class AddEvidenceController(EvidenceTestCase) :
 
 		self.interaction = MagicMock()
 		self.interaction.guild.id = ORIGIN
+		self.interaction.user.id = MODERATOR
 		self.interaction.client.fetch_user = AsyncMock(return_value=MagicMock(id=USER))
 
 	async def add_by_message(self, user_id: int = USER) :
@@ -163,6 +164,17 @@ class AddEvidenceController(EvidenceTestCase) :
 		await self.add_by_message(user_id=SOMEONE_ELSE)
 		await self.add_standalone(user_id=SOMEONE_ELSE)
 		self.assertEqual(self.proofs(), [(BAN_ID, USER), (BAN_ID, USER)])
+
+	async def test_evidence_of_a_shared_ban_waits_for_staff(self) :
+		"""It used to go straight to the ban's thread, where moderators of other servers can read it."""
+		await self.add_standalone()
+		self.post.assert_called_once()
+		evidence = self.post.call_args.args[1]
+		self.assertEqual((evidence.status, evidence.submitted_by, evidence.stored_message_id), ("pending", MODERATOR, 900))
+		self.assertEqual(ProofTransactions().get(ban_id=BAN_ID, guild_id=OTHER), [])
+		ban = self.bans.get(BAN_ID, override=True)
+		self.assertTrue(ban.approved)
+		self.send_tracked.assert_not_called()
 
 	async def test_soft_deleted_ban_is_not_revived(self) :
 		self.bans.set_status(BAN_ID, HIDDEN)

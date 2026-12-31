@@ -66,6 +66,14 @@ class AccessControl(metaclass=Singleton) :
 		return True if user_id in self.staff.get('dev', []) or user_id in self.staff.get('rep', []) else False
 
 	# ============================================================
+	def sees_all_evidence(self, interaction: discord.Interaction) -> bool :
+		"""True for staff in the support server or in DMs. Evidence is posted in the channel where it was asked for, so
+		in any other server staff get what that server's moderators may see."""
+		if not self.access_all(interaction.user.id) :
+			return False
+		return interaction.guild is None or interaction.guild.id == int(os.getenv('GUILD') or 0)
+
+	# ============================================================
 	def access_dev(self, user_id: int) -> bool :
 		return True if user_id in self.staff.get('dev', []) else False
 

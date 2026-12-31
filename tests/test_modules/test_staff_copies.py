@@ -108,6 +108,10 @@ class DeleteCopies(unittest.IsolatedAsyncioTestCase) :
 		self.rows = patcher.start()
 		self.addCleanup(patcher.stop)
 		self.rows.return_value.get_by_ban_id.return_value = [MagicMock(channel_id=1, message_id=77)]
+		# The evidence originals are covered in test_evidence_cleanup.py.
+		proofs = patch.object(staffcopies, "ProofTransactions")
+		proofs.start().return_value.get.return_value = []
+		self.addCleanup(proofs.stop)
 
 	async def test_approved_message_thread_and_tracked_posts_are_deleted(self) :
 		self.assertEqual(await staffcopies.delete_copies(self.bot, 7, approved_message_id=50), 3)
