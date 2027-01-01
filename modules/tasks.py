@@ -6,7 +6,7 @@ import discord
 from discord.ext import commands, tasks
 
 from classes.access import AccessControl
-from classes import evidencereview, premium_tips, staffcopies, topgg
+from classes import deleted_accounts, evidencereview, premium_tips, staffcopies, topgg
 from classes.ban import recheck, redaction, retention, temp_ban
 from classes.blacklist import blacklist_check
 from classes.configdata import ConfigData
@@ -33,6 +33,7 @@ class Tasks(commands.Cog) :
 		self.clear_unshared_evidence.start()
 		self.end_temporary_bans.start()
 		self.send_premium_tips.start()
+		self.remove_deleted_accounts.start()
 
 	# ============================================================
 	def cog_unload(self) :
@@ -49,6 +50,7 @@ class Tasks(commands.Cog) :
 		self.clear_unshared_evidence.cancel()
 		self.end_temporary_bans.cancel()
 		self.send_premium_tips.cancel()
+		self.remove_deleted_accounts.cancel()
 
 
 	# ============================================================
@@ -94,6 +96,21 @@ class Tasks(commands.Cog) :
 	# ============================================================
 	@send_premium_tips.before_loop
 	async def before_send_premium_tips(self) :
+		await self.bot.wait_until_ready()
+
+	# ============================================================
+	@tasks.loop(time=time(hour=17, tzinfo=timezone.utc))
+	async def remove_deleted_accounts(self) :
+		"""Daily: removes deleted accounts from premium servers that turned on auto_remove_deleted."""
+		try :
+			await deleted_accounts.clean_all(self.bot)
+		except Exception as e :
+			# A failing run must not stop the loop; tomorrow's run tries again.
+			logging.error(f"Removing deleted accounts failed: {e}", exc_info=True)
+
+	# ============================================================
+	@remove_deleted_accounts.before_loop
+	async def before_remove_deleted_accounts(self) :
 		await self.bot.wait_until_ready()
 
 	# ============================================================

@@ -18,10 +18,10 @@ BOT = "banwatch"
 
 # What each premium command does, for the reply in a server without premium. The key is the command's full name.
 FEATURES = {
-	"premium remove_deleted"  : "**Remove deleted accounts** clears deleted Discord accounts from your members and ban list in one go.",
+	"premium remove_deleted"  : "**Remove deleted accounts** clears deleted Discord accounts from your members and ban list, in one go or every day by itself.",
 	"premium bot_trap_button" : "**The bot trap button** bans spam bots the moment they click it.",
 	"premium bot_trap_role"   : "**The bot trap role** bans bots that grab every role they can.",
-	"premium toggle_feature"  : "**Premium features** share your bans, unbans and warnings with your other servers, or send you every ban in the network.",
+	"premium toggle_feature"  : "**Premium features** share your bans, unbans and warnings with your other servers, remove deleted accounts every day, or send you every ban in the network.",
 	"premium server_group"    : "**Server groups** let one ban count in all your servers, and you choose which ones.",
 	"premium ban_presets"     : "**Ban presets** put your own reasons on top of the ban menu. One preset is free, premium has no limit.",
 	"premium search_bans"     : "**Search bans** finds every ban in your server with a certain word in the reason.",

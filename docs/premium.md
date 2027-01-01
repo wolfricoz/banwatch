@@ -15,7 +15,20 @@ and network reach. Everything below is optional and off until you turn it on.
 
 Discord accounts that get deleted leave behind "ghost" members and stale ban
 entries. This command tidies them up, removing deleted users from your server
-and your ban list in one go.
+and your ban list in one go. BanWatch posts how many accounts it removed, with a
+list, in the channel where you used the command.
+
+**Remove deleted accounts every day** — `/premium toggle_feature`
+
+Turn on `auto_remove_deleted`, and BanWatch does the same clean-up by itself once
+a day, at 17:00 UTC. It posts a short summary in your mod channel, and only when
+it removed something. It is off until you turn it on, and stops when your premium
+ends.
+
+Both need the **Ban Members** permission for the ban list and **Kick Members** for
+your members. A removed ban counts as a normal unban: its BanWatch record is
+deleted after 30 days, and with `unban_sync` on, the bans that cross-ban made from
+it are lifted too.
 
 ## Bot-traps
 

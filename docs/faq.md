@@ -107,7 +107,7 @@ kick, or ban) once a member reaches a warning threshold.
 
 **What do I get with premium?**
 Premium adds features such as removing deleted accounts (`/premium
-remove_deleted`), bot-trap buttons and roles, receiving all network bans,
+remove_deleted`, or every day by itself), bot-trap buttons and roles, receiving all network bans,
 cross-banning across servers you own, and preset ban reasons. See the
 [Premium commands](commands/Premium.md).
 

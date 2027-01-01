@@ -1,7 +1,4 @@
 import logging
-import os
-import re
-import tempfile
 
 import discord
 from discord import Interaction, app_commands
@@ -9,7 +6,7 @@ from discord.app_commands import Choice
 from discord.ext.commands import Bot, GroupCog
 from discord_py_utilities.messages import send_message, send_response
 
-from classes import premium_tips
+from classes import deleted_accounts
 from classes.access import AccessControl
 from classes.autocorrect import autocomplete_guild
 from classes.ban.BanChecker import BanChecker
@@ -62,23 +59,7 @@ class Premium(GroupCog, name="premium") :
 
 	def __init__(self, bot: Bot) :
 		self.bot = bot
-		self.DELETED_USER_RE = re.compile(r"^deleted_user_[0-9a-f]{11,14}$", re.IGNORECASE)
 		self.bot.add_view(bottrap())
-
-	# ============================================================
-	async def check_deleted(self, banned_user: discord.User | discord.Member) -> bool :
-		"""[skip]"""
-		if banned_user.bot :
-			return False
-		if not (banned_user.name == banned_user.global_name or banned_user.global_name is None) :
-			return False
-		if not self.DELETED_USER_RE.match(banned_user.name) :
-			return False
-		if banned_user.avatar :
-			return False
-		if banned_user.banner :
-			return False
-		return True
 
 	# ============================================================
 	@app_commands.command(name="remove_deleted", description="[PREMIUM] Removes deleted user accounts from your server and ban list.")
@@ -90,52 +71,15 @@ class Premium(GroupCog, name="premium") :
 
 		Why would you want to remove IP bans for deleted users? In many cases the IP has been reassigned to a new person because most ISPs recycle IP addresses. Keeping bans for deleted users can inadvertently block new users who are assigned those IPs, potentially causing frustration and loss of legitimate members.
 
+		To do this automatically once a day, turn on `auto_remove_deleted` with `/premium toggle_feature`.
+
 		**Permissions:**
 		- `Manage Server`
 		- `Premium Server`
 		"""
-		await send_response(interaction, "Removing deleted users from ban list...", ephemeral=True)
-		banlist = [entry async for entry in interaction.guild.bans(limit=None)]
-		deleted_bans = []
-		kicked_users = []
-
-		for ban in banlist :
-			banned_user = ban.user
-			if not await self.check_deleted(banned_user) :
-				continue
-			deleted_bans.append(f"{banned_user.name}({banned_user.id})")
-			queue().add(interaction.guild.unban(banned_user, reason="Removing deleted account from ban list"))
-			logging.info(f"Removed {banned_user.name} ({banned_user.id})")
-		for member in interaction.guild.members :
-
-			if not await self.check_deleted(member) :
-				continue
-			kicked_users.append(f"{member.global_name}({member.id})")
-			logging.info(f"Kicked {member.name} ({member.id})")
-			try :
-				queue().add(interaction.guild.kick(member, reason="Removing deleted account from server"))
-			except discord.Forbidden :
-				queue().add(
-					send_message(interaction.channel, f"⚠️ I do not have permission to kick {member.name} ({member.id})"))
-
-		with open("deleted_removal.txt", "w") as banlist_file :
-			banlist_file.write("Removed the following deleted accounts from bans and kicks:\n\n")
-			if deleted_bans :
-				banlist_file.write("Banned Accounts Removed:\n")
-				for entry in deleted_bans :
-					banlist_file.write(f"{entry}\n")
-				banlist_file.write("\n")
-			if kicked_users :
-				banlist_file.write("Kicked Members Removed:\n")
-				for entry in kicked_users :
-					banlist_file.write(f"{entry}\n")
-
-		premium_tips.count(interaction.guild.id, premium_tips.ACCOUNTS_REMOVED, len(deleted_bans) + len(kicked_users))
-		await send_message(interaction.channel,
-		                   f"Successfully removed deleted {len(deleted_bans) + len(kicked_users)} accounts.",
-		                   files=[discord.File(banlist_file.name)]
-		                   )
-		os.remove(banlist_file.name)
+		await send_response(interaction, "Looking for deleted accounts. I'll post the result in this channel when I'm done.",
+		                    ephemeral=True)
+		await deleted_accounts.clean(interaction.guild, interaction.channel)
 
 
 	# ============================================================
