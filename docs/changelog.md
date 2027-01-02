@@ -44,6 +44,11 @@ top.
   itself, in all your selected servers. See [Premium](premium.md#faster-moderation).
 - **Shared warnings (premium).** Let the moderators of your other servers read the
   warnings a member got in this one. See [Premium](premium.md#network-features).
+- **Automatic clean-up of deleted accounts (premium).** Turn on `auto_remove_deleted`
+  with `/premium toggle_feature`, and BanWatch removes deleted accounts from your
+  ban list and your server once a day. `/premium remove_deleted` now posts its
+  result when the work is done, and says what it could not remove. See
+  [Premium](premium.md#cleanup).
 - **One ban preset is free**, and a premium command in a server without premium now
   says what it does and how to try it.
 - BanWatch can post about premium in your mod channel, at most once a month. Turn it

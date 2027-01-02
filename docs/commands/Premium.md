@@ -20,6 +20,8 @@ Exclusive commands for servers with a premium subscription.
 
 Why would you want to remove IP bans for deleted users? In many cases the IP has been reassigned to a new person because most ISPs recycle IP addresses. Keeping bans for deleted users can inadvertently block new users who are assigned those IPs, potentially causing frustration and loss of legitimate members.
 
+To do this automatically once a day, turn on `auto_remove_deleted` with `/premium toggle_feature`.
+
 **Permissions:**
 - `Manage Server`
 - `Premium Server`

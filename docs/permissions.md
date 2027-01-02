@@ -26,7 +26,7 @@ The bot uses two OAuth2 scopes:
 | Permission                                | Why BanWatch needs it                                                                                                                                         |
 |-------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Ban Members**                           | Core function. Without it BanWatch cannot read your server's ban list, ban a user, or apply network bans. If this is missing the bot effectively cannot work. |
-| **Kick Members**                          | Used by `/tools kick` and by automated warning punishments that kick.                                                                                         |
+| **Kick Members**                          | Used by `/tools kick`, by automated warning punishments that kick, and to remove deleted accounts (premium).                                                                                         |
 | **Manage Server**                         | Required to set the bot up, read server information, and access the server's invites.                                                                         |
 | **Create Instant Invite**                 | Lets BanWatch generate an invite back to the server a user was banned from, so staff can review context.                                                      |
 | **Send Messages**                         | Required to post ban notifications and moderation logs into your mod channel.                                                                                 |

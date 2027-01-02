@@ -67,6 +67,7 @@ when enabling it.
 | `receive_all` | Receive **every** ban made across the BanWatch network. This is high volume and will flood your server with ban notifications — the confirmation prompt warns about this before enabling. |
 | `cross_ban`   | Bans made in this server are also applied to the other servers you own. Only the main server needs this enabled. Leave servers out with `/premium server_group`.                          |
 | `unban_sync`  | Unbanning someone in this server also lifts the bans that `cross_ban` made from that ban in your other servers. Their own bans stay.                                                      |
+| `auto_remove_deleted` | Once a day, at 17:00 UTC, deleted Discord accounts are removed from your ban list and kicked from your server. A summary is posted in the mod channel when something was removed. |
 | `shared_warnings` | Moderators of your other servers can read the warnings given in this server. They can't change them, and the warnings don't count towards punishments there. |
 
 ---

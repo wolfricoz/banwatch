@@ -4,6 +4,7 @@ premium_toggles = {
 	'receive_all': "Are you certain you want to receive __ALL__ bans made by BanWatch? This will flood your server with ban notifications.",
 	'cross_ban': 'Bans made in this server will also be applied to other servers you own, only the main server needs it enabled. Choose which servers with /premium server_group.',
 	'unban_sync': 'Unbanning someone in this server also lifts the bans cross_ban made from that ban in your other servers. Their own bans stay.',
+	'auto_remove_deleted': 'Once a day, deleted Discord accounts are removed from your ban list and kicked from your server. The result is posted in your mod channel.',
 	'shared_warnings': 'Moderators of your other servers can see the warnings given in this server, read-only. Choose which servers with /premium server_group.',
 }
 
